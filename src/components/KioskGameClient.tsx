@@ -56,6 +56,40 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     !previewSlug && (initialData.kioskCampaigns?.length ?? 0) >= 2
   );
   const [returnToLobbyAfterWin, setReturnToLobbyAfterWin] = useState<boolean>(true);
+  const returnToLobbyRef = useRef<boolean>(true);
+
+  // Restore persisted Kiosk preferences from localStorage after hydration
+  useEffect(() => {
+    if (previewSlug) return;
+    try {
+      const savedAutoReturn = window.localStorage.getItem('rs_kiosk_auto_return');
+      const savedTierId = window.localStorage.getItem('rs_kiosk_selected_tier');
+      const autoReturn = savedAutoReturn === null ? true : savedAutoReturn === 'true';
+
+      setReturnToLobbyAfterWin(autoReturn);
+      returnToLobbyRef.current = autoReturn;
+
+      if (savedTierId && kioskList.some((c) => c.id === savedTierId)) {
+        setSelectedCampaignId(savedTierId);
+        if (!autoReturn) {
+          setShowTierLobby(false);
+        }
+      }
+    } catch {
+      // Ignore storage access errors in private/restricted webviews
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewSlug]);
+
+  const handleToggleAutoReturn = (nextVal: boolean) => {
+    setReturnToLobbyAfterWin(nextVal);
+    returnToLobbyRef.current = nextVal;
+    try {
+      window.localStorage.setItem('rs_kiosk_auto_return', String(nextVal));
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const [muted, setMuted] = useState(false);
   const [showRules, setShowRules] = useState(false);
@@ -105,6 +139,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     setTargetPrizeIndex(null);
     setErrorMsg(null);
     setShowTierLobby(false);
+    try {
+      window.localStorage.setItem('rs_kiosk_selected_tier', campId);
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const toggleMute = () => {
@@ -197,7 +236,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       activeWinModal?.prize.label.includes('再轉');
     setActiveWinModal(null);
     refreshCampaign();
-    if (hasMultiTiers && returnToLobbyAfterWin && !wasRetry) {
+    if (hasMultiTiers && returnToLobbyRef.current && !wasRetry) {
       setShowTierLobby(true);
     }
   };
@@ -479,15 +518,34 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
                   {/* Post-Redemption Return Preference Toggle */}
                   <div className="mt-6 flex items-center justify-center">
-                    <label className="inline-flex items-center gap-2 rounded-md border border-white/10 bg-black/50 px-3.5 py-2 text-xs text-[#b8b4aa] cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={returnToLobbyAfterWin}
-                        onChange={(e) => setReturnToLobbyAfterWin(e.target.checked)}
-                        className="accent-[#e60012]"
-                      />
-                      <span>每次抽完核銷後，自動回到此滿額級距選單（防下一位誤抽錯級距）</span>
-                    </label>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={returnToLobbyAfterWin}
+                      onClick={() => handleToggleAutoReturn(!returnToLobbyAfterWin)}
+                      className={`inline-flex items-center gap-3 rounded-lg border px-4 py-2.5 text-xs font-bold transition cursor-pointer select-none ${
+                        returnToLobbyAfterWin
+                          ? 'border-[#e60012]/60 bg-[#1f0d0f] text-[#f2efe9]'
+                          : 'border-[#3a3935] bg-[#141413] text-[#b8b4aa] hover:border-[#57554f]'
+                      }`}
+                    >
+                      <span
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                          returnToLobbyAfterWin ? 'bg-[#e60012]' : 'bg-[#343330]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                            returnToLobbyAfterWin ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                          }`}
+                        />
+                      </span>
+                      <span>
+                        {returnToLobbyAfterWin
+                          ? '每次核銷後：自動回到此滿額級距選單'
+                          : '每次核銷後：停留在當前轉盤，不自動回選單'}
+                      </span>
+                    </button>
                   </div>
                 </div>
               </div>
