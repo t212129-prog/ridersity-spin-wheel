@@ -205,22 +205,128 @@
     0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Brushed Gunmetal Chassis Card */
+/* Brushed Gunmetal / Themed Chassis Card */
 .RS-metal-panel {
-  background: linear-gradient(180deg, #21211f 0%, #141413 40%, #10100f 100%);
+  background: var(--rs-panel-bg, linear-gradient(180deg, #21211f 0%, #141413 40%, #10100f 100%));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
     inset 0 -1px 0 rgba(0, 0, 0, 0.8),
     0 14px 32px rgba(0, 0, 0, 0.65);
 }
 
 /* Recessed Dark Glass Telemetry Screen */
 .RS-recessed-screen {
-  background: linear-gradient(180deg, #070706 0%, #0d0d0c 50%, #080807 100%);
+  background: var(--rs-panel-screen-bg, linear-gradient(180deg, #070706 0%, #0d0d0c 50%, #080807 100%));
   box-shadow:
     inset 0 6px 16px rgba(0, 0, 0, 0.9),
     inset 0 -4px 12px rgba(0, 0, 0, 0.75),
     0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Theme Ambient Stage Animations */
+@keyframes rsLanternSway {
+  0%,
+  100% {
+    transform: rotate(-3.2deg);
+  }
+  50% {
+    transform: rotate(3.2deg);
+  }
+}
+
+.RS-lantern-sway {
+  transform-origin: top center;
+  animation: rsLanternSway 5.5s ease-in-out infinite;
+}
+
+@keyframes rsPetalDrift {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  88% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(26px, 106vh, 0) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+.RS-petal-drift {
+  animation: rsPetalDrift linear infinite;
+}
+
+@keyframes rsEmberRise {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.7);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(-18px, -68vh, 0) scale(1.15);
+    opacity: 0;
+  }
+}
+
+.RS-ember-rise {
+  animation: rsEmberRise linear infinite;
+}
+
+@keyframes rsCloudDrift {
+  0%,
+  100% {
+    transform: translate3d(-14px, 0, 0);
+  }
+  50% {
+    transform: translate3d(18px, -4px, 0);
+  }
+}
+
+.RS-cloud-drift {
+  animation: rsCloudDrift 14s ease-in-out infinite;
+}
+
+@keyframes rsCyberScan {
+  0% {
+    transform: translateY(-10vh);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.55;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(105vh);
+    opacity: 0;
+  }
+}
+
+.RS-cyber-scan {
+  animation: rsCyberScan 7.5s linear infinite;
+}
+
+@keyframes rsTwinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+}
+
+.RS-twinkle {
+  animation: rsTwinkle 3.4s ease-in-out infinite;
 }
 
 /* Diagonal motorsport caution stripes */

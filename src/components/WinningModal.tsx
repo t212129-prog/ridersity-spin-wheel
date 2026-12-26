@@ -6,6 +6,7 @@ import { ArrowRight, RotateCw, ShieldCheck } from 'lucide-react';
 import { isLightHex } from './PartialArcWheel';
 import { MixedMotorsportText } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
+import { ThemePanelCorners } from './ThemePanelChrome';
 import { getThemeConfig } from '@/lib/themes';
 import type { PrizeIconKey, ThemeId } from '@/lib/types';
 
@@ -216,13 +217,11 @@ export function WinningModal({
           <div
             className="relative rounded-[14px] px-6 pt-16 pb-6 overflow-hidden"
             style={{
-              background: isJackpot
-                ? `radial-gradient(ellipse 90% 55% at 50% 0%, ${
-                    isClassic ? 'rgba(230,0,18,0.36)' : theme.stage.spotPrimary
-                  } 0%, rgba(255,175,45,0.14) 44%, transparent 76%), linear-gradient(175deg, #24211f 0%, #131211 46%, #090908 100%)`
-                : `radial-gradient(ellipse 85% 50% at 50% 0%, ${
-                    isClassic ? 'rgba(230,0,18,0.22)' : theme.stage.spotPrimary
-                  } 0%, rgba(242,239,233,0.06) 45%, transparent 75%), linear-gradient(175deg, #20201e 0%, #131312 48%, #090908 100%)`,
+              background: isClassic
+                ? isJackpot
+                  ? 'radial-gradient(ellipse 90% 55% at 50% 0%, rgba(230,0,18,0.36) 0%, rgba(255,175,45,0.14) 44%, transparent 76%), linear-gradient(175deg, #24211f 0%, #131211 46%, #090908 100%)'
+                  : theme.modal.cardSurface
+                : theme.modal.cardSurface,
               boxShadow:
                 'inset 0 1px 1px rgba(255,255,255,0.35), inset 0 -12px 28px rgba(0,0,0,0.85)',
             }}
@@ -233,16 +232,20 @@ export function WinningModal({
             />
 
             <div
-              className={`pointer-events-none absolute inset-2.5 rounded-[10px] border ${
-                isJackpot ? 'border-[#ffd88a]/20' : 'border-white/10'
-              }`}
+              className="pointer-events-none absolute inset-2.5 rounded-[10px] border"
+              style={{
+                borderColor: isJackpot
+                  ? 'rgba(255, 216, 138, 0.28)'
+                  : `${theme.panel.borderColor}66`,
+              }}
             />
 
-            {/* 4 Machined 3D Chrome Corner Bolts */}
-            <span className="pointer-events-none absolute top-4 left-4 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#ffffff] via-[#8f8d85] to-[#1a1a18] shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
-            <span className="pointer-events-none absolute top-4 right-4 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#ffffff] via-[#8f8d85] to-[#1a1a18] shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
-            <span className="pointer-events-none absolute bottom-4 left-4 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#ffffff] via-[#8f8d85] to-[#1a1a18] shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
-            <span className="pointer-events-none absolute bottom-4 right-4 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#ffffff] via-[#8f8d85] to-[#1a1a18] shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
+            {/* 4 Theme-Specific Architectural Corner Ornaments / Bolts */}
+            <ThemePanelCorners
+              styleType={theme.panel.cornerStyle}
+              color={theme.panel.cornerColor}
+              size="md"
+            />
 
             {/* Giant Outlined Ghost Watermark Typography */}
             <div
@@ -302,10 +305,10 @@ export function WinningModal({
                 }
               >
                 {isJackpot
-                  ? '/// GRAND JACKPOT · 狂賀頭獎降臨 ///'
+                  ? theme.copy.modalJackpotKicker
                   : isRetry
                     ? '/// BONUS SPIN · 好運加碼 ///'
-                    : '/// RIDERSITY REWARD · 恭喜獲獎 ///'}
+                    : theme.copy.modalRewardKicker}
               </span>
             </div>
 
@@ -356,8 +359,8 @@ export function WinningModal({
                 }}
               />
 
-              <div className="font-mecha italic text-[10px] tracking-[0.1em] sm:tracking-[0.22em] text-[#9e9a90] uppercase mb-1 whitespace-nowrap">
-                OFFICIAL VOUCHER · 現場即刻兌換
+              <div className="font-mecha italic text-[10px] tracking-[0.1em] sm:tracking-[0.22em] text-white/60 uppercase mb-1 whitespace-nowrap">
+                {theme.copy.modalVoucherLabel}
               </div>
               <div className="text-base sm:text-lg font-bold text-[#f7f4ed] tracking-wide leading-snug px-2 [overflow-wrap:anywhere]">
                 <MixedMotorsportText text={winData.prize.description || winData.prize.label} />
@@ -375,13 +378,14 @@ export function WinningModal({
               className={`group relative w-full rounded-xl px-6 py-4 overflow-hidden transition-all duration-150 select-none whitespace-nowrap ${
                 !canDismiss
                   ? 'bg-gradient-to-b from-[#2f2e2b] to-[#1c1b19] text-[#c7c3b8] border-t border-white/15 shadow-[0_4px_0_#0d0d0c] cursor-wait'
-                  : 'cursor-pointer text-white border-t border-white/45 hover:brightness-110 active:translate-y-[4px]'
+                  : 'cursor-pointer border-t border-white/45 hover:brightness-110 active:translate-y-[4px]'
               }`}
               style={
                 canDismiss
                   ? {
-                      background: `linear-gradient(180deg, ${theme.accent.hi} 0%, ${theme.accent.main} 50%, ${theme.accent.lo} 100%)`,
-                      boxShadow: `0 6px 0 ${theme.accent.ledge}, 0 16px 32px ${theme.accent.glow}, inset 0 1px 1px rgba(255,255,255,0.5)`,
+                      background: theme.button.gradient,
+                      color: theme.button.textColor,
+                      boxShadow: `0 6px 0 ${theme.button.ledge}, 0 16px 32px ${theme.button.glow}, inset 0 1px 1px rgba(255,255,255,0.5)`,
                     }
                   : undefined
               }
@@ -420,9 +424,9 @@ export function WinningModal({
           </div>
         </div>
 
-        {/* 3. Top Trophy Crest (Grand Gold Double-Winged Medallion for Jackpot vs Brushed Chrome Rotor Crest for Standard) */}
+        {/* 3. Top Trophy Crest (Theme-Specific Winged / Cloud / Holly / Bat / Rose Filigree Crest) */}
         <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-64 h-28 flex items-center justify-center">
-          {isJackpot && (
+          {(isJackpot || !isClassic) && (
             <svg
               viewBox="0 0 260 90"
               className="absolute inset-0 w-full h-full drop-shadow-[0_10px_16px_rgba(0,0,0,0.85)]"
@@ -440,12 +444,69 @@ export function WinningModal({
                   <stop offset="100%" stopColor={theme.accent.ledge} />
                 </linearGradient>
               </defs>
-              <polygon points="8,24 82,34 76,43 18,35" fill="url(#wingGoldGrad)" />
-              <polygon points="18,39 80,47 74,55 28,49" fill="url(#wingRedGrad)" />
-              <polygon points="32,53 78,59 73,66 42,62" fill="url(#wingGoldGrad)" />
-              <polygon points="252,24 178,34 184,43 242,35" fill="url(#wingGoldGrad)" />
-              <polygon points="242,39 180,47 186,55 232,49" fill="url(#wingRedGrad)" />
-              <polygon points="228,53 182,59 187,66 218,62" fill="url(#wingGoldGrad)" />
+
+              {theme.id === 'lunar-gold' || theme.id === 'mid-autumn' ? (
+                <>
+                  {/* Auspicious Golden Clouds Flanking Medallion */}
+                  <path
+                    d="M14,52 C14,38 30,34 38,44 C45,28 68,30 74,45 L74,60 H22 C16,60 14,56 14,52 Z"
+                    fill="url(#wingGoldGrad)"
+                  />
+                  <path
+                    d="M246,52 C246,38 230,34 222,44 C215,28 192,30 186,45 L186,60 H238 C244,60 246,56 246,52 Z"
+                    fill="url(#wingGoldGrad)"
+                  />
+                </>
+              ) : theme.id === 'winter-alpine' ? (
+                <>
+                  {/* Festive Golden Ribbon Tails & Holly Leaves */}
+                  <polygon points="18,36 78,42 74,58 28,56 36,46" fill="url(#wingRedGrad)" stroke="#fde68a" strokeWidth="1.2" />
+                  <polygon points="242,36 182,42 186,58 232,56 224,46" fill="url(#wingRedGrad)" stroke="#fde68a" strokeWidth="1.2" />
+                  <circle cx="76" cy="48" r="5" fill="#10b981" />
+                  <circle cx="184" cy="48" r="5" fill="#10b981" />
+                </>
+              ) : theme.id === 'phantom-halloween' ? (
+                <>
+                  {/* Spread Gothic Bat Wings */}
+                  <path
+                    d="M10,30 Q46,24 80,44 L76,62 Q58,54 46,62 Q34,52 18,58 Q22,42 10,30 Z"
+                    fill="#2e1065"
+                    stroke="#ff8533"
+                    strokeWidth="1.5"
+                  />
+                  <path
+                    d="M250,30 Q214,24 180,44 L184,62 Q202,54 214,62 Q226,52 242,58 Q238,42 250,30 Z"
+                    fill="#2e1065"
+                    stroke="#ff8533"
+                    strokeWidth="1.5"
+                  />
+                </>
+              ) : theme.id === 'valentine-rose' ? (
+                <>
+                  {/* Romantic Rose-Gold Scroll Wings & Mini Hearts */}
+                  <path
+                    d="M20,46 C36,28 60,32 78,46 C60,58 38,60 20,46 Z"
+                    fill="url(#wingRedGrad)"
+                    stroke="#fff1f2"
+                    strokeWidth="1.2"
+                  />
+                  <path
+                    d="M240,46 C224,28 200,32 182,46 C200,58 222,60 240,46 Z"
+                    fill="url(#wingRedGrad)"
+                    stroke="#fff1f2"
+                    strokeWidth="1.2"
+                  />
+                </>
+              ) : (
+                <>
+                  <polygon points="8,24 82,34 76,43 18,35" fill="url(#wingGoldGrad)" />
+                  <polygon points="18,39 80,47 74,55 28,49" fill="url(#wingRedGrad)" />
+                  <polygon points="32,53 78,59 73,66 42,62" fill="url(#wingGoldGrad)" />
+                  <polygon points="252,24 178,34 184,43 242,35" fill="url(#wingGoldGrad)" />
+                  <polygon points="242,39 180,47 186,55 232,49" fill="url(#wingRedGrad)" />
+                  <polygon points="228,53 182,59 187,66 218,62" fill="url(#wingGoldGrad)" />
+                </>
+              )}
             </svg>
           )}
 

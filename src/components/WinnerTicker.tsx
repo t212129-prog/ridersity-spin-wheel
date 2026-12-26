@@ -4,12 +4,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crown, Sparkles } from 'lucide-react';
 import { MixedMotorsportText } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
-import type { PublicCampaignItem, PublicTickerItem } from '@/lib/types';
+import { ThemePanelCorners } from './ThemePanelChrome';
+import { getThemeConfig } from '@/lib/themes';
+import type { PublicCampaignItem, PublicTickerItem, ThemeId } from '@/lib/types';
 
 interface WinnerTickerProps {
   items: PublicTickerItem[];
   prizes?: PublicCampaignItem['prizes'];
   featuredPrizes?: string[];
+  themeId?: ThemeId;
 }
 
 function splitKnightDisplayTitle(title: string): { prefix: string; code: string } {
@@ -24,7 +27,10 @@ export function WinnerTicker({
   items,
   prizes = [],
   featuredPrizes = [],
+  themeId = 'classic',
 }: WinnerTickerProps) {
+  const theme = getThemeConfig(themeId);
+  const isClassic = theme.id === 'classic';
   const viewportRef = useRef<HTMLDivElement>(null);
   const primaryListRef = useRef<HTMLDivElement>(null);
   const [shouldScroll, setShouldScroll] = useState(false);
@@ -206,28 +212,46 @@ export function WinnerTicker({
 
   return (
     <div className="RS-ticker-outer w-full max-w-xl mx-auto px-3 sm:px-4">
-      {/* 3D Brushed Gunmetal Outer Bezel Frame (p-2 matches SPIN housing p-2) */}
-      <div className="RS-ticker-panel RS-metal-panel rounded-md border border-[#383733] p-2">
-        {/* Top Machined Metallic Header Bar */}
-        <div className="flex items-center justify-between px-3 py-1.5 mb-1 rounded-sm bg-gradient-to-b from-[#282825] to-[#191917] border border-black/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] shrink-0">
+      {/* 3D Themed Outer Bezel Frame (p-2 matches SPIN housing p-2) */}
+      <div
+        className="RS-ticker-panel RS-metal-panel relative rounded-md border p-2"
+        style={{
+          borderColor: theme.panel.borderColor,
+          background: theme.panel.bgGradient,
+        }}
+      >
+        {!isClassic && (
+          <ThemePanelCorners
+            styleType={theme.panel.cornerStyle}
+            color={theme.panel.cornerColor}
+            size="sm"
+          />
+        )}
+
+        {/* Top Header Bar */}
+        <div
+          className="flex items-center justify-between px-3 py-1.5 mb-1 rounded-sm border border-black/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0"
+          style={{ background: theme.panel.headerBarBg }}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className="w-1.5 h-3.5 rounded-[1px] shrink-0"
               style={{
-                background:
-                  'linear-gradient(180deg, var(--rs-accent-hi, #ff4755) 0%, var(--rs-accent-lo, #b5000d) 100%)',
-                boxShadow: '0 0 8px var(--rs-accent-glow, rgba(230,0,18,0.65))',
+                background: `linear-gradient(180deg, ${theme.accent.hi} 0%, ${theme.accent.lo} 100%)`,
+                boxShadow: `0 0 8px ${theme.accent.glow}`,
               }}
             />
             <span
-              className="font-display italic font-extrabold text-xs tracking-[0.16em] whitespace-nowrap"
-              style={{ color: 'var(--rs-accent-badge, #ff3b47)' }}
+              className={`${
+                isClassic ? 'font-display italic font-extrabold' : 'font-black'
+              } text-xs tracking-[0.14em] whitespace-nowrap`}
+              style={{ color: isClassic ? '#ff3b47' : theme.accent.badgeText }}
             >
-              PIT BOARD
+              {theme.copy.tickerBadge}
             </span>
-            <span className="text-[#4a4944]">/</span>
+            <span className="text-white/25">/</span>
             <span className="text-xs font-bold tracking-wider text-[#f2efe9] whitespace-nowrap">
-              {items.length > 0 ? '門市得獎動態紀錄' : '本檔獎池與得獎動態'}
+              {items.length > 0 ? theme.copy.tickerTitle : theme.copy.tickerEmptyTitle}
             </span>
           </div>
 
@@ -235,27 +259,25 @@ export function WinnerTicker({
             <span
               className="inline-block w-1.5 h-1.5 rounded-full animate-pulse"
               style={{
-                backgroundColor: 'var(--rs-accent-hi, #ff2a38)',
-                boxShadow: '0 0 8px var(--rs-accent-hi, #ff2a38)',
+                backgroundColor: isClassic ? '#ff2a38' : theme.accent.hi,
+                boxShadow: `0 0 8px ${isClassic ? '#ff2a38' : theme.accent.hi}`,
               }}
             />
-            <span className="font-tech text-[10px] tracking-[0.12em] -mr-[0.12em] text-[#9c9a92] whitespace-nowrap">
-              LIVE FEED
+            <span className="font-tech text-[10px] tracking-[0.12em] -mr-[0.12em] text-white/65 whitespace-nowrap">
+              {theme.copy.tickerLiveLabel}
             </span>
           </div>
         </div>
 
-        {/* Recessed Dark Glass Telemetry Display Screen */}
+        {/* Recessed Telemetry / Festival Display Screen */}
         <div
-          className="RS-ticker-screen RS-recessed-screen relative rounded-sm border border-black overflow-hidden"
-          style={
-            items.length === 0
-              ? {
-                  background:
-                    'radial-gradient(ellipse 90% 55% at 50% 0%, var(--rs-spot-primary, rgba(230,0,18,0.12)) 0%, rgba(230,180,60,0.04) 45%, transparent 75%), linear-gradient(180deg, #0b0b0a 0%, #0e0e0d 55%, #080807 100%)',
-                }
-              : undefined
-          }
+          className="RS-ticker-screen RS-recessed-screen relative rounded-sm border border-black/80 overflow-hidden"
+          style={{
+            background:
+              items.length === 0
+                ? `radial-gradient(ellipse 90% 55% at 50% 0%, ${theme.stage.spotPrimary} 0%, rgba(230,180,60,0.05) 45%, transparent 75%), ${theme.panel.screenBg}`
+                : theme.panel.screenBg,
+          }}
         >
           {items.length === 0 ? (
             <div className="RS-ticker-empty flex flex-col justify-between min-h-[108px]">

@@ -43,6 +43,7 @@ export async function PUT(request: Request) {
       currentPassword?: string;
       newPassword?: string;
       applyThemeToAll?: string;
+      syncSliceColors?: boolean;
     };
 
     // Handle 1-Click Whole-Store Theme Sync across all campaigns & Entrance Lobby
@@ -50,7 +51,10 @@ export async function PUT(request: Request) {
       if (!isValidThemeId(body.applyThemeToAll)) {
         return NextResponse.json({ error: '無效的主題編號' }, { status: 400 });
       }
-      const updatedCount = await setAllCampaignsThemeId(body.applyThemeToAll);
+      const updatedCount = await setAllCampaignsThemeId(
+        body.applyThemeToAll,
+        body.syncSliceColors !== false
+      );
       metric('admin.theme_applied_all', 1, {
         theme: body.applyThemeToAll,
         outcome: 'success',

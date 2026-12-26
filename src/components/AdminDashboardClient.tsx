@@ -33,6 +33,7 @@ import { CustomSelect } from './CustomSelect';
 import { isLightHex, PartialArcWheel } from './PartialArcWheel';
 import { PRIZE_ICON_OPTIONS, PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
+import { ThemeArtPreviewBanner } from './ThemePanelChrome';
 import { WHEEL_COLOR_PRESETS } from '@/lib/default-data';
 import { computePrizeProbabilities } from '@/lib/probability';
 import { KIOSK_THEME_LIST, getThemeConfig } from '@/lib/themes';
@@ -310,6 +311,7 @@ export function AdminDashboardClient({
   const [draftThemeId, setDraftThemeId] = useState<ThemeId>(
     selectedCampaign?.themeId ?? 'classic'
   );
+  const [syncThemeSlices, setSyncThemeSlices] = useState(true);
   const [applyingThemeAll, setApplyingThemeAll] = useState(false);
   const [draftWebhookUrl, setDraftWebhookUrl] = useState(
     selectedCampaign?.sheetWebhookUrl ?? ''
@@ -754,8 +756,8 @@ export function AdminDashboardClient({
     setDirty(true);
   };
 
-  const handleApplyRecommendedThemeSlices = () => {
-    const palette = activeDraftTheme.recommendedSlices;
+  const applySlicesForTheme = (nextThemeId: ThemeId) => {
+    const palette = getThemeConfig(nextThemeId).recommendedSlices;
     if (!palette.length) return;
     setDraftPrizes((prev) =>
       prev.map((p, idx) => {
@@ -767,8 +769,20 @@ export function AdminDashboardClient({
         };
       })
     );
+  };
+
+  const handleSelectDraftTheme = (nextThemeId: ThemeId) => {
+    setDraftThemeId(nextThemeId);
+    if (syncThemeSlices) {
+      applySlicesForTheme(nextThemeId);
+    }
     setDirty(true);
-    setToast(`已套用「${activeDraftTheme.name}」推薦扇形配色，請點擊右上儲存變更`);
+  };
+
+  const handleApplyRecommendedThemeSlices = () => {
+    applySlicesForTheme(draftThemeId);
+    setDirty(true);
+    setToast(`已套用「${activeDraftTheme.name}」扇形配色，請點擊右上儲存變更`);
     setTimeout(() => setToast(null), 2800);
   };
 
@@ -779,61 +793,18 @@ export function AdminDashboardClient({
       const res = await fetch('/api/admin/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ applyThemeToAll: draftThemeId }),
+        body: JSON.stringify({
+          applyThemeToAll: draftThemeId,
+          syncSliceColors: syncThemeSlices,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         alert(data.error || '全館套用主題失敗');
         return;
       }
-      setCampaigns((prev) =>
-        prev.map((c) => ({ ...c, themeId: draftThemeId }))
-      );
-      if (selectedCampaign) {
-        const hasOtherDraftEdits =
-          draftTierLabel !== (selectedCampaign.tierLabel ?? '') ||
-          draftName !== selectedCampaign.name ||
-          draftSubtitle !== selectedCampaign.subtitle ||
-          draftRules !== selectedCampaign.rulesText ||
-          draftStatus !== selectedCampaign.status ||
-          draftWebhookUrl !== selectedCampaign.sheetWebhookUrl ||
-          JSON.stringify(
-            draftPrizes.map((p) => ({
-              id: p.id,
-              label: p.label,
-              description: p.description,
-              iconKey: p.iconKey,
-              color: p.color,
-              textColor: p.textColor,
-              weight: p.weight,
-              isUnlimited: p.isUnlimited,
-              totalQty: p.totalQty,
-              remainingQty: p.remainingQty,
-              showInTicker: p.showInTicker,
-              isJackpot: p.isJackpot,
-            }))
-          ) !==
-            JSON.stringify(
-              selectedCampaign.prizes.map((p) => ({
-                id: p.id,
-                label: p.label,
-                description: p.description,
-                iconKey: p.iconKey,
-                color: p.color,
-                textColor: p.textColor,
-                weight: p.weight,
-                isUnlimited: p.isUnlimited,
-                totalQty: p.totalQty,
-                remainingQty: p.remainingQty,
-                showInTicker: p.showInTicker,
-                isJackpot: p.isJackpot,
-              }))
-            );
-        if (!hasOtherDraftEdits) {
-          setDirty(false);
-        }
-      }
-      showToast(`全館檔期已同步套用「${activeDraftTheme.name}」`);
+      await reloadCampaigns(selectedCampaign?.id);
+      showToast(`全館所有檔期已完整換膚為「${activeDraftTheme.name}」`);
     } finally {
       setApplyingThemeAll(false);
     }
@@ -1843,44 +1814,65 @@ export function AdminDashboardClient({
               {/* ==================== TAB 2: THEME SKINNING & CAMPAIGN BASIC SETTINGS ==================== */}
               {activeTab === 'settings' && (
                 <div className="p-4 sm:p-6 space-y-6">
-                  {/* 8-Theme Festival & Brand Skinning Selector */}
-                  <div className="rounded-xl border border-[#2a2926] bg-[#0f0f0e] p-4 space-y-3.5">
+                  {/* 8-Theme Full-Design Festival & Brand Skinning Selector */}
+                  <div className="rounded-xl border border-[#2a2926] bg-[#0f0f0e] p-4 space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <Palette className="w-4 h-4 text-[#e6b43c] shrink-0" />
                           <h2 className="text-sm font-black text-white whitespace-nowrap">
-                            櫃檯視覺主題換膚
+                            全場景主題換膚（8 款獨立視覺設計）
                           </h2>
                         </div>
                         <p className="text-xs text-[#8f8d86] mt-1">
-                          切換舞台光影、3D 碟盤陽極金屬、啟動鍵與中獎彈窗氛圍；切換主題不會覆蓋您自訂的扇形顏色。
+                          一鍵更換整個舞台場景、動態粒子、轉盤外框與中心雕塑、指針、面板邊框與中獎彈窗造型。
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2 flex-wrap shrink-0">
+                      <div className="flex items-center gap-2.5 flex-wrap shrink-0">
                         <button
                           type="button"
-                          onClick={handleApplyRecommendedThemeSlices}
-                          className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#343330] bg-[#171715] hover:bg-white/[0.07] px-3 text-xs font-bold text-[#e6dfd1] transition cursor-pointer whitespace-nowrap"
+                          role="switch"
+                          aria-checked={syncThemeSlices}
+                          onClick={() => setSyncThemeSlices((v) => !v)}
+                          className="h-8 inline-flex items-center gap-2 rounded-lg border border-[#343330] bg-[#171715] px-2.5 text-xs font-bold text-[#d4d0c8] cursor-pointer select-none whitespace-nowrap"
                         >
-                          <Palette className="w-3.5 h-3.5 shrink-0" />
-                          <span>套用主題推薦扇形色</span>
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center border transition ${
+                              syncThemeSlices
+                                ? 'border-emerald-400 bg-emerald-500 text-black'
+                                : 'border-white/25 bg-black/50'
+                            }`}
+                          >
+                            {syncThemeSlices && <Check className="w-3 h-3 stroke-[3]" />}
+                          </span>
+                          <span>連同扇形配色一併換膚</span>
                         </button>
+
+                        {!syncThemeSlices && (
+                          <button
+                            type="button"
+                            onClick={handleApplyRecommendedThemeSlices}
+                            className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#343330] bg-[#171715] hover:bg-white/[0.07] px-3 text-xs font-bold text-[#e6dfd1] transition cursor-pointer whitespace-nowrap"
+                          >
+                            <Palette className="w-3.5 h-3.5 shrink-0" />
+                            <span>套用推薦扇形色</span>
+                          </button>
+                        )}
 
                         {campaigns.length > 1 && (
                           <button
                             type="button"
                             disabled={applyingThemeAll}
                             onClick={handleApplyThemeToAllCampaigns}
-                            className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-45 px-3 text-xs font-bold text-emerald-200 transition cursor-pointer whitespace-nowrap"
+                            className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 px-3 text-xs font-bold text-emerald-200 transition cursor-pointer whitespace-nowrap"
                           >
                             {applyingThemeAll ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                             ) : (
                               <Layers className="w-3.5 h-3.5 shrink-0" />
                             )}
-                            <span>全館檔期同步此主題</span>
+                            <span>全館所有檔期一鍵換膚</span>
                           </button>
                         )}
                       </div>
@@ -1893,12 +1885,7 @@ export function AdminDashboardClient({
                           <button
                             key={themeItem.id}
                             type="button"
-                            onClick={() => {
-                              if (draftThemeId !== themeItem.id) {
-                                setDraftThemeId(themeItem.id);
-                                setDirty(true);
-                              }
-                            }}
+                            onClick={() => handleSelectDraftTheme(themeItem.id)}
                             className={`group relative rounded-lg border p-3 text-left transition-all cursor-pointer overflow-hidden ${
                               selected
                                 ? 'bg-[#1a1918]'
@@ -1913,32 +1900,10 @@ export function AdminDashboardClient({
                                 : undefined
                             }
                           >
-                            {/* Mini Stage Preview Banner */}
-                            <div
-                              className="h-9 w-full rounded-md border border-white/10 px-2.5 flex items-center justify-between mb-2.5 overflow-hidden"
-                              style={{
-                                background: `radial-gradient(ellipse 90% 90% at 25% 20%, ${themeItem.stage.spotPrimary} 0%, transparent 75%), linear-gradient(135deg, ${themeItem.stage.bgTop} 0%, ${themeItem.stage.bgMid} 100%)`,
-                              }}
-                            >
-                              <div className="flex items-center -space-x-1">
-                                {themeItem.previewSwatches.map((hex, sIdx) => (
-                                  <span
-                                    key={sIdx}
-                                    className="w-4 h-4 rounded-full border border-white/40 shadow"
-                                    style={{ backgroundColor: hex }}
-                                  />
-                                ))}
-                              </div>
-
-                              {selected && (
-                                <span
-                                  className="w-5 h-5 rounded-full flex items-center justify-center text-white shadow"
-                                  style={{ backgroundColor: themeItem.accent.main }}
-                                >
-                                  <Check className="w-3 h-3 stroke-[3]" />
-                                </span>
-                              )}
-                            </div>
+                            <ThemeArtPreviewBanner
+                              theme={themeItem}
+                              selected={selected}
+                            />
 
                             <div
                               className="font-tech text-[10px] font-bold tracking-wider whitespace-nowrap mb-0.5"

@@ -5,7 +5,7 @@ import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { isKioskDeviceAuthorized } from './auth';
 import { buildDefaultSeedCampaigns } from './default-data';
 import { computePrizeProbabilities, drawPrizeWithJackpotLock } from './probability';
-import { isValidThemeId } from './themes';
+import { getThemeConfig, isValidThemeId } from './themes';
 import { formatKnightSeq, formatTaipeiTimeShort, getTaipeiDateKey } from './time';
 import { getAppBuildVersion } from './version';
 import type {
@@ -534,8 +534,12 @@ export async function getLobbyThemeId(): Promise<ThemeId> {
   return isValidThemeId(val) ? val : 'classic';
 }
 
-export async function setAllCampaignsThemeId(themeId: ThemeId): Promise<number> {
+export async function setAllCampaignsThemeId(
+  themeId: ThemeId,
+  syncSliceColors = false
+): Promise<number> {
   const safeTheme: ThemeId = isValidThemeId(themeId) ? themeId : 'classic';
+  const palette = getThemeConfig(safeTheme).recommendedSlices;
   const mode = getStorageMode();
   if (mode === 'unconfigured-vercel') return 0;
   const now = new Date().toISOString();
@@ -546,6 +550,13 @@ export async function setAllCampaignsThemeId(themeId: ThemeId): Promise<number> 
       store.campaigns = store.campaigns.map((c) => ({
         ...c,
         themeId: safeTheme,
+        prizes:
+          syncSliceColors && palette.length > 0
+            ? c.prizes.map((p, idx) => {
+                const sw = palette[idx % palette.length];
+                return { ...p, color: sw.bg, textColor: sw.text };
+              })
+            : c.prizes,
         updatedAt: now,
       }));
       store.settings = {
@@ -569,6 +580,27 @@ export async function setAllCampaignsThemeId(themeId: ThemeId): Promise<number> 
     SET theme_id = ${safeTheme}, updated_at = ${now}
     RETURNING id
   `;
+
+  if (syncSliceColors && palette.length > 0) {
+    const prizeRows = await sql`
+      SELECT id, campaign_id, sort_order
+      FROM prizes
+      ORDER BY campaign_id ASC, sort_order ASC
+    `;
+    const perCampIndex = new Map<string, number>();
+    for (const row of prizeRows) {
+      const campId = String(row.campaign_id);
+      const idx = perCampIndex.get(campId) ?? 0;
+      perCampIndex.set(campId, idx + 1);
+      const sw = palette[idx % palette.length];
+      await sql`
+        UPDATE prizes
+        SET color = ${sw.bg}, text_color = ${sw.text}
+        WHERE id = ${String(row.id)}
+      `;
+    }
+  }
+
   return updated.length;
 }
 
