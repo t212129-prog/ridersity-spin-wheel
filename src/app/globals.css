@@ -347,7 +347,8 @@
     min-height: 0;
   }
 
-  .RS-kiosk-control-pane .RS-ticker-viewport {
+  .RS-kiosk-control-pane .RS-ticker-viewport,
+  .RS-kiosk-control-pane .RS-ticker-empty-viewport {
     flex: 1 1 0%;
     min-height: 0;
     height: auto;

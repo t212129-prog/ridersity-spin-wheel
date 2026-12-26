@@ -1056,6 +1056,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               <div className="RS-ticker-slot w-full my-1.5">
                 <WinnerTicker
                   items={currentCampaign.recentWins}
+                  prizes={currentCampaign.prizes}
                   featuredPrizes={featuredPrizeNames}
                 />
               </div>
