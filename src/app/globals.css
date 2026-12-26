@@ -310,11 +310,47 @@
     display: none;
   }
 
+  /* Match Right Console top & bottom edges strictly to the visual top & bottom of the 3D Wheel */
   .RS-kiosk-control-pane {
-    height: 100%;
-    justify-content: center;
-    gap: 0.6rem;
-    padding: 0.85rem 0.75rem;
+    align-self: center;
+    height: calc(min(58vw, 700px, 78dvh) - 24px);
+    max-height: calc(100% - 1.5rem);
+    min-height: 410px;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0 0.75rem;
+  }
+
+  .RS-kiosk-control-pane .RS-title-lockup {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .RS-kiosk-control-pane .RS-spin-lockup {
+    padding-top: 0;
+  }
+
+  .RS-kiosk-control-pane .RS-ticker-slot,
+  .RS-kiosk-control-pane .RS-ticker-outer,
+  .RS-kiosk-control-pane .RS-ticker-panel,
+  .RS-kiosk-control-pane .RS-ticker-screen {
+    flex: 1 1 0%;
+    min-height: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .RS-kiosk-control-pane .RS-ticker-empty {
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+
+  .RS-kiosk-control-pane .RS-ticker-viewport {
+    flex: 1 1 0%;
+    min-height: 0;
+    height: auto;
   }
 
   .RS-kiosk-title {

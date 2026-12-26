@@ -1014,10 +1014,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             {/* PANE 2 (Bottom in Portrait / Right Arcade Console in Landscape): Title + Pit-Board + Ignition Switch */}
             <div className="RS-kiosk-control-pane w-full flex-1 flex flex-col items-center justify-between min-w-0">
               {/* Sculpted Campaign Title Lockup */}
-              <div className="relative w-full max-w-xl mx-auto px-4 pt-3 pb-1.5 flex flex-col items-center text-center">
+              <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-3 sm:px-4 pt-3 pb-1.5 flex flex-col items-center text-center shrink-0">
                 <div
                   aria-hidden="true"
-                  className="RS-ghost-stroke pointer-events-none absolute inset-x-0 top-1 font-mecha italic font-bold text-4xl sm:text-5xl tracking-[0.18em] leading-none overflow-hidden whitespace-nowrap"
+                  className="RS-ghost-stroke pointer-events-none absolute inset-x-0 top-0 font-mecha italic font-bold text-4xl sm:text-5xl tracking-[0.18em] leading-none overflow-hidden whitespace-nowrap"
                 >
                   LUCKY WHEEL
                 </div>
@@ -1053,7 +1053,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </div>
 
               {/* 3D Brushed Gunmetal Pit-Board Winner Ticker */}
-              <div className="w-full my-1.5">
+              <div className="RS-ticker-slot w-full my-1.5">
                 <WinnerTicker
                   items={currentCampaign.recentWins}
                   featuredPrizes={featuredPrizeNames}
@@ -1061,7 +1061,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </div>
 
               {/* 3D Tactile Cockpit Ignition Switch Housing & Raised Mechanical Keycap */}
-              <div className="w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 flex flex-col items-center gap-2">
+              <div className="RS-spin-lockup w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 flex flex-col items-center gap-2 shrink-0">
                 {errorMsg && (
                   <div className="w-full flex items-center justify-center gap-2 rounded border border-[#ff3341]/60 bg-gradient-to-b from-[#33080c] to-[#1f0407] px-3.5 py-2 text-xs font-bold text-[#ffd6d9] shadow-lg">
                     <AlertCircle className="w-4 h-4 text-[#ff4d4d] shrink-0" />
