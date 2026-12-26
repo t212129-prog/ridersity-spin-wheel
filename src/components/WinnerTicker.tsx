@@ -23,11 +23,11 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
   const displayList = shouldScroll ? [...items, ...items] : items;
 
   return (
-    <div className="w-full max-w-xl mx-auto px-4">
+    <div className="w-full max-w-xl mx-auto px-3 sm:px-4">
       {/* 3D Brushed Gunmetal Outer Bezel Frame (p-2 matches SPIN housing p-2) */}
       <div className="RS-metal-panel rounded-md border border-[#383733] p-2">
-        {/* Top Machined Metallic Header Bar (px-3.5 matches rows & SPIN button px-3.5) */}
-        <div className="flex items-center justify-between px-3.5 py-1.5 mb-1 rounded-sm bg-gradient-to-b from-[#282825] to-[#191917] border border-black/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+        {/* Top Machined Metallic Header Bar (px-3 matches rows & SPIN button px-3) */}
+        <div className="flex items-center justify-between px-3 py-1.5 mb-1 rounded-sm bg-gradient-to-b from-[#282825] to-[#191917] border border-black/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-1.5 h-3.5 rounded-[1px] bg-gradient-to-b from-[#ff4755] to-[#b5000d] shadow-[0_0_8px_rgba(230,0,18,0.65)] shrink-0" />
             <span className="font-display italic font-extrabold text-xs tracking-[0.16em] text-[#ff3b47] whitespace-nowrap">
@@ -50,7 +50,7 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
         {/* Recessed Dark Glass Telemetry Display Screen */}
         <div className="RS-recessed-screen relative rounded-sm border border-black overflow-hidden">
           {items.length === 0 ? (
-            <div className="min-h-[88px] px-3.5 py-2.5 flex flex-col justify-center gap-2 RS-hazard-subtle">
+            <div className="min-h-[72px] px-3 py-2 flex flex-col justify-center gap-1.5 RS-hazard-subtle">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-tech text-[10px] sm:text-[11px] text-[#8f8d86] truncate">
                   STANDBY // WAITING FOR RIDER
@@ -76,7 +76,7 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
               )}
             </div>
           ) : (
-            <div className="relative h-[98px] overflow-hidden">
+            <div className="relative h-[74px] overflow-hidden">
               {/* Top & Bottom Glass Depth Vignette Masks */}
               <div
                 className="pointer-events-none absolute inset-x-0 top-0 h-4 z-10"
@@ -110,7 +110,7 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
                   return (
                     <div
                       key={`${item.id}-${idx}`}
-                      className="grid grid-cols-[46px_72px_20px_minmax(0,1fr)_auto] sm:grid-cols-[48px_76px_20px_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3.5 py-2 text-xs hover:bg-white/[0.03]"
+                      className="grid grid-cols-[46px_70px_20px_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-2 text-xs hover:bg-white/[0.03]"
                     >
                       {/* Col 1: Fixed-width Monospace Timestamp */}
                       <span className="font-tech tabular-nums text-[11px] text-[#7c7a73] whitespace-nowrap text-left">
@@ -154,7 +154,7 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
                       </span>
 
                       {/* Col 5: Right-Aligned Prize Short Label (flush with LIVE FEED) */}
-                      <span className="max-w-[84px] sm:max-w-[150px] truncate text-right justify-self-end font-bold text-xs tracking-wide text-[#f0c050] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap">
+                      <span className="max-w-[78px] xl:max-w-[125px] truncate text-right justify-self-end font-bold text-xs tracking-wide text-[#f0c050] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap">
                         <MixedMotorsportText
                           text={item.prizeLabel}
                           numClassName="font-mecha italic font-bold text-[1.08em] tracking-tight"

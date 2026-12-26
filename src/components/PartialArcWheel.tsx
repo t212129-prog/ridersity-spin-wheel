@@ -1001,13 +1001,13 @@ export function PartialArcWheel({
       </div>
 
       <div
-        className={`RS-wheel-stage relative flex justify-center w-[min(138vw,700px)] shrink-0 ${
+        className={`RS-wheel-stage relative flex justify-center w-[min(142vw,760px)] shrink-0 ${
           compactStage
-            ? 'h-[min(78vw,388px)] sm:h-[min(62vw,402px,44dvh)]'
-            : 'h-[min(82vw,418px)] sm:h-[min(66vw,430px,48dvh)]'
+            ? 'h-[min(84vw,432px)] sm:h-[min(70vw,476px,50dvh)]'
+            : 'h-[min(88vw,462px)] sm:h-[min(74vw,506px,53dvh)]'
         }`}
       >
-        <div className="RS-wheel-disc absolute bottom-[10px] w-[min(132vw,672px,96dvh)] aspect-square">
+        <div className="RS-wheel-disc absolute bottom-[10px] w-[min(138vw,736px,104dvh)] aspect-square">
           {renderWheelSvg()}
         </div>
 

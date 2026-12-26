@@ -785,7 +785,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
       {/* Editorial Body Shell */}
       <div className="flex-1 flex items-stretch relative">
-        <aside className="hidden lg:flex w-10 border-r border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
+        <aside className="hidden 2xl:flex w-10 border-r border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
           <span className="font-tech text-[10px]">+</span>
           <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl] rotate-180">
             RIDERSITY MOTORCYCLE SELECT SHOP
@@ -1061,7 +1061,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </div>
 
               {/* 3D Tactile Cockpit Ignition Switch Housing & Raised Mechanical Keycap */}
-              <div className="w-full max-w-xl mx-auto px-4 pt-1.5 flex flex-col items-center gap-2">
+              <div className="w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 flex flex-col items-center gap-2">
                 {errorMsg && (
                   <div className="w-full flex items-center justify-center gap-2 rounded border border-[#ff3341]/60 bg-gradient-to-b from-[#33080c] to-[#1f0407] px-3.5 py-2 text-xs font-bold text-[#ffd6d9] shadow-lg">
                     <AlertCircle className="w-4 h-4 text-[#ff4d4d] shrink-0" />
@@ -1086,7 +1086,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     type="button"
                     disabled={!isButtonInteractive}
                     onClick={handleStartSpin}
-                    className={`group relative w-full rounded-[5px] px-3.5 py-3.5 overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
+                    className={`group relative w-full rounded-[5px] px-3 py-3.5 overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
                       isDeviceLocked
                         ? 'bg-gradient-to-b from-[#332919] to-[#1e180e] text-[#f3cf7a] cursor-pointer border-t border-[#e6b43c]/45 shadow-[0_5px_0_#0f0c06,0_10px_24px_rgba(0,0,0,0.65)] hover:brightness-110 active:translate-y-[3px]'
                         : canSpin
@@ -1163,7 +1163,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           </main>
         )}
 
-        <aside className="hidden lg:flex w-10 border-l border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
+        <aside className="hidden 2xl:flex w-10 border-l border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
           <span className="font-tech text-[10px]">+</span>
           <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl]">
             SAFETY GEAR // CASUAL RIDING LIFE
