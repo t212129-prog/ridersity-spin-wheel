@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Send,
 } from 'lucide-react';
+import { CustomSelect } from './CustomSelect';
 import { isLightHex } from './PartialArcWheel';
 import { PrizeIcon } from './PrizeIcon';
 import { GOOGLE_APPS_SCRIPT_CODE } from '@/lib/sheets-sync';
@@ -132,8 +133,8 @@ export function AdminSheetsSection({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="rounded-xl border border-[#2c2b28] bg-[#141413] p-5 sm:p-6">
+    <div className="space-y-4">
+      <div className="rounded-xl border border-[#282825] bg-[#0e0e0d] p-4 sm:p-5">
         <div className="mb-4">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
             <FileSpreadsheet className="w-5 h-5 text-[#22c55e] shrink-0" />
@@ -221,7 +222,8 @@ export function AdminSheetsSection({
         )}
       </div>
 
-      <div className="rounded-xl border border-[#2c2b28] bg-[#141413] p-5 sm:p-6">
+      {/* Step-by-Step Setup */}
+      <div className="rounded-xl border border-[#282825] bg-[#0e0e0d] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h4 className="text-sm font-bold text-white">首次綁定步驟</h4>
@@ -334,24 +336,25 @@ export function AdminLogsSection({
       : `/api/admin/logs?campaignId=${encodeURIComponent(filterCampId)}&format=csv`;
 
   return (
-    <div className="rounded-xl border border-[#2c2b28] bg-[#141413] p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-2.5 min-w-0">
-          <h3 className="text-base font-bold text-white whitespace-nowrap shrink-0">
-            中獎明細
+          <h3 className="text-sm font-bold text-white whitespace-nowrap shrink-0">
+            篩選活動
           </h3>
-          <select
+          <CustomSelect
+            size="sm"
             value={filterCampId}
-            onChange={(e) => setFilterCampId(e.target.value)}
-            className="h-9 max-w-[200px] sm:max-w-[280px] rounded-lg border border-[#343330] bg-black/60 px-3 text-xs text-zinc-200 focus:border-[#e60012] focus:outline-none truncate"
-          >
-            <option value="ALL">全部活動</option>
-            {campaigns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.tierLabel ? `[${c.tierLabel}] ${c.name}` : c.name}
-              </option>
-            ))}
-          </select>
+            className="w-[185px] sm:w-[250px]"
+            options={[
+              { value: 'ALL', label: '全部活動' },
+              ...campaigns.map((c) => ({
+                value: c.id,
+                label: c.tierLabel ? `[${c.tierLabel}] ${c.name}` : c.name,
+              })),
+            ]}
+            onChange={(val) => setFilterCampId(val)}
+          />
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -421,7 +424,7 @@ export function AdminLogsSection({
                           />
                         </span>
                         <div className="min-w-0">
-                          <div className="font-bold text-white whitespace-nowrap">
+                          <div className="font-bold text-white truncate max-w-[180px]">
                             {log.prizeLabel}
                           </div>
                           <div className="text-[11px] text-[#9c9a92] truncate max-w-[220px]">

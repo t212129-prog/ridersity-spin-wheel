@@ -17,6 +17,14 @@
     font-family: var(--font-noto-sans-tc), -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }
+
+  select.RS-select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background-image: none !important;
+    line-height: 1.25;
+  }
 }
 
 .font-display {

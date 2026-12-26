@@ -75,6 +75,100 @@ export function isLightHex(hexColor: string): boolean {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.58;
 }
 
+/**
+ * Estimates visual em-width of mixed CJK + ASCII text (accounting for 1.18x numeral boost).
+ */
+function measureVisualUnits(str: string): number {
+  let units = 0;
+  for (const ch of str) {
+    if (/[0-9]/.test(ch)) {
+      units += 0.82; // 1.16x boosted Chakra Petch numeral width
+    } else if (/[A-Z]/.test(ch)) {
+      units += 0.82; // uppercase Latin width
+    } else if (/[a-z$,.%+#/-]/.test(ch)) {
+      units += 0.64;
+    } else if (/\s/.test(ch)) {
+      units += 0.35;
+    } else {
+      units += 1.05; // full-width CJK character
+    }
+  }
+  return Math.max(1, units);
+}
+
+/**
+ * Splits long wheel labels into 1 or 2 balanced lines and computes the exact font size
+ * guaranteed to fit inside the geometric chord width of a wedge at radius r.
+ */
+function layoutWedgeLabel(rawLabel: string, sliceCount: number): {
+  lines: string[];
+  fontSize: number;
+  lineMaxChords: number[];
+  lineEstWidths: number[];
+} {
+  const trimmed = rawLabel.trim() || '獎項';
+  const clamped = trimmed.length > 14 ? `${trimmed.slice(0, 13)}…` : trimmed;
+  const totalUnits = measureVisualUnits(clamped);
+
+  const halfAngleRad = Math.PI / Math.max(2, sliceCount);
+  // Strict 76% safe chord width at radius r (leaves 12% margin on EACH side away from black radial borders)
+  const safeChordAt = (r: number) => 2 * r * Math.sin(halfAngleRad) * 0.76;
+
+  const singleLineThreshold = sliceCount >= 10 ? 3.8 : 4.8;
+
+  if (totalUnits <= singleLineThreshold || clamped.length <= 3) {
+    const maxW = safeChordAt(131);
+    const baseMax = sliceCount > 10 ? 14.5 : sliceCount > 8 ? 16.5 : 19;
+    const fitted = Math.min(baseMax, maxW / totalUnits);
+    const finalSize = round3(Math.max(6.8, fitted));
+    return {
+      lines: [clamped],
+      fontSize: finalSize,
+      lineMaxChords: [round3(maxW)],
+      lineEstWidths: [round3(totalUnits * finalSize)],
+    };
+  }
+
+  const chars = Array.from(clamped);
+  let bestIdx = Math.ceil(chars.length / 2);
+  let bestScore = Infinity;
+
+  for (let i = 2; i <= chars.length - 2; i++) {
+    const left = chars.slice(0, i).join('');
+    const right = chars.slice(i).join('');
+    const diff = Math.abs(measureVisualUnits(left) - measureVisualUnits(right));
+    const leftIsAscii = /[0-9A-Za-z]/.test(chars[i - 1]);
+    const rightIsAscii = /[0-9A-Za-z]/.test(chars[i]);
+    const midNumberPenalty =
+      leftIsAscii && rightIsAscii ? 3.5 : leftIsAscii !== rightIsAscii ? -0.25 : 0;
+    const score = diff + midNumberPenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+
+  const line1 = chars.slice(0, bestIdx).join('');
+  const line2 = chars.slice(bestIdx).join('');
+  const u1 = measureVisualUnits(line1);
+  const u2 = measureVisualUnits(line2);
+  const maxW1 = safeChordAt(123);
+  const maxW2 = safeChordAt(139);
+
+  const fit1 = maxW1 / u1;
+  const fit2 = maxW2 / u2;
+  const baseTwoLineMax = sliceCount > 10 ? 12.2 : sliceCount > 8 ? 14 : 15.8;
+  const fitted = Math.min(baseTwoLineMax, fit1, fit2);
+  const finalSize = round3(Math.max(6.5, fitted));
+
+  return {
+    lines: [line1, line2],
+    fontSize: finalSize,
+    lineMaxChords: [round3(maxW1), round3(maxW2)],
+    lineEstWidths: [round3(u1 * finalSize), round3(u2 * finalSize)],
+  };
+}
+
 export function PartialArcWheel({
   prizes,
   spinning,
@@ -178,7 +272,18 @@ export function PartialArcWheel({
 
   const wheelRadius = 215;
   const shiftLightCount = 24;
-  const fontSize = count > 10 ? 14.5 : count > 8 ? 16.5 : 19;
+  // Scale icon stamp proportionally on high-slice-count wheels so it never touches radial borders
+  const stampScale = count >= 13 ? 0.74 : count >= 10 ? 0.86 : 1;
+
+  // Clip path matching a single 6-o'clock wedge (inset by 1.5 deg on each side) so text NEVER bleeds outside its sector
+  const clipHalfAngle = Math.max(4, sliceAngle / 2 - 1.4);
+  const wedgeClipPathData = describeSector(
+    0,
+    0,
+    wheelRadius - 4,
+    90 - clipHalfAngle,
+    90 + clipHalfAngle
+  );
 
   const renderWheelSvg = () => (
     <svg
@@ -187,6 +292,10 @@ export function PartialArcWheel({
       aria-label="RiderSity 立體機械碟盤轉盤"
     >
       <defs>
+        <clipPath id={`${idPrefix}_wedgeSafeClip`}>
+          <path d={wedgeClipPathData} />
+        </clipPath>
+
         <linearGradient id={`${idPrefix}_outerLip`} x1="25%" y1="0%" x2="75%" y2="100%">
           <stop offset="0%" stopColor="#7a7972" />
           <stop offset="22%" stopColor="#3b3b37" />
@@ -454,6 +563,71 @@ export function PartialArcWheel({
               ? 'rgba(255,255,255,0.88)'
               : '#a8a59c';
 
+          const {
+            lines,
+            fontSize: sliceFontSize,
+            lineMaxChords,
+            lineEstWidths,
+          } = layoutWedgeLabel(slice.label, count);
+          const isTwoLine = lines.length === 2;
+
+          const renderFormattedLine = (
+            lineStr: string,
+            lineIdx: number,
+            yPos: number,
+            isShadow: boolean
+          ) => {
+            const maxChord = lineMaxChords[lineIdx] ?? 80;
+            const estW = lineEstWidths[lineIdx] ?? 0;
+            // Engage SVG hardware glyph condensation whenever wide characters (like WWWWWWW) approach chord limit
+            const needsClamp = estW > maxChord * 0.88 || /[WM]{3,}/.test(lineStr);
+
+            return (
+              <g transform={`translate(0, ${yPos}) skewX(-6)`}>
+                <text
+                  x={isShadow ? '0.8' : '0'}
+                  y={isShadow ? '1.5' : '0'}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fill={
+                    isShadow
+                      ? lightSlice
+                        ? 'rgba(0,0,0,0.14)'
+                        : 'rgba(0,0,0,0.68)'
+                      : inkColor
+                  }
+                  fontSize={sliceFontSize}
+                  fontWeight="900"
+                  letterSpacing="0.3"
+                  {...(needsClamp
+                    ? {
+                        textLength: maxChord,
+                        lengthAdjust: 'spacingAndGlyphs' as const,
+                      }
+                    : {})}
+                >
+                  {splitMotorsportTokens(lineStr).map((tok, tIdx) => {
+                    const isNumericOnly = /^[0-9$,.%+-]+$/.test(tok.text);
+                    return (
+                      <tspan
+                        key={tIdx}
+                        fontSize={isNumericOnly ? round3(sliceFontSize * 1.14) : sliceFontSize}
+                        fontStyle={tok.isAsciiNum ? 'italic' : 'normal'}
+                        style={
+                          tok.isAsciiNum
+                            ? { fontFamily: 'var(--font-chakra-petch), sans-serif' }
+                            : undefined
+                        }
+                      >
+                        {tok.text}
+                      </tspan>
+                    );
+                  })}
+                </text>
+              </g>
+            );
+          };
+
           return (
             <g key={slice.id || idx}>
               <path
@@ -482,92 +656,53 @@ export function PartialArcWheel({
                 pointerEvents="none"
               />
 
-              <g transform={`rotate(${round3(idx * sliceAngle)})`}>
-                <text
-                  x="0"
-                  y="107"
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fill={indexTagColor}
-                  fontSize="9.5"
-                  fontWeight="700"
-                  fontStyle="italic"
-                  letterSpacing="1.8"
-                  style={{ fontFamily: 'var(--font-chakra-petch), monospace' }}
-                >
-                  {`NO.${String(idx + 1).padStart(2, '0')}`}
-                </text>
-
-                {/* Forward-Slanted (-6deg) Mixed Motorsport Typography with 3D Relief */}
-                <g transform="translate(0, 131.5) skewX(-6)">
-                  <text
-                    x="0.8"
-                    y="1.8"
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fill={lightSlice ? 'rgba(0,0,0,0.14)' : 'rgba(0,0,0,0.68)'}
-                    fontSize={fontSize}
-                    fontWeight="900"
-                    letterSpacing="0.5"
-                  >
-                    {splitMotorsportTokens(
-                      slice.label.length > 6 ? slice.label.slice(0, 6) : slice.label
-                    ).map((tok, tIdx) => (
-                      <tspan
-                        key={tIdx}
-                        fontSize={tok.isAsciiNum ? round3(fontSize * 1.2) : fontSize}
-                        fontStyle={tok.isAsciiNum ? 'italic' : 'normal'}
-                        style={
-                          tok.isAsciiNum
-                            ? { fontFamily: 'var(--font-chakra-petch), sans-serif' }
-                            : undefined
-                        }
-                      >
-                        {tok.text}
-                      </tspan>
-                    ))}
-                  </text>
-
+              {/* Clipped to sector safe bounds so even extreme custom text never bleeds into neighbor slices */}
+              <g
+                transform={`rotate(${round3(idx * sliceAngle)})`}
+                clipPath={`url(#${idPrefix}_wedgeSafeClip)`}
+              >
+                {count <= 14 && (
                   <text
                     x="0"
-                    y="0"
+                    y={isTwoLine ? '104.5' : '107'}
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    fill={inkColor}
-                    fontSize={fontSize}
-                    fontWeight="900"
-                    letterSpacing="0.5"
+                    fill={indexTagColor}
+                    fontSize={count >= 11 ? '8' : '9.2'}
+                    fontWeight="700"
+                    fontStyle="italic"
+                    letterSpacing="1.6"
+                    style={{ fontFamily: 'var(--font-chakra-petch), monospace' }}
                   >
-                    {splitMotorsportTokens(
-                      slice.label.length > 6 ? slice.label.slice(0, 6) : slice.label
-                    ).map((tok, tIdx) => (
-                      <tspan
-                        key={tIdx}
-                        fontSize={tok.isAsciiNum ? round3(fontSize * 1.2) : fontSize}
-                        fontStyle={tok.isAsciiNum ? 'italic' : 'normal'}
-                        style={
-                          tok.isAsciiNum
-                            ? { fontFamily: 'var(--font-chakra-petch), sans-serif' }
-                            : undefined
-                        }
-                      >
-                        {tok.text}
-                      </tspan>
-                    ))}
+                    {`NO.${String(idx + 1).padStart(2, '0')}`}
                   </text>
-                </g>
+                )}
 
-                <line
-                  x1="-15"
-                  y1="145.5"
-                  x2="15"
-                  y2="145.5"
-                  stroke={lightSlice ? '#e60012' : inkColor}
-                  strokeOpacity={lightSlice ? '0.9' : '0.4'}
-                  strokeWidth="1.8"
-                />
+                {isTwoLine ? (
+                  <>
+                    {renderFormattedLine(lines[0], 0, 123, true)}
+                    {renderFormattedLine(lines[0], 0, 123, false)}
+                    {renderFormattedLine(lines[1], 1, 139, true)}
+                    {renderFormattedLine(lines[1], 1, 139, false)}
+                  </>
+                ) : (
+                  <>
+                    {renderFormattedLine(lines[0], 0, 131, true)}
+                    {renderFormattedLine(lines[0], 0, 131, false)}
+                    <line
+                      x1="-14"
+                      y1="145.5"
+                      x2="14"
+                      y2="145.5"
+                      stroke={lightSlice ? '#e60012' : inkColor}
+                      strokeOpacity={lightSlice ? '0.9' : '0.4'}
+                      strokeWidth="1.8"
+                    />
+                  </>
+                )}
 
-                <g transform="translate(0, 174)">
+                {/* 3D Embossed Stamp Plate + Icon (auto-scales on narrow multi-slice wheels) */}
+                <g transform={`translate(0, ${isTwoLine ? 176 : 174}) scale(${stampScale})`}>
                   <polygon
                     points="-15,-20 15,-20 20,-15 20,15 15,20 -15,20 -20,15 -20,-15"
                     transform="translate(2.5, 3.2)"
@@ -802,7 +937,6 @@ export function PartialArcWheel({
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-12 h-px bg-white/[0.04]" />
 
-      {/* Show corner HUD labels only on xl (>=1280px) so they never overlap the wheel rim on 900px tablets */}
       <div className="hidden xl:flex pointer-events-none absolute top-4 left-6 flex-col gap-0.5 font-tech text-[10px] tracking-widest text-[#7c7a72]">
         <span>ROTOR // CNC-320MM</span>
         <span>FINISH // ANODIZED</span>
@@ -814,7 +948,6 @@ export function PartialArcWheel({
         </span>
       </div>
 
-      {/* Giant 3D Cropped Rotor Wheel with balanced vertical budget */}
       <div
         className={`relative w-[min(138vw,700px)] shrink-0 ${
           compactStage

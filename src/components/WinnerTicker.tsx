@@ -59,7 +59,7 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
                   {featuredPrizes.slice(0, 3).map((name, i) => (
                     <span
                       key={i}
-                      className="border border-[#343430] bg-gradient-to-b from-[#1e1e1c] to-[#111110] px-2 py-0.5 text-[11px] font-bold text-[#f2efe9] shadow-sm whitespace-nowrap shrink-0"
+                      className="max-w-[130px] truncate border border-[#343430] bg-gradient-to-b from-[#1e1e1c] to-[#111110] px-2 py-0.5 text-[11px] font-bold text-[#f2efe9] shadow-sm whitespace-nowrap shrink-0"
                     >
                       {name}
                     </span>
@@ -139,7 +139,7 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
                       </span>
                     </div>
 
-                    <span className="font-mecha italic font-bold text-xs tracking-wider text-[#f0c050] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap shrink-0">
+                    <span className="max-w-[105px] sm:max-w-[155px] truncate font-mecha italic font-bold text-xs tracking-wider text-[#f0c050] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap shrink-0">
                       <MixedMotorsportText text={item.prizeLabel} />
                     </span>
                   </div>

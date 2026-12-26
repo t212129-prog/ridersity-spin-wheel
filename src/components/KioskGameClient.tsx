@@ -342,7 +342,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             boxShadow: '0 8px 20px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.05)',
           }}
         >
-          <div className="max-w-2xl mx-auto flex items-center justify-center gap-2 overflow-x-auto">
+          <div className="max-w-2xl mx-auto overflow-x-auto">
+            <div className="w-fit min-w-full flex items-center justify-center gap-2">
             {kioskList.map((tier, idx) => {
               const active = tier.id === currentCampaign?.id && !showTierLobby;
               return (
@@ -371,6 +372,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 </button>
               );
             })}
+            </div>
           </div>
         </nav>
       )}
@@ -424,9 +426,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           </main>
         ) : (
           <main className="relative flex-1 flex flex-col items-center justify-between pb-6 sm:pb-8 min-w-0">
-            {/* SWITCHER MODE 2: Full-Stage 3-Card Multi-Tier Entrance Lobby */}
+            {/* SWITCHER MODE 2: Full-Stage Multi-Tier Entrance Lobby (Scroll-Safe without Top Clipping) */}
             {hasMultiTiers && showTierLobby && (
-              <div className="absolute inset-0 z-20 bg-[#080807]/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fadeIn">
+              <div className="absolute inset-0 z-20 bg-[#080807]/95 backdrop-blur-md flex flex-col items-center p-4 sm:p-6 overflow-y-auto animate-fadeIn">
                 <div className="w-full max-w-4xl mx-auto my-auto">
                   <div className="relative text-center mb-7">
                     <div
@@ -478,7 +480,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                               <MixedMotorsportText text={tier.name} />
                             </h3>
                             {tier.subtitle && (
-                              <p className="text-xs text-[#9c9a92] line-clamp-2 mb-4">
+                              <p className="text-xs text-[#9c9a92] line-clamp-2 mb-4 [overflow-wrap:anywhere]">
                                 {tier.subtitle}
                               </p>
                             )}
@@ -494,7 +496,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                                   return (
                                     <span
                                       key={p.id}
-                                      className="inline-flex items-center gap-1 rounded bg-black/55 border border-white/10 px-2 py-1 text-[11px] font-bold text-[#f2efe9] whitespace-nowrap"
+                                      className="max-w-full inline-flex items-center gap-1 rounded bg-black/55 border border-white/10 px-2 py-1 text-[11px] font-bold text-[#f2efe9]"
                                     >
                                       <span
                                         className="w-3.5 h-3.5 rounded-[2px] flex items-center justify-center shrink-0"
@@ -506,7 +508,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                                           color={lightChip ? '#111110' : '#ffffff'}
                                         />
                                       </span>
-                                      <span>{p.label}</span>
+                                      <span className="truncate max-w-[165px]">{p.label}</span>
                                     </span>
                                   );
                                 })}
@@ -595,12 +597,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#4a4842]" />
                 </div>
 
-                <h1 className="RS-silver-3d relative inline-block -skew-x-6 text-2xl sm:text-[31px] font-black tracking-wide leading-tight px-2">
+                <h1 className="RS-silver-3d relative inline-block max-w-full -skew-x-6 text-xl sm:text-[29px] font-black tracking-wide leading-tight px-2 [overflow-wrap:anywhere]">
                   <MixedMotorsportText text={currentCampaign.name} />
                 </h1>
 
                 {currentCampaign.subtitle && (
-                  <p className="relative text-center text-xs text-[#a3a097] mt-0.5 font-medium tracking-wide">
+                  <p className="relative text-center text-xs text-[#a3a097] mt-0.5 font-medium tracking-wide max-w-full [overflow-wrap:anywhere] line-clamp-2">
                     <MixedMotorsportText
                       text={currentCampaign.subtitle}
                       numClassName="font-mecha italic font-bold text-[#e6dfd1]"

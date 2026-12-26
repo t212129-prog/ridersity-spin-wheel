@@ -176,17 +176,25 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
 
             {/* Expressive Kicker Label */}
             <div className="relative text-center mb-1.5">
-              <span className="font-mecha italic font-bold text-xs tracking-[0.28em] text-[#ff5964] drop-shadow-[0_0_10px_rgba(230,0,18,0.65)]">
+              <span className="font-mecha italic font-bold text-[10px] sm:text-xs tracking-[0.14em] sm:tracking-[0.26em] text-[#ff5964] drop-shadow-[0_0_10px_rgba(230,0,18,0.65)] whitespace-nowrap">
                 /// WINNER REWARD UNLOCKED ///
               </span>
             </div>
 
-            {/* HERO 3D EXTRUDED METALLIC PRIZE HEADLINE (Slanted + Mixed Chakra Petch Numerals) */}
-            <div className="relative text-center my-2 px-2">
-              <h2 className="RS-jackpot-text inline-block -skew-x-6 text-4xl sm:text-[52px] font-black tracking-wide leading-[1.12] py-1">
+            {/* HERO 3D EXTRUDED METALLIC PRIZE HEADLINE (Adaptive Scale + Slant Padding so Long Labels Never Overflow or Clip) */}
+            <div className="relative text-center my-2 px-1">
+              <h2
+                className={`RS-jackpot-text inline-block max-w-full -skew-x-6 font-black tracking-wide leading-[1.2] px-3 py-1 break-words ${
+                  winData.prize.label.length > 11
+                    ? 'text-2xl sm:text-[27px]'
+                    : winData.prize.label.length > 7
+                      ? 'text-3xl sm:text-[34px]'
+                      : 'text-4xl sm:text-[48px]'
+                }`}
+              >
                 <MixedMotorsportText
                   text={winData.prize.label}
-                  numClassName="font-mecha italic font-bold text-[1.18em] tracking-tight mr-[0.04em]"
+                  numClassName="font-mecha italic font-bold text-[1.16em] tracking-tight mr-[0.04em]"
                 />
               </h2>
             </div>
@@ -205,10 +213,10 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
               <span className="pointer-events-none absolute inset-y-2.5 left-1.5 w-1 rounded-full bg-gradient-to-b from-[#ffd88a] via-[#e60012] to-[#780008] shadow-[0_0_10px_rgba(230,0,18,0.8)]" />
               <span className="pointer-events-none absolute inset-y-2.5 right-1.5 w-1 rounded-full bg-gradient-to-b from-[#ffd88a] via-[#e60012] to-[#780008] shadow-[0_0_10px_rgba(230,0,18,0.8)]" />
 
-              <div className="font-mecha italic text-[10px] tracking-[0.24em] text-[#9e9a90] uppercase mb-1">
-                OFFICIAL STORE VOUCHER · 現場即刻兌換
+              <div className="font-mecha italic text-[10px] tracking-[0.1em] sm:tracking-[0.22em] text-[#9e9a90] uppercase mb-1 whitespace-nowrap">
+                OFFICIAL VOUCHER · 現場即刻兌換
               </div>
-              <div className="text-base sm:text-lg font-bold text-[#f7f4ed] tracking-wide leading-snug px-2">
+              <div className="text-base sm:text-lg font-bold text-[#f7f4ed] tracking-wide leading-snug px-2 [overflow-wrap:anywhere]">
                 <MixedMotorsportText text={winData.prize.description || winData.prize.label} />
               </div>
             </div>

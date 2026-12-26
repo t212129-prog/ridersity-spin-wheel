@@ -1,26 +1,29 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
   Copy,
-  ExternalLink,
+  Eye,
   FileSpreadsheet,
+  FileText,
   ListOrdered,
   Loader2,
   Lock,
   LogOut,
+  Palette,
   Plus,
-  Power,
   RotateCcw,
   Save,
   Sliders,
   Trash2,
 } from 'lucide-react';
 import { AdminLogsSection, AdminSheetsSection } from './AdminSheetsAndLogs';
+import { CustomSelect } from './CustomSelect';
 import { isLightHex, PartialArcWheel } from './PartialArcWheel';
 import { PRIZE_ICON_OPTIONS, PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
@@ -39,7 +42,7 @@ interface AdminDashboardClientProps {
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
 }
 
-type AdminTab = 'prizes' | 'sheets' | 'logs';
+type AdminTab = 'prizes' | 'settings' | 'sheets' | 'logs';
 
 function pickContrastTextColor(hexBg: string): string {
   return isLightHex(hexBg) ? '#111111' : '#ffffff';
@@ -144,6 +147,8 @@ export function AdminDashboardClient({
     initialCampaigns.find((c) => c.isActive)?.id ?? initialCampaigns[0]?.id ?? ''
   );
   const [activeTab, setActiveTab] = useState<AdminTab>('prizes');
+  const [expandedPrizeIdx, setExpandedPrizeIdx] = useState<number | null>(0);
+  const [showWheelPreview, setShowWheelPreview] = useState<boolean>(false);
 
   const selectedCampaign = useMemo(
     () => campaigns.find((c) => c.id === selectedId) ?? campaigns[0] ?? null,
@@ -169,11 +174,12 @@ export function AdminDashboardClient({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
+  const busyRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 2800);
+    setTimeout(() => setToast(null), 2600);
   };
 
   const loadCampaignIntoDraft = (camp: Campaign | null) => {
@@ -186,6 +192,7 @@ export function AdminDashboardClient({
     setDraftStatus(camp.status);
     setDraftWebhookUrl(camp.sheetWebhookUrl);
     setDraftPrizes(camp.prizes.map((p, idx) => ({ ...p, sortOrder: idx })));
+    setExpandedPrizeIdx(null);
     setDirty(false);
   };
 
@@ -193,7 +200,14 @@ export function AdminDashboardClient({
     const res = await fetch('/api/admin/campaigns', { cache: 'no-store' });
     if (!res.ok) return;
     const data = await res.json();
-    const list = (data.campaigns ?? []) as Campaign[];
+    const rawList = (data.campaigns ?? []) as Campaign[];
+    // Deduplicate by id to prevent ghost buttons under rapid clicks
+    const seen = new Set<string>();
+    const list = rawList.filter((c) => {
+      if (seen.has(c.id)) return false;
+      seen.add(c.id);
+      return true;
+    });
     setCampaigns(list);
     if (data.storageMode) setStorageMode(data.storageMode);
     const nextCamp =
@@ -239,7 +253,7 @@ export function AdminDashboardClient({
       <div className="RS-paddock-bg min-h-dvh flex flex-col items-center justify-center p-4">
         <div className="RS-metal-panel w-full max-w-sm rounded-xl border border-[#343330] p-7">
           <div className="flex justify-center mb-6">
-            <RidersityLogo height={32} />
+            <RidersityLogo height={30} />
           </div>
           <div className="flex items-center justify-center gap-2 text-sm font-bold text-zinc-200 mb-5">
             <Lock className="w-4 h-4 text-[#e60012] shrink-0" />
@@ -249,7 +263,7 @@ export function AdminDashboardClient({
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
-                請輸入管理員密碼
+                管理員密碼
               </label>
               <input
                 type="password"
@@ -271,13 +285,13 @@ export function AdminDashboardClient({
               className="h-11 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-40 text-sm font-bold text-white transition cursor-pointer whitespace-nowrap"
             >
               {authLoading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-              <span className="whitespace-nowrap">進入管理後台</span>
+              <span className="whitespace-nowrap">進入後台</span>
             </button>
           </form>
 
           <div className="mt-5 pt-4 border-t border-white/10 text-center">
             <Link href="/" className="text-xs text-[#9c9a92] hover:text-white transition">
-              返回櫃檯轉盤遊戲頁
+              返回櫃檯轉盤頁
             </Link>
           </div>
         </div>
@@ -293,7 +307,7 @@ export function AdminDashboardClient({
     const inStock = p.isUnlimited || Number(p.remainingQty) > 0;
     return inStock ? sum + Math.max(0, Number(p.weight) || 0) : sum;
   }, 0);
-  const activeKioskCount = campaigns.filter((c) => c.isActive).length;
+  const selectedCampIdx = campaigns.findIndex((c) => c.id === selectedCampaign?.id);
 
   const updatePrizeField = <K extends keyof PrizeInput>(
     index: number,
@@ -308,6 +322,7 @@ export function AdminDashboardClient({
 
   const handleAddPrize = () => {
     const preset = WHEEL_COLOR_PRESETS[draftPrizes.length % WHEEL_COLOR_PRESETS.length];
+    const newIndex = draftPrizes.length;
     setDraftPrizes((prev) => [
       ...prev,
       {
@@ -325,6 +340,7 @@ export function AdminDashboardClient({
         showInTicker: true,
       },
     ]);
+    setExpandedPrizeIdx(newIndex);
     setDirty(true);
   };
 
@@ -338,6 +354,8 @@ export function AdminDashboardClient({
       copy[target] = temp;
       return copy.map((p, idx) => ({ ...p, sortOrder: idx }));
     });
+    if (expandedPrizeIdx === index) setExpandedPrizeIdx(target);
+    else if (expandedPrizeIdx === target) setExpandedPrizeIdx(index);
     setDirty(true);
   };
 
@@ -349,6 +367,7 @@ export function AdminDashboardClient({
     setDraftPrizes((prev) =>
       prev.filter((_, idx) => idx !== index).map((p, idx) => ({ ...p, sortOrder: idx }))
     );
+    setExpandedPrizeIdx(null);
     setDirty(true);
   };
 
@@ -402,14 +421,16 @@ export function AdminDashboardClient({
         return;
       }
       await reloadCampaigns(selectedCampaign.id);
-      showToast('活動與獎品設定已儲存生效');
+      showToast('設定已儲存生效');
     } finally {
       setSaving(false);
     }
   };
 
   const handleCreateCampaign = async () => {
+    if (busyRef.current) return;
     if (dirty && !confirm('目前有尚未儲存的變更，確定要直接建立新活動嗎？')) return;
+    busyRef.current = true;
     setBusyAction(true);
     try {
       const sharedWebhook =
@@ -436,8 +457,9 @@ export function AdminDashboardClient({
       }
       await reloadCampaigns(data.campaign.id);
       setActiveTab('prizes');
-      showToast('已建立新滿額活動並上架至櫃檯');
+      showToast('已新增活動檔期');
     } finally {
+      busyRef.current = false;
       setBusyAction(false);
     }
   };
@@ -457,14 +479,13 @@ export function AdminDashboardClient({
         return;
       }
       await reloadCampaigns(data.campaign.id);
-      showToast('已複製活動與全部獎項設定');
+      showToast('已複製活動檔期');
     } finally {
       setBusyAction(false);
     }
   };
 
-  const handleToggleKioskActive = async (camp: Campaign, e?: React.MouseEvent) => {
-    e?.stopPropagation();
+  const handleToggleKioskActive = async (camp: Campaign) => {
     setBusyAction(true);
     try {
       const nextActive = !camp.isActive;
@@ -479,18 +500,13 @@ export function AdminDashboardClient({
         return;
       }
       await reloadCampaigns(selectedCampaign?.id);
-      showToast(nextActive ? '已同時上架至櫃檯平板切換選單' : '已從櫃檯平板下架');
+      showToast(nextActive ? '已上架至櫃檯平板' : '已從櫃檯平板下架');
     } finally {
       setBusyAction(false);
     }
   };
 
-  const handleMoveCampaignOrder = async (
-    campId: string,
-    direction: -1 | 1,
-    e: React.MouseEvent
-  ) => {
-    e.stopPropagation();
+  const handleMoveCampaignOrder = async (campId: string, direction: -1 | 1) => {
     setBusyAction(true);
     try {
       const res = await fetch(`/api/admin/campaigns/${campId}`, {
@@ -525,6 +541,7 @@ export function AdminDashboardClient({
         return;
       }
       await reloadCampaigns();
+      setActiveTab('prizes');
       showToast('已刪除活動');
     } finally {
       setBusyAction(false);
@@ -532,29 +549,14 @@ export function AdminDashboardClient({
   };
 
   return (
-    <div className="min-h-dvh RS-paddock-bg text-[#f2efe9] flex flex-col">
-      {/* Responsive Top Admin Navbar — Never Overlaps even at 360px */}
-      <header className="sticky top-0 z-30 bg-[#0b0b0a]/95 backdrop-blur border-b border-[#2c2b28] px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+    <div className="min-h-dvh bg-[#0c0c0b] text-[#f2efe9] flex flex-col">
+      {/* 1. Single Clean Sticky Top Header */}
+      <header className="sticky top-0 z-30 bg-[#0b0b0a]/95 backdrop-blur border-b border-[#262624] px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <RidersityLogo height={24} />
-          <span className="hidden sm:inline text-[#3d3c38]">/</span>
-          <span className="hidden sm:inline text-sm font-bold text-[#f2efe9] whitespace-nowrap">
-            幸運轉盤管理後台
-          </span>
-          <span
-            className={`hidden lg:inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${
-              storageMode === 'postgres'
-                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                : storageMode === 'local-file'
-                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                  : 'bg-red-500/15 text-red-300 border border-red-500/30'
-            }`}
-          >
-            {storageMode === 'postgres'
-              ? 'Neon 雲端資料庫連線中'
-              : storageMode === 'local-file'
-                ? '本機測試儲存模式'
-                : '尚未掛載 Vercel 資料庫'}
+          <RidersityLogo height={22} />
+          <span className="hidden sm:inline text-[#383733]">/</span>
+          <span className="hidden sm:inline text-xs font-bold tracking-wider text-[#b8b4aa] whitespace-nowrap">
+            轉盤管理後台
           </span>
         </div>
 
@@ -562,365 +564,241 @@ export function AdminDashboardClient({
           <Link
             href="/"
             target="_blank"
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-[#f2efe9] transition whitespace-nowrap"
+            className="h-8 inline-flex items-center gap-1.5 rounded-md border border-[#343330] bg-white/[0.04] hover:bg-white/[0.09] px-3 text-xs font-bold text-[#f2efe9] transition whitespace-nowrap"
           >
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline whitespace-nowrap">開啟櫃檯轉盤頁</span>
-            <span className="sm:hidden whitespace-nowrap">櫃檯頁</span>
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span className="whitespace-nowrap">開啟櫃檯頁</span>
           </Link>
 
           <button
             type="button"
             onClick={handleLogout}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-white/10 hover:bg-white/10 px-2.5 sm:px-3 text-xs font-medium text-[#9c9a92] hover:text-white transition cursor-pointer whitespace-nowrap"
+            className="h-8 inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-medium text-[#8f8d86] hover:text-white hover:bg-white/[0.05] transition cursor-pointer whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
-            <span className="whitespace-nowrap">登出</span>
+            <span className="hidden sm:inline whitespace-nowrap">登出</span>
           </button>
         </div>
       </header>
 
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-[#121c17] px-4 py-3 text-xs font-bold text-emerald-200 shadow-2xl animate-fadeIn">
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-[#111c16] px-4 py-2.5 text-xs font-bold text-emerald-200 shadow-2xl animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toast}</span>
         </div>
       )}
 
       {storageMode === 'unconfigured-vercel' ? (
-        <div className="max-w-2xl mx-auto p-6 mt-8 rounded-xl border border-[#e60012]/50 bg-[#141413]">
+        <div className="max-w-xl mx-auto p-6 mt-10 rounded-xl border border-[#e60012]/50 bg-[#141413]">
           <h2 className="text-lg font-black text-white mb-2">請先於 Vercel 專案掛載 Neon Postgres 資料庫</h2>
           <p className="text-sm text-zinc-300 leading-relaxed">
-            請進入 Vercel 專案後台 → 點選上方 <strong>Storage</strong> → 點擊 <strong>Create Database</strong> 並選擇 <strong>Neon</strong>。掛載完成並重新部署（Redeploy）後，系統將自動建立所有資料表與預設轉盤活動！
+            請進入 Vercel 專案後台 → 點選上方 <strong>Storage</strong> → 點擊 <strong>Create Database</strong> 並選擇 <strong>Neon</strong>。掛載完成並重新部署後，系統將自動建立所有資料表與預設轉盤活動！
           </p>
         </div>
       ) : (
-        <div className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Sticky Left Column: Multi-Tier Campaign Switcher */}
-          <aside className="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-20 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-xs font-bold text-[#d4d0c8] whitespace-nowrap">
-                  滿額活動列表 ({campaigns.length})
-                </h2>
-                <p className="text-[11px] text-[#8f8d86]">
-                  目前同時上架 <strong className="text-emerald-400">{activeKioskCount}</strong> 檔至櫃檯
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={handleCreateCampaign}
-                className="h-8 inline-flex items-center gap-1 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span className="whitespace-nowrap">新增活動</span>
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              {campaigns.map((camp, idx) => {
-                const isSelected = camp.id === selectedCampaign?.id;
-                return (
-                  <div
-                    key={camp.id}
-                    onClick={() => {
-                      if (
-                        dirty &&
-                        !isSelected &&
-                        !confirm('目前編輯中的活動尚有未儲存變更，確定要切換嗎？')
-                      ) {
-                        return;
-                      }
-                      loadCampaignIntoDraft(camp);
-                    }}
-                    className={`w-full text-left rounded-xl border p-3.5 transition cursor-pointer ${
-                      isSelected
-                        ? 'border-[#e60012] bg-[#1b1213] shadow-[0_0_24px_rgba(230,0,18,0.16)]'
-                        : 'border-[#2c2b28] bg-[#141413] hover:border-[#454440]'
+        <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-5 space-y-4">
+          {/* 2. Clean Horizontal Campaign Pill Bar (Replaces bulky sidebar cards) */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {campaigns.map((camp) => {
+              const isSelected = camp.id === selectedCampaign?.id;
+              return (
+                <button
+                  key={camp.id}
+                  type="button"
+                  onClick={() => {
+                    if (
+                      dirty &&
+                      !isSelected &&
+                      !confirm('目前編輯中的活動尚有未儲存變更，確定要切換嗎？')
+                    ) {
+                      return;
+                    }
+                    loadCampaignIntoDraft(camp);
+                  }}
+                  className={`h-9 inline-flex items-center gap-2 rounded-lg border px-3.5 text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap ${
+                    isSelected
+                      ? 'border-[#e60012] bg-[#e60012]/15 text-white'
+                      : 'border-[#282825] bg-[#141413] text-[#9c9a92] hover:text-white hover:border-[#3d3c38]'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      camp.isActive
+                        ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]'
+                        : 'bg-zinc-600'
                     }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <button
-                        type="button"
-                        disabled={busyAction}
-                        onClick={(e) => handleToggleKioskActive(camp, e)}
-                        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
-                          camp.isActive
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
-                            : 'bg-white/5 text-[#8f8d86] border border-white/10 hover:bg-white/10 hover:text-white'
-                        }`}
-                      >
-                        <Power className="w-3 h-3 shrink-0" />
-                        <span>{camp.isActive ? '櫃檯上架中' : '未上架'}</span>
-                      </button>
+                  />
+                  <span>{camp.tierLabel || camp.name}</span>
+                </button>
+              );
+            })}
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          disabled={idx === 0 || busyAction}
-                          onClick={(e) => handleMoveCampaignOrder(camp.id, -1, e)}
-                          title="排序上移"
-                          className="p-1 rounded bg-white/5 hover:bg-white/15 disabled:opacity-25 cursor-pointer"
-                        >
-                          <ArrowUp className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === campaigns.length - 1 || busyAction}
-                          onClick={(e) => handleMoveCampaignOrder(camp.id, 1, e)}
-                          title="排序下移"
-                          className="p-1 rounded bg-white/5 hover:bg-white/15 disabled:opacity-25 cursor-pointer"
-                        >
-                          <ArrowDown className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={handleCreateCampaign}
+              className="h-9 inline-flex items-center gap-1 rounded-lg border border-dashed border-[#3d3c38] hover:border-[#e60012] px-3 text-xs font-bold text-[#b8b4aa] hover:text-white transition cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>新增檔期</span>
+            </button>
+          </div>
 
-                    {camp.tierLabel && (
-                      <div className="mb-1">
-                        <span className="inline-block rounded bg-[#e60012]/20 border border-[#e60012]/40 px-1.5 py-0.5 text-[10px] font-black text-[#ff6b75] whitespace-nowrap">
-                          {camp.tierLabel}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="font-bold text-sm text-white truncate">{camp.name}</div>
-                    <div className="text-[11px] text-[#8f8d86] mt-1 flex items-center justify-between">
-                      <span>
-                        {camp.status === 'active'
-                          ? '進行中'
-                          : camp.status === 'paused'
-                            ? '已暫停'
-                            : '已結束'}
-                        {' · '}
-                        {camp.prizes.length} 格
-                      </span>
-                      {camp.sheetWebhookUrl.trim() && (
-                        <span className="text-emerald-400 whitespace-nowrap">已綁試算表</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </aside>
-
-          {/* Right Main Workspace */}
           {selectedCampaign && (
-            <section className="lg:col-span-8 xl:col-span-9 min-w-0 space-y-5">
-              {/* Top Campaign Action Bar */}
-              <div className="rounded-xl border border-[#2c2b28] bg-[#141413] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 flex-wrap">
+            <div className="rounded-xl border border-[#262624] bg-[#141413] overflow-hidden shadow-xl">
+              {/* 3. Unified Campaign Summary & Single Save Header */}
+              <div className="px-4 sm:px-6 py-4 border-b border-[#242422] flex flex-wrap items-center justify-between gap-3 bg-[#171715]">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h1 className="text-base sm:text-lg font-black text-white truncate">
+                      {draftName || selectedCampaign.name}
+                    </h1>
+                    {draftTierLabel && (
+                      <span className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-bold text-[#e6dfd1] whitespace-nowrap">
+                        {draftTierLabel}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#8f8d86] mt-0.5">
+                    共 {draftPrizes.length} 個獎項 · 權重總和{' '}
+                    <span
+                      className={
+                        Math.abs(totalConfiguredWeight - 100) < 0.05
+                          ? 'text-emerald-400 font-bold'
+                          : 'text-[#e6b43c] font-bold'
+                      }
+                    >
+                      {Math.round(totalConfiguredWeight * 100) / 100}
+                    </span>
+                  </p>
+                </div>
+
+                {/* Right: Kiosk Publish Switch + Single Primary Save Button */}
+                <div className="flex items-center gap-3 shrink-0">
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={selectedCampaign.isActive}
                     disabled={busyAction}
                     onClick={() => handleToggleKioskActive(selectedCampaign)}
-                    className={`h-9 inline-flex items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                      selectedCampaign.isActive
-                        ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                        : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                    }`}
+                    className="inline-flex items-center gap-2 text-xs font-bold text-[#d4d0c8] cursor-pointer select-none whitespace-nowrap"
                   >
-                    <Power className="w-3.5 h-3.5 shrink-0" />
-                    <span className="whitespace-nowrap">
-                      {selectedCampaign.isActive ? '櫃檯上架中（點擊下架）' : '上架至櫃檯平板'}
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        selectedCampaign.isActive ? 'bg-emerald-500' : 'bg-[#343330]'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                          selectedCampaign.isActive ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                        }`}
+                      />
                     </span>
+                    <span>{selectedCampaign.isActive ? '櫃檯已上架' : '未上架'}</span>
                   </button>
 
-                  <Link
-                    href={`/c/${selectedCampaign.slug}`}
-                    target="_blank"
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                    <span className="whitespace-nowrap">預覽單頁</span>
-                  </Link>
-
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={handleDuplicateCampaign}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
-                  >
-                    <Copy className="w-3.5 h-3.5 shrink-0" />
-                    <span className="whitespace-nowrap">複製</span>
-                  </button>
-
-                  {campaigns.length > 1 && (
+                  {(activeTab === 'prizes' || activeTab === 'settings') && (
                     <button
                       type="button"
-                      disabled={busyAction}
-                      onClick={handleDeleteCampaign}
-                      className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-3 text-xs font-bold text-red-300 transition cursor-pointer whitespace-nowrap"
+                      disabled={saving}
+                      onClick={handleSaveCampaign}
+                      className={`h-9 inline-flex items-center gap-1.5 rounded-lg px-4 text-xs font-black text-white transition cursor-pointer whitespace-nowrap ${
+                        dirty
+                          ? 'bg-[#e60012] hover:bg-[#ff1a2b] shadow-[0_0_16px_rgba(230,0,18,0.45)]'
+                          : 'bg-[#2c2c29] hover:bg-[#3a3935] text-[#d4d0c8]'
+                      }`}
                     >
-                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                      <span className="whitespace-nowrap">刪除</span>
+                      {saving ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{dirty ? '儲存變更' : '已儲存'}</span>
                     </button>
                   )}
                 </div>
-
-                {activeTab === 'prizes' && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={handleSaveCampaign}
-                    className={`h-9 inline-flex items-center gap-1.5 rounded-lg px-4 text-xs font-black tracking-wider text-white transition cursor-pointer whitespace-nowrap ${
-                      dirty
-                        ? 'bg-[#e60012] hover:bg-[#ff1a2b] shadow-[0_0_18px_rgba(230,0,18,0.45)]'
-                        : 'bg-[#343330] hover:bg-[#454440]'
-                    }`}
-                  >
-                    {saving ? (
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    ) : (
-                      <Save className="w-4 h-4 shrink-0" />
-                    )}
-                    <span className="whitespace-nowrap">
-                      {dirty ? '儲存變更' : '已儲存'}
-                    </span>
-                  </button>
-                )}
               </div>
 
-              {/* Clean 3-Tab Navigation — Fits 360px cleanly with zero focus-box artifacts */}
-              <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#2c2b28] bg-[#141413] p-1.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('prizes')}
-                  className={`h-9 inline-flex items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold outline-none focus:outline-none transition cursor-pointer whitespace-nowrap ${
-                    activeTab === 'prizes'
-                      ? 'bg-[#e60012] text-white shadow'
-                      : 'text-[#9c9a92] hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  <Sliders className="w-3.5 h-3.5 shrink-0" />
-                  <span className="whitespace-nowrap">獎品與機率</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('sheets')}
-                  className={`h-9 inline-flex items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold outline-none focus:outline-none transition cursor-pointer whitespace-nowrap ${
-                    activeTab === 'sheets'
-                      ? 'bg-[#e60012] text-white shadow'
-                      : 'text-[#9c9a92] hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
-                  <span className="whitespace-nowrap">試算表同步</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('logs')}
-                  className={`h-9 inline-flex items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold outline-none focus:outline-none transition cursor-pointer whitespace-nowrap ${
-                    activeTab === 'logs'
-                      ? 'bg-[#e60012] text-white shadow'
-                      : 'text-[#9c9a92] hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  <ListOrdered className="w-3.5 h-3.5 shrink-0" />
-                  <span className="whitespace-nowrap">中獎明細</span>
-                </button>
+              {/* 4. Focused 4-Tab Bar (Zero clutter per tab!) */}
+              <div className="grid grid-cols-4 border-b border-[#242422] bg-[#111110]">
+                {(
+                  [
+                    { key: 'prizes', label: '獎品與機率', icon: Sliders },
+                    { key: 'settings', label: '活動設定', icon: FileText },
+                    { key: 'sheets', label: '試算表同步', icon: FileSpreadsheet },
+                    { key: 'logs', label: '中獎明細', icon: ListOrdered },
+                  ] as const
+                ).map(({ key, label, icon: Icon }) => {
+                  const active = activeTab === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveTab(key)}
+                      className={`h-11 inline-flex items-center justify-center gap-1.5 px-2 text-xs font-bold border-b-2 outline-none focus:outline-none transition cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'border-[#e60012] text-white bg-white/[0.03]'
+                          : 'border-transparent text-[#8f8d86] hover:text-zinc-200'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* TAB 1: Campaign Info + Structured 2-Row Prize Editor */}
+              {/* ==================== TAB 1: CLEAN ACCORDION PRIZE LIST ==================== */}
               {activeTab === 'prizes' && (
-                <div className="space-y-5">
-                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-                    {/* Basic Info Form — Exact h-10 Aligned Inputs */}
-                    <div className="xl:col-span-8 rounded-xl border border-[#2c2b28] bg-[#141413] p-5 space-y-4">
-                      <h3 className="text-sm font-bold text-white">活動基本資訊</h3>
+                <div className="p-4 sm:p-6 space-y-4">
+                  {/* Compact Single-Line Toolbar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={handleAddPrize}
+                        className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span>新增獎項</span>
+                      </button>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                        <div className="sm:col-span-4">
-                          <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
-                            櫃檯切換短標
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={14}
-                            placeholder="如：滿 1,000 元"
-                            value={draftTierLabel}
-                            onChange={(e) => {
-                              setDraftTierLabel(e.target.value);
-                              setDirty(true);
-                            }}
-                            className="h-10 w-full rounded-lg border border-[#343330] bg-black/60 px-3 text-sm font-bold text-white placeholder:text-zinc-600 focus:border-[#e60012] focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-5">
-                          <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
-                            活動主標題
-                          </label>
-                          <input
-                            type="text"
-                            value={draftName}
-                            onChange={(e) => {
-                              setDraftName(e.target.value);
-                              setDirty(true);
-                            }}
-                            className="h-10 w-full rounded-lg border border-[#343330] bg-black/60 px-3 text-sm text-white focus:border-[#e60012] focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-3">
-                          <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
-                            開放狀態
-                          </label>
-                          <select
-                            value={draftStatus}
-                            onChange={(e) => {
-                              setDraftStatus(e.target.value as CampaignStatus);
-                              setDirty(true);
-                            }}
-                            className="h-10 w-full rounded-lg border border-[#343330] bg-black/60 px-3 text-sm text-white focus:border-[#e60012] focus:outline-none"
-                          >
-                            <option value="active">進行中</option>
-                            <option value="paused">暫停中</option>
-                            <option value="ended">已結束</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
-                          櫃檯畫面副標題
-                        </label>
-                        <input
-                          type="text"
-                          value={draftSubtitle}
-                          onChange={(e) => {
-                            setDraftSubtitle(e.target.value);
-                            setDirty(true);
-                          }}
-                          className="h-10 w-full rounded-lg border border-[#343330] bg-black/60 px-3 text-sm text-white focus:border-[#e60012] focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
-                          活動規則說明
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={draftRules}
-                          onChange={(e) => {
-                            setDraftRules(e.target.value);
-                            setDirty(true);
-                          }}
-                          className="w-full rounded-lg border border-[#343330] bg-black/60 px-3 py-2 text-xs text-zinc-200 focus:border-[#e60012] focus:outline-none"
-                        />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowWheelPreview((v) => !v)}
+                        className={`h-8 inline-flex items-center gap-1.5 rounded-md border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                          showWheelPreview
+                            ? 'border-[#e60012] bg-[#e60012]/15 text-white'
+                            : 'border-[#32312e] bg-white/[0.03] text-[#b8b4aa] hover:text-white'
+                        }`}
+                      >
+                        <Palette className="w-3.5 h-3.5 shrink-0" />
+                        <span>{showWheelPreview ? '收合轉盤預覽' : '預覽轉盤配色'}</span>
+                      </button>
                     </div>
 
-                    {/* Compact Live Wheel Preview */}
-                    <div className="xl:col-span-4 rounded-xl border border-[#2c2b28] bg-[#141413] p-5 flex flex-col items-center justify-center">
-                      <div className="text-xs font-bold text-[#9c9a92] mb-3 whitespace-nowrap">
-                        轉盤配色即時預覽
-                      </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleNormalizeWeightsTo100}
+                        className="h-8 inline-flex items-center rounded-md border border-[#32312e] bg-white/[0.03] hover:bg-white/[0.07] px-2.5 text-xs font-medium text-[#b8b4aa] hover:text-white transition cursor-pointer whitespace-nowrap"
+                      >
+                        <span>權重湊滿 100%</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRefillAllStock}
+                        className="h-8 inline-flex items-center gap-1 rounded-md border border-[#32312e] bg-white/[0.03] hover:bg-white/[0.07] px-2.5 text-xs font-medium text-[#b8b4aa] hover:text-white transition cursor-pointer whitespace-nowrap"
+                      >
+                        <RotateCcw className="w-3 h-3 shrink-0" />
+                        <span>補滿庫存</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Collapsible Live Wheel Preview */}
+                  {showWheelPreview && (
+                    <div className="rounded-xl border border-[#2a2927] bg-[#0e0e0d] p-4 flex flex-col items-center">
                       <PartialArcWheel
                         prizes={draftPrizes.map((p, i) => ({
                           id: p.id || String(i),
@@ -936,144 +814,145 @@ export function AdminDashboardClient({
                         viewMode="full-preview"
                       />
                     </div>
-                  </div>
+                  )}
 
-                  {/* Structured 2-Row Prize List Editor */}
-                  <div className="rounded-xl border border-[#2c2b28] bg-[#141413] p-4 sm:p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-bold text-white">
-                          轉盤獎品、機率與庫存 ({draftPrizes.length} 格)
-                        </h3>
-                        <p className="text-xs text-[#9c9a92] mt-0.5">
-                          目前權重總和{' '}
-                          <strong
-                            className={
-                              Math.abs(totalConfiguredWeight - 100) < 0.05
-                                ? 'text-emerald-400'
-                                : 'text-[#e6b43c]'
-                            }
-                          >
-                            {Math.round(totalConfiguredWeight * 100) / 100}
-                          </strong>
-                          ，庫存歸 0 的獎項將自動排除不抽出。
-                        </p>
-                      </div>
+                  {/* Clean Table-Style Accordion Rows */}
+                  <div className="rounded-xl border border-[#282825] bg-[#0e0e0d] divide-y divide-[#222220] overflow-hidden">
+                    {draftPrizes.map((prize, idx) => {
+                      const isExpanded = expandedPrizeIdx === idx;
+                      const inStock = prize.isUnlimited || Number(prize.remainingQty) > 0;
+                      const actualProb =
+                        !inStock || activeStockWeight <= 0
+                          ? 0
+                          : (Math.max(0, Number(prize.weight) || 0) / activeStockWeight) * 100;
+                      const lightTile = isLightHex(prize.color);
 
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={handleNormalizeWeightsTo100}
-                          className="h-8 inline-flex items-center rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
-                        >
-                          <span className="whitespace-nowrap">權重換算為 100%</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleRefillAllStock}
-                          className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                          <span className="whitespace-nowrap">補滿全部庫存</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleAddPrize}
-                          className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
-                        >
-                          <Plus className="w-3.5 h-3.5 shrink-0" />
-                          <span className="whitespace-nowrap">新增格子</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      {draftPrizes.map((prize, idx) => {
-                        const inStock = prize.isUnlimited || Number(prize.remainingQty) > 0;
-                        const actualProb =
-                          !inStock || activeStockWeight <= 0
-                            ? 0
-                            : (Math.max(0, Number(prize.weight) || 0) / activeStockWeight) * 100;
-                        const lightTile = isLightHex(prize.color);
-
-                        return (
+                      return (
+                        <div key={prize.id || idx} className="transition-colors">
+                          {/* COMPACT SUMMARY ROW (1 Clean Line per Prize!) */}
                           <div
-                            key={prize.id || idx}
-                            className="rounded-xl border border-[#2c2b28] bg-[#0d0d0c] p-3.5 sm:p-4 space-y-3"
+                            onClick={() =>
+                              setExpandedPrizeIdx(isExpanded ? null : idx)
+                            }
+                            className={`flex items-center justify-between gap-2.5 px-3.5 py-3 cursor-pointer select-none ${
+                              isExpanded ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'
+                            }`}
                           >
-                            {/* ROW 1: Order + Swatch Tile + Short Label + Full Prize Name + Delete */}
-                            <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-                              <div className="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
-                                <div className="flex items-center gap-2">
-                                  <div className="flex flex-col gap-1">
-                                    <button
-                                      type="button"
-                                      disabled={idx === 0}
-                                      onClick={() => handleMovePrize(idx, -1)}
-                                      aria-label="上移"
-                                      className="p-1 rounded bg-white/5 hover:bg-white/15 disabled:opacity-25 cursor-pointer"
-                                    >
-                                      <ArrowUp className="w-3 h-3" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={idx === draftPrizes.length - 1}
-                                      onClick={() => handleMovePrize(idx, 1)}
-                                      aria-label="下移"
-                                      className="p-1 rounded bg-white/5 hover:bg-white/15 disabled:opacity-25 cursor-pointer"
-                                    >
-                                      <ArrowDown className="w-3 h-3" />
-                                    </button>
-                                  </div>
+                            {/* Left: Index + Color/Icon Tile + Name */}
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <span className="font-tech text-[11px] text-[#787670] w-5 shrink-0">
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
 
-                                  <div
-                                    className="w-10 h-10 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow"
-                                    style={{ backgroundColor: prize.color }}
-                                  >
-                                    <PrizeIcon
-                                      iconKey={prize.iconKey}
-                                      size={21}
-                                      color={lightTile ? '#111110' : prize.textColor || '#ffffff'}
-                                    />
-                                  </div>
+                              <span
+                                className="w-9 h-9 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow-sm"
+                                style={{ backgroundColor: prize.color }}
+                              >
+                                <PrizeIcon
+                                  iconKey={prize.iconKey}
+                                  size={18}
+                                  color={lightTile ? '#111110' : prize.textColor || '#ffffff'}
+                                />
+                              </span>
 
-                                  <span className="font-tech text-xs font-bold text-[#8f8d86]">
-                                    #{String(idx + 1).padStart(2, '0')}
-                                  </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-bold text-white truncate">
+                                  {prize.label || `獎項 ${idx + 1}`}
                                 </div>
+                                <div className="text-[11px] text-[#8f8d86] truncate">
+                                  {prize.description}
+                                </div>
+                              </div>
+                            </div>
 
-                                {/* Mobile Trash Button right inside header row (never orphaned!) */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemovePrize(idx)}
-                                  aria-label="刪除此獎項"
-                                  className="sm:hidden p-2 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+                            {/* Right: Quick Weight Input + Live % + Stock Summary + Expand Arrow */}
+                            <div
+                              className="flex items-center gap-2 sm:gap-3 shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="0.5"
+                                  aria-label="機率權重"
+                                  value={prize.weight}
+                                  onChange={(e) =>
+                                    updatePrizeField(
+                                      idx,
+                                      'weight',
+                                      Math.max(0, Number(e.target.value) || 0)
+                                    )
+                                  }
+                                  className="h-8 w-14 sm:w-16 rounded-md border border-[#343330] bg-[#171715] px-2 text-right text-xs font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
+                                />
+                                <span
+                                  className={`w-13 text-right font-mono text-xs font-bold whitespace-nowrap ${
+                                    actualProb > 0 ? 'text-emerald-400' : 'text-red-400'
+                                  }`}
                                 >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                                  {actualProb.toFixed(1)}%
+                                </span>
                               </div>
 
-                              <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-3 min-w-0">
+                              <div className="hidden sm:flex items-center justify-end w-20 text-xs font-mono">
+                                {prize.isUnlimited ? (
+                                  <span className="rounded bg-white/5 px-2 py-0.5 text-[11px] text-[#9c9a92]">
+                                    無限量
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={
+                                      prize.remainingQty === 0
+                                        ? 'text-red-400 font-bold'
+                                        : 'text-[#d4d0c8]'
+                                    }
+                                  >
+                                    {prize.remainingQty}/{prize.totalQty}
+                                  </span>
+                                )}
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedPrizeIdx(isExpanded ? null : idx)
+                                }
+                                aria-label="展開詳細設定"
+                                className="p-1.5 rounded-md text-[#8f8d86] hover:text-white hover:bg-white/10 cursor-pointer"
+                              >
+                                <ChevronDown
+                                  className={`w-4 h-4 transition-transform ${
+                                    isExpanded ? 'rotate-180 text-white' : ''
+                                  }`}
+                                />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* EXPANDED SYMMETRICAL DETAIL DRAWER */}
+                          {isExpanded && (
+                            <div className="px-4 pb-4 pt-3 bg-[#131312] border-t border-[#222220] space-y-4">
+                              {/* Row A: Wheel Label & Full Prize Description */}
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                                 <div className="sm:col-span-4">
-                                  <label className="block text-[11px] font-bold text-[#9c9a92] mb-1 whitespace-nowrap">
-                                    轉盤短字
+                                  <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                                    轉盤扇形文字
                                   </label>
                                   <input
                                     type="text"
-                                    maxLength={8}
+                                    maxLength={14}
                                     value={prize.label}
                                     onChange={(e) =>
                                       updatePrizeField(idx, 'label', e.target.value)
                                     }
-                                    className="h-9 w-full rounded-lg border border-[#343330] bg-[#161615] px-3 text-xs font-bold text-white focus:border-[#e60012] focus:outline-none"
+                                    className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm font-bold text-white focus:border-[#e60012] focus:outline-none"
                                   />
                                 </div>
 
                                 <div className="sm:col-span-8">
-                                  <label className="block text-[11px] font-bold text-[#9c9a92] mb-1 whitespace-nowrap">
-                                    完整獎項名稱
+                                  <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                                    完整獎項說明
                                   </label>
                                   <input
                                     type="text"
@@ -1081,152 +960,152 @@ export function AdminDashboardClient({
                                     onChange={(e) =>
                                       updatePrizeField(idx, 'description', e.target.value)
                                     }
-                                    className="h-9 w-full rounded-lg border border-[#343330] bg-[#161615] px-3 text-xs text-white focus:border-[#e60012] focus:outline-none"
+                                    className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm text-white focus:border-[#e60012] focus:outline-none"
                                   />
                                 </div>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => handleRemovePrize(idx)}
-                                aria-label="刪除此獎項"
-                                className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer shrink-0"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-
-                            {/* ROW 2: Weight + Stock + Icon & Color Swatches + Ticker Toggle */}
-                            <div className="pt-3 border-t border-white/[0.06] grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                              {/* Probability Weight */}
-                              <div className="md:col-span-3 flex items-center justify-between md:justify-start gap-2">
-                                <span className="text-[11px] font-bold text-[#9c9a92] whitespace-nowrap">
-                                  權重：
-                                </span>
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    step="0.5"
-                                    value={prize.weight}
-                                    onChange={(e) =>
-                                      updatePrizeField(
-                                        idx,
-                                        'weight',
-                                        Math.max(0, Number(e.target.value) || 0)
-                                      )
+                              {/* Row B: Safari-Fixed Icon Select + Stock Mode + Ticker Switch */}
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                                {/* Custom Cross-Browser Select with Live Vector Icons */}
+                                <div className="sm:col-span-4">
+                                  <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                                    獎項圖示
+                                  </label>
+                                  <CustomSelect
+                                    value={prize.iconKey}
+                                    options={PRIZE_ICON_OPTIONS.map((opt) => ({
+                                      value: opt.key,
+                                      label: opt.label,
+                                      icon: <PrizeIcon iconKey={opt.key} size={15} color="#f2efe9" />,
+                                    }))}
+                                    onChange={(nextVal) =>
+                                      updatePrizeField(idx, 'iconKey', nextVal as PrizeIconKey)
                                     }
-                                    className="h-8 w-20 rounded-lg border border-[#343330] bg-[#161615] px-2.5 text-xs font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
                                   />
-                                  <span
-                                    className={`rounded px-1.5 py-0.5 text-[11px] font-mono font-bold whitespace-nowrap ${
-                                      actualProb > 0
-                                        ? 'bg-emerald-500/15 text-emerald-300'
-                                        : 'bg-red-500/15 text-red-300'
+                                </div>
+
+                                {/* Stock Limit Controls */}
+                                <div className="sm:col-span-5">
+                                  <div className="flex items-center justify-between mb-1.5">
+                                    <label className="text-xs font-bold text-[#9c9a92]">
+                                      庫存數量（剩餘 / 總數）
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updatePrizeField(idx, 'isUnlimited', !prize.isUnlimited)
+                                      }
+                                      className={`rounded px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
+                                        prize.isUnlimited
+                                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                          : 'bg-white/5 text-[#9c9a92] border border-white/10 hover:text-white'
+                                      }`}
+                                    >
+                                      {prize.isUnlimited ? '無限量：開' : '切換無限量'}
+                                    </button>
+                                  </div>
+
+                                  {prize.isUnlimited ? (
+                                    <div className="h-10 rounded-lg border border-[#282825] bg-[#0b0b0a]/60 px-3 flex items-center text-xs text-[#8f8d86]">
+                                      無限量供應（不扣減庫存）
+                                    </div>
+                                  ) : (
+                                    <div className="grid grid-cols-2 gap-2">
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        placeholder="剩餘"
+                                        value={prize.remainingQty}
+                                        onChange={(e) =>
+                                          updatePrizeField(
+                                            idx,
+                                            'remainingQty',
+                                            Math.max(0, Math.floor(Number(e.target.value) || 0))
+                                          )
+                                        }
+                                        className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
+                                      />
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        placeholder="總數"
+                                        value={prize.totalQty}
+                                        onChange={(e) =>
+                                          updatePrizeField(
+                                            idx,
+                                            'totalQty',
+                                            Math.max(0, Math.floor(Number(e.target.value) || 0))
+                                          )
+                                        }
+                                        className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm font-mono text-zinc-300 focus:border-[#e60012] focus:outline-none"
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Ticker Visibility Toggle Button */}
+                                <div className="sm:col-span-3">
+                                  <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                                    前台得獎榜單
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updatePrizeField(idx, 'showInTicker', !prize.showInTicker)
+                                    }
+                                    className={`h-10 w-full rounded-lg border px-3 flex items-center justify-between text-xs font-bold transition cursor-pointer ${
+                                      prize.showInTicker
+                                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                                        : 'border-[#343330] bg-[#0b0b0a] text-[#8f8d86]'
                                     }`}
                                   >
-                                    {actualProb.toFixed(1)}%
-                                  </span>
+                                    <span>{prize.showInTicker ? '顯示於榜單' : '隱藏不上榜'}</span>
+                                    <span
+                                      className={`w-2 h-2 rounded-full ${
+                                        prize.showInTicker ? 'bg-emerald-400' : 'bg-zinc-600'
+                                      }`}
+                                    />
+                                  </button>
                                 </div>
                               </div>
 
-                              {/* Inventory Control */}
-                              <div className="md:col-span-4 flex items-center justify-between md:justify-start gap-2">
-                                <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#d4d0c8] cursor-pointer whitespace-nowrap shrink-0">
-                                  <input
-                                    type="checkbox"
-                                    checked={prize.isUnlimited}
-                                    onChange={(e) =>
-                                      updatePrizeField(idx, 'isUnlimited', e.target.checked)
-                                    }
-                                    className="accent-[#e60012]"
-                                  />
-                                  <span>無限量</span>
-                                </label>
-
-                                {prize.isUnlimited ? (
-                                  <span className="text-[11px] text-[#7c7a72] whitespace-nowrap">
-                                    不限庫存
+                              {/* Row C: Clean Color Swatches + Reorder & Delete Actions */}
+                              <div className="pt-3 border-t border-[#222220] flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-xs font-bold text-[#9c9a92] mr-1">
+                                    配色
                                   </span>
-                                ) : (
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="text-[11px] text-[#9c9a92] whitespace-nowrap">
-                                      剩餘
-                                    </span>
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      value={prize.remainingQty}
-                                      onChange={(e) =>
-                                        updatePrizeField(
-                                          idx,
-                                          'remainingQty',
-                                          Math.max(0, Math.floor(Number(e.target.value) || 0))
-                                        )
-                                      }
-                                      className={`h-8 w-16 rounded-lg border px-2 text-xs font-mono font-bold focus:outline-none ${
-                                        prize.remainingQty === 0
-                                          ? 'border-red-500/50 bg-red-950/40 text-red-300'
-                                          : 'border-[#343330] bg-[#161615] text-white focus:border-[#e60012]'
+                                  {WHEEL_COLOR_PRESETS.map((swatch) => (
+                                    <button
+                                      key={swatch.bg}
+                                      type="button"
+                                      title={swatch.name}
+                                      onClick={() => {
+                                        updatePrizeField(idx, 'color', swatch.bg);
+                                        updatePrizeField(idx, 'textColor', swatch.text);
+                                      }}
+                                      className={`w-6 h-6 rounded-full border transition cursor-pointer ${
+                                        prize.color.toLowerCase() === swatch.bg.toLowerCase()
+                                          ? 'border-white scale-110 ring-2 ring-[#e60012]'
+                                          : 'border-white/25 hover:scale-105'
                                       }`}
+                                      style={{ backgroundColor: swatch.bg }}
                                     />
-                                    <span className="text-zinc-500 text-xs">/</span>
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      value={prize.totalQty}
-                                      onChange={(e) =>
-                                        updatePrizeField(
-                                          idx,
-                                          'totalQty',
-                                          Math.max(0, Math.floor(Number(e.target.value) || 0))
-                                        )
-                                      }
-                                      className="h-8 w-16 rounded-lg border border-[#343330] bg-[#161615] px-2 text-xs font-mono text-zinc-300 focus:border-[#e60012] focus:outline-none"
-                                    />
-                                  </div>
-                                )}
-                              </div>
+                                  ))}
 
-                              {/* Icon + Swatches + Ticker */}
-                              <div className="md:col-span-5 flex flex-wrap items-center justify-between gap-2.5">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <select
-                                    value={prize.iconKey}
-                                    onChange={(e) =>
-                                      updatePrizeField(
-                                        idx,
-                                        'iconKey',
-                                        e.target.value as PrizeIconKey
-                                      )
-                                    }
-                                    className="h-8 rounded-lg border border-[#343330] bg-[#161615] px-2 text-xs text-zinc-200 focus:border-[#e60012] focus:outline-none"
+                                  {/* Custom Color Swatch Circle (Hides ugly native browser color rectangle!) */}
+                                  <label
+                                    title="自訂色碼"
+                                    className="relative w-6 h-6 rounded-full border border-dashed border-white/45 flex items-center justify-center cursor-pointer hover:border-white overflow-hidden"
+                                    style={{ backgroundColor: prize.color }}
                                   >
-                                    {PRIZE_ICON_OPTIONS.map((opt) => (
-                                      <option key={opt.key} value={opt.key}>
-                                        {opt.label}
-                                      </option>
-                                    ))}
-                                  </select>
-
-                                  <div className="flex items-center gap-1">
-                                    {WHEEL_COLOR_PRESETS.map((swatch) => (
-                                      <button
-                                        key={swatch.bg}
-                                        type="button"
-                                        title={swatch.name}
-                                        onClick={() => {
-                                          updatePrizeField(idx, 'color', swatch.bg);
-                                          updatePrizeField(idx, 'textColor', swatch.text);
-                                        }}
-                                        className={`w-4 h-4 rounded-full border transition cursor-pointer ${
-                                          prize.color.toLowerCase() === swatch.bg.toLowerCase()
-                                            ? 'border-white scale-115 ring-2 ring-[#e60012]'
-                                            : 'border-white/25 hover:scale-105'
-                                        }`}
-                                        style={{ backgroundColor: swatch.bg }}
-                                      />
-                                    ))}
+                                    <Palette
+                                      className="w-3 h-3"
+                                      style={{
+                                        color: lightTile ? '#111110' : '#ffffff',
+                                      }}
+                                    />
                                     <input
                                       type="color"
                                       value={prize.color}
@@ -1239,71 +1118,227 @@ export function AdminDashboardClient({
                                           pickContrastTextColor(hex)
                                         );
                                       }}
-                                      className="w-5 h-5 rounded bg-transparent border-0 cursor-pointer ml-0.5"
-                                      title="自訂顏色"
+                                      className="sr-only"
                                     />
-                                  </div>
+                                  </label>
                                 </div>
 
-                                <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#d4d0c8] cursor-pointer whitespace-nowrap">
-                                  <input
-                                    type="checkbox"
-                                    checked={prize.showInTicker}
-                                    onChange={(e) =>
-                                      updatePrizeField(idx, 'showInTicker', e.target.checked)
-                                    }
-                                    className="accent-[#e60012]"
-                                  />
-                                  <span>上榜單</span>
-                                </label>
+                                <div className="flex items-center gap-1.5 ml-auto">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={() => handleMovePrize(idx, -1)}
+                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-[#32312e] bg-[#0b0b0a] hover:bg-white/5 disabled:opacity-30 px-2.5 text-xs text-[#d4d0c8] cursor-pointer"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                    <span>上移</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === draftPrizes.length - 1}
+                                    onClick={() => handleMovePrize(idx, 1)}
+                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-[#32312e] bg-[#0b0b0a] hover:bg-white/5 disabled:opacity-30 px-2.5 text-xs text-[#d4d0c8] cursor-pointer"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                    <span>下移</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemovePrize(idx)}
+                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-2.5 text-xs font-bold text-red-300 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>刪除</span>
+                                  </button>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="pt-2 flex justify-end">
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={handleSaveCampaign}
-                        className="h-10 inline-flex items-center gap-2 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-6 text-sm font-black text-white shadow-lg transition cursor-pointer whitespace-nowrap"
-                      >
-                        {saving ? (
-                          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                        ) : (
-                          <Save className="w-4 h-4 shrink-0" />
-                        )}
-                        <span className="whitespace-nowrap">儲存本檔活動設定</span>
-                      </button>
-                    </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              {activeTab === 'sheets' && (
-                <AdminSheetsSection
-                  campaign={selectedCampaign}
-                  webhookUrl={draftWebhookUrl}
-                  onWebhookUrlChange={(val) => {
-                    setDraftWebhookUrl(val);
-                    setDirty(true);
-                  }}
-                  onSaveCampaign={handleSaveCampaign}
-                  isSaving={saving}
-                />
+              {/* ==================== TAB 2: CAMPAIGN BASIC SETTINGS ==================== */}
+              {activeTab === 'settings' && (
+                <div className="p-4 sm:p-6 space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                    <div className="sm:col-span-4">
+                      <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                        櫃檯級距短標
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={14}
+                        placeholder="如：滿 1,000 元"
+                        value={draftTierLabel}
+                        onChange={(e) => {
+                          setDraftTierLabel(e.target.value);
+                          setDirty(true);
+                        }}
+                        className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm font-bold text-white placeholder:text-zinc-600 focus:border-[#e60012] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-5">
+                      <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                        活動主標題
+                      </label>
+                      <input
+                        type="text"
+                        value={draftName}
+                        onChange={(e) => {
+                          setDraftName(e.target.value);
+                          setDirty(true);
+                        }}
+                        className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm text-white focus:border-[#e60012] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                        開放狀態
+                      </label>
+                      <CustomSelect
+                        value={draftStatus}
+                        options={[
+                          { value: 'active', label: '進行中' },
+                          { value: 'paused', label: '暫停中' },
+                          { value: 'ended', label: '已結束' },
+                        ]}
+                        onChange={(nextVal) => {
+                          setDraftStatus(nextVal as CampaignStatus);
+                          setDirty(true);
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                      櫃檯畫面副標題
+                    </label>
+                    <input
+                      type="text"
+                      value={draftSubtitle}
+                      onChange={(e) => {
+                        setDraftSubtitle(e.target.value);
+                        setDirty(true);
+                      }}
+                      className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm text-white focus:border-[#e60012] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                      活動規則說明
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={draftRules}
+                      onChange={(e) => {
+                        setDraftRules(e.target.value);
+                        setDirty(true);
+                      }}
+                      className="w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 py-2.5 text-sm text-zinc-200 focus:border-[#e60012] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Secondary Campaign Management Footer */}
+                  <div className="pt-4 border-t border-[#242422] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Link
+                        href={`/c/${selectedCampaign.slug}`}
+                        target="_blank"
+                        className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#343330] bg-[#0b0b0a] hover:bg-white/5 px-3 text-xs font-bold text-zinc-200 transition whitespace-nowrap"
+                      >
+                        <Eye className="w-3.5 h-3.5 shrink-0" />
+                        <span>預覽此活動單頁</span>
+                      </Link>
+
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={handleDuplicateCampaign}
+                        className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#343330] bg-[#0b0b0a] hover:bg-white/5 px-3 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
+                      >
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
+                        <span>複製為新活動</span>
+                      </button>
+
+                      {campaigns.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={selectedCampIdx <= 0 || busyAction}
+                            onClick={() => handleMoveCampaignOrder(selectedCampaign.id, -1)}
+                            className="h-9 inline-flex items-center gap-1 rounded-lg border border-[#343330] bg-[#0b0b0a] hover:bg-white/5 disabled:opacity-30 px-2.5 text-xs text-zinc-300 cursor-pointer whitespace-nowrap"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                            <span>順序前移</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              selectedCampIdx === -1 ||
+                              selectedCampIdx >= campaigns.length - 1 ||
+                              busyAction
+                            }
+                            onClick={() => handleMoveCampaignOrder(selectedCampaign.id, 1)}
+                            className="h-9 inline-flex items-center gap-1 rounded-lg border border-[#343330] bg-[#0b0b0a] hover:bg-white/5 disabled:opacity-30 px-2.5 text-xs text-zinc-300 cursor-pointer whitespace-nowrap"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                            <span>順序後移</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    {campaigns.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={handleDeleteCampaign}
+                        className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-3 text-xs font-bold text-red-300 transition cursor-pointer whitespace-nowrap"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>刪除此活動</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
 
-              {activeTab === 'logs' && (
-                <AdminLogsSection
-                  campaigns={campaigns}
-                  selectedCampaignId={selectedCampaign.id}
-                />
+              {/* ==================== TAB 3: GOOGLE SHEETS ==================== */}
+              {activeTab === 'sheets' && (
+                <div className="p-4 sm:p-6">
+                  <AdminSheetsSection
+                    campaign={selectedCampaign}
+                    webhookUrl={draftWebhookUrl}
+                    onWebhookUrlChange={(val) => {
+                      setDraftWebhookUrl(val);
+                      setDirty(true);
+                    }}
+                    onSaveCampaign={handleSaveCampaign}
+                    isSaving={saving}
+                  />
+                </div>
               )}
-            </section>
+
+              {/* ==================== TAB 4: SPIN LOGS ==================== */}
+              {activeTab === 'logs' && (
+                <div className="p-4 sm:p-6">
+                  <AdminLogsSection
+                    campaigns={campaigns}
+                    selectedCampaignId={selectedCampaign.id}
+                  />
+                </div>
+              )}
+            </div>
           )}
-        </div>
+        </main>
       )}
     </div>
   );
