@@ -41,30 +41,28 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
         {/* Recessed Dark Glass Telemetry Display Screen */}
         <div className="RS-recessed-screen relative rounded-sm border border-black overflow-hidden">
           {items.length === 0 ? (
-            <div className="h-[92px] px-4 flex flex-col justify-center gap-2 RS-hazard-subtle">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-tech text-[11px] text-[#8f8d86] whitespace-nowrap">
-                  STATUS // STANDBY FOR FIRST RIDER
+            <div className="min-h-[88px] px-3.5 py-2.5 flex flex-col justify-center gap-2 RS-hazard-subtle">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-tech text-[10px] sm:text-[11px] text-[#8f8d86] truncate">
+                  STANDBY // WAITING FOR RIDER
                 </span>
-                <span className="font-tech text-[11px] text-[#ff3b47] whitespace-nowrap">
+                <span className="font-tech text-[10px] sm:text-[11px] text-[#ff3b47] whitespace-nowrap shrink-0">
                   POOL ACTIVE
                 </span>
               </div>
               {featuredPrizes.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-hidden">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-[11px] font-bold text-[#a3a098] whitespace-nowrap shrink-0">
-                    本檔主打獎項：
+                    主打獎項：
                   </span>
-                  <div className="flex items-center gap-1.5 overflow-hidden">
-                    {featuredPrizes.slice(0, 4).map((name, i) => (
-                      <span
-                        key={i}
-                        className="border border-[#343430] bg-gradient-to-b from-[#1e1e1c] to-[#111110] px-2 py-0.5 text-[11px] font-bold text-[#f2efe9] shadow-sm whitespace-nowrap shrink-0"
-                      >
-                        {name}
-                      </span>
-                    ))}
-                  </div>
+                  {featuredPrizes.slice(0, 3).map((name, i) => (
+                    <span
+                      key={i}
+                      className="border border-[#343430] bg-gradient-to-b from-[#1e1e1c] to-[#111110] px-2 py-0.5 text-[11px] font-bold text-[#f2efe9] shadow-sm whitespace-nowrap shrink-0"
+                    >
+                      {name}
+                    </span>
+                  ))}
                 </div>
               )}
             </div>
