@@ -1070,23 +1070,23 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 )}
 
                 <div
-                  className="relative w-full rounded-md border border-[#3a3935] p-2.5 pb-3.5"
+                  className="relative w-full rounded-md border border-[#3a3935] p-2 pb-3"
                   style={{
                     background: 'linear-gradient(180deg, #0c0c0b 0%, #191917 100%)',
                     boxShadow:
                       'inset 0 6px 14px rgba(0,0,0,0.92), 0 1px 0 rgba(255,255,255,0.1)',
                   }}
                 >
-                  <span className="pointer-events-none absolute top-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
-                  <span className="pointer-events-none absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
-                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
-                  <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                  <span className="pointer-events-none absolute top-1 left-1 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                  <span className="pointer-events-none absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                  <span className="pointer-events-none absolute bottom-1 left-1 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                  <span className="pointer-events-none absolute bottom-1 right-1 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
 
                   <button
                     type="button"
                     disabled={!isButtonInteractive}
                     onClick={handleStartSpin}
-                    className={`group relative w-full rounded-[5px] px-6 py-3.5 overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
+                    className={`group relative w-full rounded-[5px] px-3.5 py-3.5 overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
                       isDeviceLocked
                         ? 'bg-gradient-to-b from-[#332919] to-[#1e180e] text-[#f3cf7a] cursor-pointer border-t border-[#e6b43c]/45 shadow-[0_5px_0_#0f0c06,0_10px_24px_rgba(0,0,0,0.65)] hover:brightness-110 active:translate-y-[3px]'
                         : canSpin
@@ -1152,7 +1152,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         )}
                       </div>
 
-                      <span className="RS-spin-side-deco hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest opacity-90 drop-shadow whitespace-nowrap">
+                      <span className="RS-spin-side-deco hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest -mr-[0.1em] opacity-90 drop-shadow whitespace-nowrap">
                         {isDeviceLocked ? '/// AUTH' : '/// GO'}
                       </span>
                     </div>

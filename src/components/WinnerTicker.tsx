@@ -10,16 +10,24 @@ interface WinnerTickerProps {
   featuredPrizes?: string[];
 }
 
+function splitKnightDisplayTitle(title: string): { prefix: string; code: string } {
+  const match = title.trim().match(/^(.*?)\s*(#\d+)$/);
+  if (!match) {
+    return { prefix: title.trim(), code: '' };
+  }
+  return { prefix: match[1].trim(), code: match[2] };
+}
+
 export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) {
   const shouldScroll = items.length >= 3;
   const displayList = shouldScroll ? [...items, ...items] : items;
 
   return (
     <div className="w-full max-w-xl mx-auto px-4">
-      {/* 3D Brushed Gunmetal Outer Bezel Frame */}
-      <div className="RS-metal-panel rounded-md border border-[#383733] p-1.5">
-        {/* Top Machined Metallic Header Bar */}
-        <div className="flex items-center justify-between px-2.5 py-1.5 mb-1 rounded-sm bg-gradient-to-b from-[#282825] to-[#191917] border border-black/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+      {/* 3D Brushed Gunmetal Outer Bezel Frame (p-2 matches SPIN housing p-2) */}
+      <div className="RS-metal-panel rounded-md border border-[#383733] p-2">
+        {/* Top Machined Metallic Header Bar (px-3.5 matches rows & SPIN button px-3.5) */}
+        <div className="flex items-center justify-between px-3.5 py-1.5 mb-1 rounded-sm bg-gradient-to-b from-[#282825] to-[#191917] border border-black/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-1.5 h-3.5 rounded-[1px] bg-gradient-to-b from-[#ff4755] to-[#b5000d] shadow-[0_0_8px_rgba(230,0,18,0.65)] shrink-0" />
             <span className="font-display italic font-extrabold text-xs tracking-[0.16em] text-[#ff3b47] whitespace-nowrap">
@@ -33,7 +41,7 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
 
           <div className="flex items-center gap-2 shrink-0">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#ff2a38] shadow-[0_0_8px_#ff2a38] animate-pulse" />
-            <span className="font-tech text-[10px] tracking-widest text-[#9c9a92] whitespace-nowrap">
+            <span className="font-tech text-[10px] tracking-[0.12em] -mr-[0.12em] text-[#9c9a92] whitespace-nowrap">
               LIVE FEED
             </span>
           </div>
@@ -97,23 +105,29 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
                     : undefined
                 }
               >
-                {displayList.map((item, idx) => (
-                  <div
-                    key={`${item.id}-${idx}`}
-                    className="flex items-center justify-between gap-2.5 px-3 py-2 text-xs hover:bg-white/[0.03]"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="font-tech text-[11px] text-[#7c7a73] whitespace-nowrap shrink-0">
+                {displayList.map((item, idx) => {
+                  const { prefix, code } = splitKnightDisplayTitle(item.displayTitle);
+                  return (
+                    <div
+                      key={`${item.id}-${idx}`}
+                      className="grid grid-cols-[46px_72px_20px_minmax(0,1fr)_auto] sm:grid-cols-[48px_76px_20px_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3.5 py-2 text-xs hover:bg-white/[0.03]"
+                    >
+                      {/* Col 1: Fixed-width Monospace Timestamp */}
+                      <span className="font-tech tabular-nums text-[11px] text-[#7c7a73] whitespace-nowrap text-left">
                         [{item.timeAgoLabel}]
                       </span>
 
-                      <span className="rounded-[2px] bg-gradient-to-b from-[#faf8f3] to-[#dcd8ce] text-[#0e0e0d] px-1.5 py-0.5 text-[11px] font-black tracking-wide shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap shrink-0">
-                        <MixedMotorsportText
-                          text={item.displayTitle}
-                          numClassName="font-mecha italic font-bold"
-                        />
+                      {/* Col 2: Fixed-width Tabular Knight Serial Pill (#001 == #003 width) */}
+                      <span className="w-full h-[20px] inline-flex items-center justify-center gap-1 rounded-[2px] bg-gradient-to-b from-[#faf8f3] to-[#dcd8ce] text-[#0e0e0d] px-1 text-[11px] font-black shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap">
+                        <span>{prefix}</span>
+                        {code && (
+                          <span className="font-tech font-bold tabular-nums tracking-tight">
+                            {code}
+                          </span>
+                        )}
                       </span>
 
+                      {/* Col 3: Fixed 20x20 Prize Icon Swatch */}
                       <span
                         className="w-5 h-5 rounded-[3px] border border-white/20 flex items-center justify-center shadow-inner shrink-0"
                         style={{
@@ -134,16 +148,21 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
                         />
                       </span>
 
-                      <span className="font-bold text-[#f2efe9] truncate">
+                      {/* Col 4: Aligned Full Prize Description */}
+                      <span className="font-bold text-[#f2efe9] truncate text-left">
                         {item.prizeDescription || item.prizeLabel}
                       </span>
-                    </div>
 
-                    <span className="max-w-[105px] sm:max-w-[155px] truncate font-mecha italic font-bold text-xs tracking-wider text-[#f0c050] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap shrink-0">
-                      <MixedMotorsportText text={item.prizeLabel} />
-                    </span>
-                  </div>
-                ))}
+                      {/* Col 5: Right-Aligned Prize Short Label (flush with LIVE FEED) */}
+                      <span className="max-w-[84px] sm:max-w-[150px] truncate text-right justify-self-end font-bold text-xs tracking-wide text-[#f0c050] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap">
+                        <MixedMotorsportText
+                          text={item.prizeLabel}
+                          numClassName="font-mecha italic font-bold text-[1.08em] tracking-tight"
+                        />
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
