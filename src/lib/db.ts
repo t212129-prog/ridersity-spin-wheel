@@ -17,7 +17,25 @@ import type {
 } from './types';
 
 function getDatabaseUrl(): string | undefined {
-  return process.env.DATABASE_URL || process.env.POSTGRES_URL || undefined;
+  const direct =
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.DATABASE_URL_POOLED ||
+    process.env.NEON_DATABASE_URL ||
+    process.env.STORAGE_DATABASE_URL ||
+    process.env.STORAGE_POSTGRES_URL;
+  if (direct) return direct;
+
+  for (const [key, val] of Object.entries(process.env)) {
+    if (
+      val &&
+      (key.endsWith('_DATABASE_URL') || key.endsWith('_POSTGRES_URL')) &&
+      (val.startsWith('postgres://') || val.startsWith('postgresql://'))
+    ) {
+      return val;
+    }
+  }
+  return undefined;
 }
 
 export function getStorageMode(): 'postgres' | 'local-file' | 'unconfigured-vercel' {
