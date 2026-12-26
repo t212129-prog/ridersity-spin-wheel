@@ -951,11 +951,11 @@ export function PartialArcWheel({
       <div
         className={`relative w-[min(138vw,700px)] shrink-0 ${
           compactStage
-            ? 'h-[min(78vw,388px)] sm:h-[min(64vw,405px)]'
-            : 'h-[min(82vw,418px)] sm:h-[min(68vw,432px)]'
+            ? 'h-[min(78vw,388px)] sm:h-[min(62vw,402px,44dvh)]'
+            : 'h-[min(82vw,418px)] sm:h-[min(66vw,430px,48dvh)]'
         }`}
       >
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-[10px] w-[min(132vw,672px)] aspect-square">
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-[10px] w-[min(132vw,672px,96dvh)] aspect-square">
           {renderWheelSvg()}
         </div>
 
