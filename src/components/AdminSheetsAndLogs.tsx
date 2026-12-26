@@ -1,0 +1,472 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ClipboardCopy,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  RefreshCw,
+  Send,
+} from 'lucide-react';
+import { PrizeIcon } from './PrizeIcon';
+import { GOOGLE_APPS_SCRIPT_CODE } from '@/lib/sheets-sync';
+import type { Campaign, SpinLog } from '@/lib/types';
+
+interface AdminLogItem extends SpinLog {
+  formattedTime: string;
+}
+
+interface AdminSheetsSectionProps {
+  campaign: Campaign;
+  webhookUrl: string;
+  onWebhookUrlChange: (val: string) => void;
+  onSaveCampaign: () => Promise<void>;
+  isSaving: boolean;
+}
+
+export function AdminSheetsSection({
+  campaign,
+  webhookUrl,
+  onWebhookUrlChange,
+  onSaveCampaign,
+  isSaving,
+}: AdminSheetsSectionProps) {
+  const [copied, setCopied] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [retryingAll, setRetryingAll] = useState(false);
+  const [testFeedback, setTestFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  const handleCopyScript = async () => {
+    try {
+      await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Fallback hidden textarea copy
+      const el = document.createElement('textarea');
+      el.value = GOOGLE_APPS_SCRIPT_CODE;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  const handleTestWebhook = async () => {
+    setTesting(true);
+    setTestFeedback(null);
+    try {
+      const res = await fetch('/api/admin/sheets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'test',
+          webhookUrl,
+          campaignName: campaign.name,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        const sheetInfo = data.spreadsheetName
+          ? `試算表《${data.spreadsheetName}》分頁《${data.tabName || campaign.name}》`
+          : 'Google 試算表';
+        setTestFeedback({
+          ok: true,
+          text: `連線成功！已就緒寫入 ${sheetInfo}（請記得點擊儲存設定）`,
+        });
+      } else {
+        setTestFeedback({
+          ok: false,
+          text: data.error || '測試失敗，請檢查網址與部署存取權限',
+        });
+      }
+    } catch {
+      setTestFeedback({
+        ok: false,
+        text: '測試請求發送失敗，請檢查網路狀態',
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleRetryCampaignLogs = async () => {
+    setRetryingAll(true);
+    setTestFeedback(null);
+    try {
+      const res = await fetch('/api/admin/sheets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'retry_campaign',
+          campaignId: campaign.id,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setTestFeedback({
+          ok: true,
+          text:
+            data.attempted === 0
+              ? '目前本活動所有紀錄皆已同步完成，無須補傳'
+              : `補傳完成：共成功同步 ${data.syncedCount} / ${data.attempted} 筆紀錄`,
+        });
+      } else {
+        setTestFeedback({
+          ok: false,
+          text: data.error || '批次補傳失敗',
+        });
+      }
+    } finally {
+      setRetryingAll(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Binding Card */}
+      <div className="rounded-xl border border-white/10 bg-[#14171f] p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-4 mb-4">
+          <div>
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <FileSpreadsheet className="w-5 h-5 text-[#22c55e] shrink-0" />
+              <span>Google 雲端試算表即時同步綁定</span>
+            </h3>
+            <p className="text-xs text-zinc-400 mt-1">
+              綁定後，櫃檯每次抽獎完成瞬間將自動上傳明細至試算表，並依「{campaign.name}」自動建立獨立分頁，完全免手動上傳。
+            </p>
+          </div>
+        </div>
+
+        <label className="block text-xs font-bold text-zinc-300 mb-2">
+          Google Apps Script 網頁應用程式網址（以 /exec 結尾）
+        </label>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="url"
+            value={webhookUrl}
+            onChange={(e) => onWebhookUrlChange(e.target.value)}
+            placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+            className="flex-1 rounded-lg border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-[#eb0000] focus:outline-none font-mono"
+          />
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={testing || !webhookUrl.trim()}
+              onClick={handleTestWebhook}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-40 px-4 py-2.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+            >
+              {testing ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <Send className="w-4 h-4 shrink-0" />
+              )}
+              <span className="whitespace-nowrap">測試連線</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={onSaveCampaign}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#eb0000] hover:bg-[#ff1a1a] disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+            >
+              {isSaving && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+              <span className="whitespace-nowrap">儲存綁定</span>
+            </button>
+          </div>
+        </div>
+
+        {testFeedback && (
+          <div
+            className={`mt-3 flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+              testFeedback.ok
+                ? 'border-emerald-500/40 bg-emerald-950/50 text-emerald-200'
+                : 'border-red-500/40 bg-red-950/50 text-red-200'
+            }`}
+          >
+            {testFeedback.ok ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            )}
+            <span>{testFeedback.text}</span>
+          </div>
+        )}
+
+        {campaign.sheetWebhookUrl.trim() && (
+          <div className="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-zinc-400">
+              若先前有未綁定或因網路瞬斷尚未寫入試算表的紀錄，可一鍵補傳：
+            </span>
+            <button
+              type="button"
+              disabled={retryingAll}
+              onClick={handleRetryCampaignLogs}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
+            >
+              {retryingAll ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="whitespace-nowrap">補傳本活動未同步紀錄</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Step-by-Step Setup & One-Click Script Copy */}
+      <div className="rounded-xl border border-white/10 bg-[#14171f] p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h4 className="text-sm font-bold text-white">首次綁定教學（只需設定 1 次，多檔活動可共用同一組網址）</h4>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              免申請 Google Cloud 金鑰，直接貼入以下官方轉發腳本即可自動建分頁與寫入紀錄。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyScript}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white text-black hover:bg-zinc-200 px-3.5 py-2 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {copied ? (
+              <>
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="whitespace-nowrap">已複製腳本程式碼</span>
+              </>
+            ) : (
+              <>
+                <ClipboardCopy className="w-4 h-4 shrink-0" />
+                <span className="whitespace-nowrap">一鍵複製同步腳本</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-zinc-300 mb-4">
+          <li className="rounded-lg bg-black/40 border border-white/10 p-3">
+            <strong className="text-white block mb-1">步驟 1：開啟 Apps Script</strong>
+            在你的 Google 試算表上方選單點選「擴充功能」→「Apps Script」。
+          </li>
+          <li className="rounded-lg bg-black/40 border border-white/10 p-3">
+            <strong className="text-white block mb-1">步驟 2：貼上同步腳本</strong>
+            清空編輯器原有內容，點擊上方「一鍵複製同步腳本」貼上並按儲存。
+          </li>
+          <li className="rounded-lg bg-black/40 border border-white/10 p-3">
+            <strong className="text-white block mb-1">步驟 3：新增網頁應用程式部署</strong>
+            點選右上角「部署」→「新增部署作業」，類型選「網頁應用程式」，誰可以存取務必選<strong className="text-[#ffd166]">「所有人」</strong>。
+          </li>
+          <li className="rounded-lg bg-black/40 border border-white/10 p-3">
+            <strong className="text-white block mb-1">步驟 4：貼回網址並儲存</strong>
+            授權完成後複製產生的 <code className="text-zinc-200">.../exec</code> 網址，貼至上方欄位點「測試連線」與「儲存綁定」。
+          </li>
+        </ol>
+
+        <pre className="max-h-52 overflow-auto rounded-lg bg-black/70 border border-white/10 p-3.5 text-[11px] text-zinc-300 font-mono leading-relaxed">
+          {GOOGLE_APPS_SCRIPT_CODE}
+        </pre>
+      </div>
+    </div>
+  );
+}
+
+interface AdminLogsSectionProps {
+  campaigns: Campaign[];
+  selectedCampaignId: string;
+}
+
+export function AdminLogsSection({
+  campaigns,
+  selectedCampaignId,
+}: AdminLogsSectionProps) {
+  const [filterCampId, setFilterCampId] = useState<string>(selectedCampaignId);
+  const [logs, setLogs] = useState<AdminLogItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFilterCampId(selectedCampaignId);
+  }, [selectedCampaignId]);
+
+  const fetchLogs = useCallback(async () => {
+    setLoading(true);
+    try {
+      const qs = filterCampId === 'ALL' ? '' : `?campaignId=${encodeURIComponent(filterCampId)}`;
+      const res = await fetch(`/api/admin/logs${qs}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      setLogs(data.logs ?? []);
+    } finally {
+      setLoading(false);
+    }
+  }, [filterCampId]);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [fetchLogs]);
+
+  const handleRetryOne = async (logId: string) => {
+    setRetryingId(logId);
+    try {
+      const res = await fetch('/api/admin/sheets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'retry_one', logId }),
+      });
+      await fetchLogs();
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.error || '補傳失敗');
+      }
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  const csvHref =
+    filterCampId === 'ALL'
+      ? '/api/admin/logs?format=csv'
+      : `/api/admin/logs?campaignId=${encodeURIComponent(filterCampId)}&format=csv`;
+
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#14171f] p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="flex items-center gap-3">
+          <h3 className="text-base font-bold text-white whitespace-nowrap">中獎明細紀錄</h3>
+          <select
+            value={filterCampId}
+            onChange={(e) => setFilterCampId(e.target.value)}
+            className="rounded-lg border border-white/15 bg-black/50 px-3 py-1.5 text-xs text-zinc-200 focus:border-[#eb0000] focus:outline-none"
+          >
+            <option value="ALL">全部活動</option>
+            {campaigns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={fetchLogs}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
+            <span className="whitespace-nowrap">重新整理</span>
+          </button>
+
+          <a
+            href={csvHref}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-200 transition whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            <span className="whitespace-nowrap">匯出 CSV</span>
+          </a>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="py-14 flex items-center justify-center text-sm text-zinc-400 gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>載入紀錄中...</span>
+        </div>
+      ) : logs.length === 0 ? (
+        <div className="py-14 text-center text-sm text-zinc-400">
+          目前尚無任何抽獎明細紀錄
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-white/10 text-zinc-400">
+                <th className="py-2.5 pr-4 font-bold whitespace-nowrap">抽獎時間</th>
+                <th className="py-2.5 px-3 font-bold whitespace-nowrap">當日編號</th>
+                <th className="py-2.5 px-3 font-bold whitespace-nowrap">活動名稱</th>
+                <th className="py-2.5 px-3 font-bold whitespace-nowrap">中獎項目</th>
+                <th className="py-2.5 px-3 font-bold whitespace-nowrap">抽後剩餘庫存</th>
+                <th className="py-2.5 pl-3 font-bold whitespace-nowrap">試算表同步</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 text-zinc-200">
+              {logs.map((log) => (
+                <tr key={log.id} className="hover:bg-white/[0.02]">
+                  <td className="py-3 pr-4 font-mono text-zinc-400 whitespace-nowrap">
+                    {log.formattedTime}
+                  </td>
+                  <td className="py-3 px-3 font-bold whitespace-nowrap">{log.displayTitle}</td>
+                  <td className="py-3 px-3 text-zinc-300 max-w-[160px] truncate">
+                    {log.campaignName}
+                  </td>
+                  <td className="py-3 px-3">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-6 h-6 rounded flex items-center justify-center shrink-0 border border-white/15"
+                        style={{ backgroundColor: log.prizeColor }}
+                      >
+                        <PrizeIcon iconKey={log.prizeIconKey} size={14} color="#ffffff" />
+                      </span>
+                      <div>
+                        <div className="font-bold text-white">{log.prizeLabel}</div>
+                        <div className="text-[11px] text-zinc-400">{log.prizeDescription}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-3 px-3 font-mono whitespace-nowrap">
+                    {log.remainingAfterSpin === null ? (
+                      <span className="text-zinc-400">無限量</span>
+                    ) : (
+                      <span>{log.remainingAfterSpin}</span>
+                    )}
+                  </td>
+                  <td className="py-3 pl-3 whitespace-nowrap">
+                    {log.sheetSyncStatus === 'synced' ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-bold text-emerald-300 whitespace-nowrap">
+                        已同步
+                      </span>
+                    ) : log.sheetSyncStatus === 'failed' ? (
+                      <div className="inline-flex items-center gap-2">
+                        <span
+                          title={log.sheetSyncError || ''}
+                          className="inline-flex items-center rounded bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[11px] font-bold text-red-300 whitespace-nowrap"
+                        >
+                          同步失敗
+                        </span>
+                        <button
+                          type="button"
+                          disabled={retryingId === log.id}
+                          onClick={() => handleRetryOne(log.id)}
+                          className="text-[11px] font-bold text-white underline hover:text-[#eb4600] cursor-pointer whitespace-nowrap"
+                        >
+                          {retryingId === log.id ? '補傳中...' : '重試'}
+                        </button>
+                      </div>
+                    ) : log.sheetSyncStatus === 'pending' ? (
+                      <span className="inline-flex items-center rounded bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[11px] font-bold text-amber-300 whitespace-nowrap">
+                        同步中
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] text-zinc-400 whitespace-nowrap">
+                        未綁定
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

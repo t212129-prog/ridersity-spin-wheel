@@ -1,0 +1,124 @@
+export type PrizeIconKey =
+  | 'helmet'
+  | 'gloves'
+  | 'intercom'
+  | 'jacket'
+  | 'coupon'
+  | 'cash'
+  | 'gift'
+  | 'trophy'
+  | 'star'
+  | 'sparkles'
+  | 'retry'
+  | 'shield';
+
+export type CampaignStatus = 'active' | 'paused' | 'ended';
+
+export type SheetSyncStatus = 'synced' | 'pending' | 'failed' | 'skipped';
+
+export interface Prize {
+  id: string;
+  campaignId: string;
+  sortOrder: number;
+  label: string;
+  description: string;
+  iconKey: PrizeIconKey;
+  color: string;
+  textColor: string;
+  weight: number;
+  isUnlimited: boolean;
+  totalQty: number;
+  remainingQty: number;
+  showInTicker: boolean;
+}
+
+export interface Campaign {
+  id: string;
+  slug: string;
+  name: string;
+  subtitle: string;
+  rulesText: string;
+  status: CampaignStatus;
+  isActive: boolean;
+  sheetWebhookUrl: string;
+  prizes: Prize[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpinLog {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  prizeId: string;
+  prizeLabel: string;
+  prizeDescription: string;
+  prizeIconKey: PrizeIconKey;
+  prizeColor: string;
+  dailySeq: number;
+  displayTitle: string;
+  remainingAfterSpin: number | null;
+  showInTicker: boolean;
+  sheetSyncStatus: SheetSyncStatus;
+  sheetSyncError: string | null;
+  createdAt: string;
+}
+
+export interface PublicTickerItem {
+  id: string;
+  displayTitle: string;
+  prizeLabel: string;
+  prizeDescription: string;
+  prizeIconKey: PrizeIconKey;
+  prizeColor: string;
+  timeAgoLabel: string;
+  createdAt: string;
+}
+
+export interface PublicCampaignPayload {
+  campaign: {
+    id: string;
+    slug: string;
+    name: string;
+    subtitle: string;
+    rulesText: string;
+    status: CampaignStatus;
+    prizes: Array<{
+      id: string;
+      sortOrder: number;
+      label: string;
+      description: string;
+      iconKey: PrizeIconKey;
+      color: string;
+      textColor: string;
+      isAvailable: boolean;
+    }>;
+  } | null;
+  recentWins: PublicTickerItem[];
+  storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
+}
+
+export interface PrizeInput {
+  id?: string;
+  sortOrder: number;
+  label: string;
+  description: string;
+  iconKey: PrizeIconKey;
+  color: string;
+  textColor: string;
+  weight: number;
+  isUnlimited: boolean;
+  totalQty: number;
+  remainingQty: number;
+  showInTicker: boolean;
+}
+
+export interface CampaignUpsertInput {
+  name: string;
+  subtitle: string;
+  rulesText: string;
+  status: CampaignStatus;
+  isActive?: boolean;
+  sheetWebhookUrl: string;
+  prizes: PrizeInput[];
+}
