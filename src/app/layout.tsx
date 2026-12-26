@@ -1,11 +1,26 @@
 import type { Metadata, Viewport } from 'next';
-import { Noto_Sans_TC } from 'next/font/google';
+import { Barlow_Condensed, JetBrains_Mono, Noto_Sans_TC } from 'next/font/google';
 import './globals.css';
 
 const notoSansTc = Noto_Sans_TC({
   subsets: ['latin'],
   weight: ['400', '500', '700', '900'],
   variable: '--font-noto-sans-tc',
+  display: 'swap',
+});
+
+const barlowCondensed = Barlow_Condensed({
+  subsets: ['latin'],
+  weight: ['600', '700', '800'],
+  style: ['normal', 'italic'],
+  variable: '--font-barlow-condensed',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['500', '700'],
+  variable: '--font-jetbrains-mono',
   display: 'swap',
 });
 
@@ -24,7 +39,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#000000',
+  themeColor: '#0b0b0a',
 };
 
 export default function RootLayout({
@@ -33,8 +48,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-Hant" className={notoSansTc.variable}>
-      <body className="min-h-dvh antialiased selection:bg-[#eb0000] selection:text-white">
+    <html
+      lang="zh-Hant"
+      className={`${notoSansTc.variable} ${barlowCondensed.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="min-h-dvh antialiased selection:bg-[#e60012] selection:text-white">
         {children}
       </body>
     </html>

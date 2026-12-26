@@ -58,7 +58,7 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '頭獎好禮',
       description: 'RiderSity 精選騎士裝備頭獎',
       iconKey: 'helmet',
-      color: '#eb0000',
+      color: '#e60012',
       textColor: '#ffffff',
       weight: 3,
       isUnlimited: false,
@@ -71,8 +71,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '品牌車貼',
       description: 'RiderSity 防水反光車貼組',
       iconKey: 'sparkles',
-      color: '#1b1d22',
-      textColor: '#ffffff',
+      color: '#f2efe9',
+      textColor: '#111111',
       weight: 32,
       isUnlimited: true,
       totalQty: 999,
@@ -84,8 +84,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '300元券',
       description: '門市單筆消費 300 元折抵優惠',
       iconKey: 'coupon',
-      color: '#eb4600',
-      textColor: '#ffffff',
+      color: '#161615',
+      textColor: '#f2efe9',
       weight: 15,
       isUnlimited: false,
       totalQty: 30,
@@ -97,7 +97,7 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '100元券',
       description: '門市全館配件 100 元折抵優惠',
       iconKey: 'cash',
-      color: '#2e323a',
+      color: '#ff4d00',
       textColor: '#ffffff',
       weight: 30,
       isUnlimited: false,
@@ -110,8 +110,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '帽袋好禮',
       description: '騎士刷毛安全帽收納袋',
       iconKey: 'gift',
-      color: '#9e0b14',
-      textColor: '#ffffff',
+      color: '#f2efe9',
+      textColor: '#111111',
       weight: 10,
       isUnlimited: false,
       totalQty: 20,
@@ -123,8 +123,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '再轉一次',
       description: '好運加碼！免費再轉一次',
       iconKey: 'retry',
-      color: '#454a54',
-      textColor: '#ffffff',
+      color: '#e6b43c',
+      textColor: '#111111',
       weight: 10,
       isUnlimited: true,
       totalQty: 999,
@@ -240,8 +240,8 @@ export function AdminDashboardClient({
   // ==================== Login Gate ====================
   if (!authenticated) {
     return (
-      <div className="RS-carbon-bg min-h-dvh flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#12141b] p-7 shadow-2xl">
+      <div className="RS-paddock-bg min-h-dvh flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-sm border border-[#2e2e2b] bg-[#141413] p-7 shadow-2xl">
           <div className="flex justify-center mb-6">
             <RidersityLogo height={36} />
           </div>
@@ -514,7 +514,7 @@ export function AdminDashboardClient({
   };
 
   return (
-    <div className="min-h-dvh bg-[#0a0c10] text-white flex flex-col">
+    <div className="min-h-dvh RS-paddock-bg text-[#f2efe9] flex flex-col">
       {/* Top Admin Navbar */}
       <header className="sticky top-0 z-30 bg-black/95 backdrop-blur border-b border-white/10 px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
@@ -570,7 +570,7 @@ export function AdminDashboardClient({
       )}
 
       {storageMode === 'unconfigured-vercel' ? (
-        <div className="max-w-2xl mx-auto p-6 mt-8 rounded-2xl border border-[#eb0000]/40 bg-[#14171f]">
+        <div className="max-w-2xl mx-auto p-6 mt-8 rounded-2xl border border-[#eb0000]/40 bg-[#141413]">
           <h2 className="text-lg font-black text-white mb-2">請先於 Vercel 專案掛載 Neon Postgres 資料庫</h2>
           <p className="text-sm text-zinc-300 leading-relaxed">
             請進入 Vercel 專案後台 → 點選上方 <strong>Storage</strong> → 點擊 <strong>Create Database</strong> 並選擇 <strong>Neon</strong>。掛載完成並重新部署（Redeploy）後，系統將自動建立所有資料表與預設轉盤活動！
@@ -615,7 +615,7 @@ export function AdminDashboardClient({
                     className={`w-full text-left rounded-xl border p-3.5 transition cursor-pointer ${
                       isSelected
                         ? 'border-[#eb0000] bg-[#eb0000]/10 shadow-[0_0_20px_rgba(235,0,0,0.15)]'
-                        : 'border-white/10 bg-[#14171f] hover:border-white/25'
+                        : 'border-white/10 bg-[#141413] hover:border-white/25'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -656,7 +656,7 @@ export function AdminDashboardClient({
           {selectedCampaign && (
             <section className="lg:col-span-9 space-y-5">
               {/* Top Campaign Action Bar */}
-              <div className="rounded-xl border border-white/10 bg-[#14171f] p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-xl border border-white/10 bg-[#141413] p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   {!selectedCampaign.isActive ? (
                     <button
@@ -777,7 +777,7 @@ export function AdminDashboardClient({
                 <div className="space-y-6">
                   {/* Basic Campaign Info + Live Wheel Preview */}
                   <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-                    <div className="xl:col-span-7 rounded-xl border border-white/10 bg-[#14171f] p-5 space-y-4">
+                    <div className="xl:col-span-7 rounded-xl border border-white/10 bg-[#141413] p-5 space-y-4">
                       <h3 className="text-sm font-bold text-white">活動基本資訊</h3>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -841,7 +841,7 @@ export function AdminDashboardClient({
                     </div>
 
                     {/* Live Full Wheel Visual Preview */}
-                    <div className="xl:col-span-5 rounded-xl border border-white/10 bg-[#14171f] p-5 flex flex-col items-center justify-center">
+                    <div className="xl:col-span-5 rounded-xl border border-white/10 bg-[#141413] p-5 flex flex-col items-center justify-center">
                       <div className="text-xs font-bold text-zinc-400 mb-2">
                         轉盤配色即時預覽（正下方 6 點鐘為停靠指針）
                       </div>
@@ -865,7 +865,7 @@ export function AdminDashboardClient({
                   </div>
 
                   {/* Prize Settings & Probability Table */}
-                  <div className="rounded-xl border border-white/10 bg-[#14171f] p-5 space-y-4">
+                  <div className="rounded-xl border border-white/10 bg-[#141413] p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-bold text-white">
@@ -980,7 +980,7 @@ export function AdminDashboardClient({
                                     onChange={(e) =>
                                       updatePrizeField(idx, 'label', e.target.value)
                                     }
-                                    className="w-full rounded-lg border border-white/15 bg-[#14171f] px-2.5 py-1.5 text-xs font-bold text-white focus:border-[#eb0000] focus:outline-none"
+                                    className="w-full rounded-lg border border-white/15 bg-[#141413] px-2.5 py-1.5 text-xs font-bold text-white focus:border-[#eb0000] focus:outline-none"
                                   />
                                 </div>
 
@@ -994,7 +994,7 @@ export function AdminDashboardClient({
                                     onChange={(e) =>
                                       updatePrizeField(idx, 'description', e.target.value)
                                     }
-                                    className="w-full rounded-lg border border-white/15 bg-[#14171f] px-2.5 py-1.5 text-xs text-white focus:border-[#eb0000] focus:outline-none"
+                                    className="w-full rounded-lg border border-white/15 bg-[#141413] px-2.5 py-1.5 text-xs text-white focus:border-[#eb0000] focus:outline-none"
                                   />
                                 </div>
                               </div>
@@ -1017,7 +1017,7 @@ export function AdminDashboardClient({
                                         Math.max(0, Number(e.target.value) || 0)
                                       )
                                     }
-                                    className="w-20 rounded-lg border border-white/15 bg-[#14171f] px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:border-[#eb0000] focus:outline-none"
+                                    className="w-20 rounded-lg border border-white/15 bg-[#141413] px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:border-[#eb0000] focus:outline-none"
                                   />
                                   <span
                                     className={`text-xs font-mono font-bold whitespace-nowrap ${
@@ -1068,7 +1068,7 @@ export function AdminDashboardClient({
                                       className={`w-full rounded-lg border px-2.5 py-1.5 text-xs font-mono font-bold focus:outline-none ${
                                         prize.remainingQty === 0
                                           ? 'border-red-500/50 bg-red-950/40 text-red-300'
-                                          : 'border-white/15 bg-[#14171f] text-white focus:border-[#eb0000]'
+                                          : 'border-white/15 bg-[#141413] text-white focus:border-[#eb0000]'
                                       }`}
                                     />
                                     <span className="text-zinc-500 text-xs">/</span>
@@ -1083,7 +1083,7 @@ export function AdminDashboardClient({
                                         );
                                         updatePrizeField(idx, 'totalQty', nextTotal);
                                       }}
-                                      className="w-full rounded-lg border border-white/15 bg-[#14171f] px-2.5 py-1.5 text-xs font-mono text-zinc-300 focus:border-[#eb0000] focus:outline-none"
+                                      className="w-full rounded-lg border border-white/15 bg-[#141413] px-2.5 py-1.5 text-xs font-mono text-zinc-300 focus:border-[#eb0000] focus:outline-none"
                                     />
                                   </div>
                                 )}
@@ -1118,7 +1118,7 @@ export function AdminDashboardClient({
                                         e.target.value as PrizeIconKey
                                       )
                                     }
-                                    className="rounded-md border border-white/15 bg-[#14171f] px-2 py-1 text-xs text-zinc-200 focus:border-[#eb0000] focus:outline-none"
+                                    className="rounded-md border border-white/15 bg-[#141413] px-2 py-1 text-xs text-zinc-200 focus:border-[#eb0000] focus:outline-none"
                                   >
                                     {PRIZE_ICON_OPTIONS.map((opt) => (
                                       <option key={opt.key} value={opt.key}>

@@ -134,7 +134,7 @@ export function AdminSheetsSection({
   return (
     <div className="space-y-6">
       {/* Binding Card */}
-      <div className="rounded-xl border border-white/10 bg-[#14171f] p-5 sm:p-6">
+      <div className="rounded-xl border border-white/10 bg-[#141413] p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -225,7 +225,7 @@ export function AdminSheetsSection({
       </div>
 
       {/* Step-by-Step Setup & One-Click Script Copy */}
-      <div className="rounded-xl border border-white/10 bg-[#14171f] p-5 sm:p-6">
+      <div className="rounded-xl border border-white/10 bg-[#141413] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h4 className="text-sm font-bold text-white">首次綁定教學（只需設定 1 次，多檔活動可共用同一組網址）</h4>
@@ -338,7 +338,7 @@ export function AdminLogsSection({
       : `/api/admin/logs?campaignId=${encodeURIComponent(filterCampId)}&format=csv`;
 
   return (
-    <div className="rounded-xl border border-white/10 bg-[#14171f] p-5 sm:p-6">
+    <div className="rounded-xl border border-white/10 bg-[#141413] p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3">
           <h3 className="text-base font-bold text-white whitespace-nowrap">中獎明細紀錄</h3>

@@ -5,9 +5,8 @@ import Link from 'next/link';
 import {
   AlertCircle,
   Database,
-  Info,
+  FileText,
   Loader2,
-  Play,
   Settings,
   Volume2,
   VolumeX,
@@ -56,7 +55,6 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     }
   }, [previewSlug]);
 
-  // Periodically sync active campaign & winners every 30s when idle on counter Kiosk
   useEffect(() => {
     const id = setInterval(() => {
       if (!isSpinning && !isRequesting && !activeWinModal) {
@@ -153,28 +151,42 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     !isSpinning &&
     !isRequesting;
 
+  const featuredPrizeNames =
+    campaign?.prizes.filter((p) => p.isAvailable).map((p) => p.label) ?? [];
+
   return (
-    <div className="RS-carbon-bg min-h-dvh flex flex-col justify-between overflow-x-hidden">
-      {/* Top Official Pitch-Black Navigation Bar */}
-      <header className="w-full bg-black border-b border-white/10 px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between shrink-0 z-20">
-        <div className="flex items-center gap-3 min-w-0">
-          <RidersityLogo height={30} />
+    <div className="RS-paddock-bg min-h-dvh flex flex-col justify-between overflow-x-hidden relative">
+      {/* Architectural Swiss-Grid Header Bar */}
+      <header className="w-full bg-[#0a0a09] border-b border-[#272725] h-14 sm:h-16 flex items-stretch justify-between shrink-0 z-20">
+        <div className="flex items-stretch min-w-0">
+          <div className="px-4 sm:px-5 flex items-center border-r border-[#272725]">
+            <RidersityLogo height={28} />
+          </div>
+
+          <div className="hidden md:flex items-center gap-3 px-4 font-tech text-[11px] tracking-widest text-[#7c7a72]">
+            <span className="inline-block w-2 h-2 bg-[#e60012]" />
+            <span>TAINAN GARAGE // HELMET &amp; RIDING GEAR</span>
+          </div>
+
           {previewSlug && (
-            <span className="rounded bg-[#eb4600]/20 border border-[#eb4600]/50 px-2 py-0.5 text-[11px] font-bold text-[#eb4600] whitespace-nowrap shrink-0">
-              預覽模式
-            </span>
+            <div className="flex items-center px-3">
+              <span className="bg-[#ff4d00] text-black px-2 py-0.5 font-tech text-[10px] font-bold tracking-wider whitespace-nowrap">
+                PREVIEW
+              </span>
+            </div>
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Mechanical Square Header Switches */}
+        <div className="flex items-stretch divide-x divide-[#272725] border-l border-[#272725] shrink-0">
           {campaign?.rulesText && (
             <button
               type="button"
               onClick={() => setShowRules(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 hover:bg-white/10 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition cursor-pointer whitespace-nowrap"
+              className="px-3.5 flex items-center gap-1.5 text-xs font-bold text-[#d4d0c8] hover:bg-[#1a1a18] hover:text-white transition cursor-pointer whitespace-nowrap"
             >
-              <Info className="w-3.5 h-3.5 text-[#9a9ea2] shrink-0" />
-              <span className="hidden sm:inline whitespace-nowrap">活動說明</span>
+              <FileText className="w-3.5 h-3.5 text-[#8f8d86] shrink-0" />
+              <span className="hidden sm:inline whitespace-nowrap">規則</span>
             </button>
           )}
 
@@ -182,65 +194,78 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             type="button"
             onClick={toggleMute}
             aria-label={muted ? '開啟音效' : '關閉音效'}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-md border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 transition cursor-pointer"
+            className="w-12 sm:w-14 flex items-center justify-center text-[#d4d0c8] hover:bg-[#1a1a18] hover:text-white transition cursor-pointer"
           >
-            {muted ? <VolumeX className="w-4 h-4 text-zinc-400" /> : <Volume2 className="w-4 h-4" />}
+            {muted ? (
+              <VolumeX className="w-4 h-4 text-[#66645e]" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-[#f2efe9]" />
+            )}
           </button>
 
           <Link
             href="/admin"
             aria-label="管理後台"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-md border border-white/10 bg-transparent hover:bg-white/10 text-zinc-500 hover:text-zinc-200 transition"
+            className="w-12 sm:w-14 flex items-center justify-center text-[#6e6c65] hover:bg-[#1a1a18] hover:text-[#f2efe9] transition"
           >
             <Settings className="w-4 h-4" />
           </Link>
         </div>
       </header>
 
-      {/* Vercel Database Setup Guide when deployed before connecting Neon */}
-      {data.storageMode === 'unconfigured-vercel' ? (
-        <main className="flex-1 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full rounded-2xl border border-[#eb0000]/40 bg-[#12141a] p-6 sm:p-8 shadow-2xl">
-            <div className="w-12 h-12 rounded-xl bg-[#eb0000]/15 border border-[#eb0000]/30 flex items-center justify-center mb-4">
-              <Database className="w-6 h-6 text-[#eb0000]" />
+      {/* Editorial Body Shell with Left & Right Margin Rails on Tablet/Desktop */}
+      <div className="flex-1 flex items-stretch relative">
+        {/* Left Vertical Editorial Margin Rail */}
+        <aside className="hidden lg:flex w-10 border-r border-[#222220] flex-col items-center justify-between py-6 select-none shrink-0 text-[#57554f]">
+          <span className="font-tech text-[10px]">+</span>
+          <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl] rotate-180">
+            RIDERSITY MOTORCYCLE SELECT SHOP
+          </span>
+          <span className="font-tech text-[10px]">+</span>
+        </aside>
+
+        {/* Center Interactive Stage */}
+        {data.storageMode === 'unconfigured-vercel' ? (
+          <main className="flex-1 flex items-center justify-center p-6">
+            <div className="max-w-lg w-full border border-[#e60012] bg-[#131312] p-6 sm:p-8">
+              <div className="w-11 h-11 border border-[#e60012] bg-[#e60012]/10 flex items-center justify-center mb-4">
+                <Database className="w-5 h-5 text-[#e60012]" />
+              </div>
+              <h1 className="text-xl font-black text-[#f2efe9] mb-2">
+                尚差最後一步：於 Vercel 掛載雲端資料庫
+              </h1>
+              <p className="text-sm text-[#a3a098] leading-relaxed mb-4">
+                網站已部署至 Vercel！請在專案後台掛載免費的 Neon Postgres 資料庫以保存多檔活動與獎品庫存：
+              </p>
+              <ol className="text-sm text-[#d4d0c8] space-y-2 mb-6 list-decimal list-inside bg-[#0b0b0a] p-4 border border-[#272725]">
+                <li>開啟 Vercel 專案頁籤中的 <strong className="text-white">Storage</strong></li>
+                <li>點擊 <strong className="text-white">Create Database</strong> 並選擇 <strong className="text-white">Neon (Serverless Postgres)</strong></li>
+                <li>連結至此專案並 Redeploy 後，系統將自動建立資料表與預設騎士轉盤！</li>
+              </ol>
+              <Link
+                href="/admin"
+                className="inline-flex items-center justify-center bg-[#e60012] hover:bg-[#ff1a2b] px-5 py-2.5 text-sm font-bold text-white transition whitespace-nowrap"
+              >
+                前往管理後台查看狀態
+              </Link>
             </div>
-            <h1 className="text-xl font-black text-white mb-2">
-              尚差最後一步：於 Vercel 掛載雲端資料庫
-            </h1>
-            <p className="text-sm text-zinc-300 leading-relaxed mb-4">
-              網站已成功部署至 Vercel！請在 Vercel 專案後台啟用免費的 Neon Postgres 資料庫以保存多檔活動與獎品庫存：
-            </p>
-            <ol className="text-sm text-zinc-300 space-y-2 mb-6 list-decimal list-inside bg-black/40 rounded-xl p-4 border border-white/10">
-              <li>開啟 Vercel 專案頁籤中的 <strong className="text-white">Storage</strong></li>
-              <li>點擊 <strong className="text-white">Create Database</strong> 並選擇 <strong className="text-white">Neon (Serverless Postgres)</strong></li>
-              <li>連結至此專案後重新整理本頁，系統將自動建立資料表與預設騎士轉盤！</li>
-            </ol>
-            <Link
-              href="/admin"
-              className="inline-flex items-center justify-center rounded-lg bg-[#eb0000] hover:bg-[#ff1a1a] px-5 py-2.5 text-sm font-bold text-white transition whitespace-nowrap"
-            >
-              前往管理後台查看狀態
-            </Link>
-          </div>
-        </main>
-      ) : !campaign ? (
-        <main className="flex-1 flex items-center justify-center p-6 text-center">
-          <div>
-            <p className="text-lg font-bold text-zinc-200 mb-3">目前尚無啟用中的抽獎活動</p>
-            <Link
-              href="/admin"
-              className="inline-flex items-center justify-center rounded-lg bg-[#eb0000] px-5 py-2.5 text-sm font-bold text-white whitespace-nowrap"
-            >
-              前往管理後台建立活動
-            </Link>
-          </div>
-        </main>
-      ) : (
-        <>
-          {/* Giant Cropped Bottom-Arc Wheel Stage (Top-Flush like Pinterest Reference) */}
-          <main className="flex-1 flex flex-col items-center justify-between pb-5 sm:pb-7">
+          </main>
+        ) : !campaign ? (
+          <main className="flex-1 flex items-center justify-center p-6 text-center">
+            <div>
+              <p className="text-lg font-bold text-[#d4d0c8] mb-3">目前尚無啟用中的抽獎活動</p>
+              <Link
+                href="/admin"
+                className="inline-flex items-center justify-center bg-[#e60012] px-5 py-2.5 text-sm font-bold text-white whitespace-nowrap"
+              >
+                前往管理後台建立活動
+              </Link>
+            </div>
+          </main>
+        ) : (
+          <main className="flex-1 flex flex-col items-center justify-between pb-5 sm:pb-6 min-w-0">
+            {/* Top Mechanical Rotor Wheel + Editorial Title Lockup */}
             <div className="w-full flex flex-col items-center">
-              {/* Partial-Arc Giant Wheel */}
               <PartialArcWheel
                 prizes={campaign.prizes}
                 spinning={isSpinning}
@@ -250,97 +275,144 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 viewMode="partial-arc"
               />
 
-              {/* Campaign Title & Subtitle Pill right below the 6 o'clock Pointer */}
-              <div className="text-center px-4 mt-1 mb-3 max-w-xl">
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow">
+              {/* Editorial Poster Title Lockup */}
+              <div className="w-full max-w-xl mx-auto px-4 pt-3 pb-2">
+                <div className="flex items-center justify-center gap-2.5 mb-1">
+                  <span className="h-px w-8 bg-[#343430]" />
+                  <span className="bg-[#e60012] text-white font-display italic font-extrabold text-[11px] tracking-[0.2em] px-2 py-0.5 whitespace-nowrap">
+                    IN-STORE LUCKY DRAW
+                  </span>
+                  <span className="h-px w-8 bg-[#343430]" />
+                </div>
+
+                <h1 className="text-center text-2xl sm:text-[28px] font-black tracking-tight text-[#f2efe9] leading-tight">
                   {campaign.name}
                 </h1>
+
                 {campaign.subtitle && (
-                  <p className="text-xs sm:text-sm text-[#9a9ea2] mt-1 font-medium">
+                  <p className="text-center text-xs text-[#9c9990] mt-1 font-medium tracking-wide">
                     {campaign.subtitle}
                   </p>
                 )}
               </div>
             </div>
 
-            {/* Scrolling Previous Winners Marquee */}
-            <div className="w-full my-2">
-              <WinnerTicker items={recentWins} />
+            {/* Pit-Board Timing Tower Winner Ticker */}
+            <div className="w-full my-1.5">
+              <WinnerTicker
+                items={recentWins}
+                featuredPrizes={featuredPrizeNames}
+              />
             </div>
 
-            {/* Bottom Oversized Launch CTA Button */}
-            <div className="w-full max-w-md mx-auto px-4 pt-2 flex flex-col items-center gap-2.5">
+            {/* Cockpit Ignition Switch Launch Button */}
+            <div className="w-full max-w-xl mx-auto px-4 pt-2 flex flex-col items-center gap-2">
               {errorMsg && (
-                <div className="w-full flex items-center justify-center gap-2 rounded-lg border border-red-500/40 bg-red-950/60 px-3.5 py-2 text-xs font-medium text-red-200">
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <div className="w-full flex items-center justify-center gap-2 border border-[#e60012] bg-[#26070a] px-3.5 py-2 text-xs font-bold text-[#ffd6d9]">
+                  <AlertCircle className="w-4 h-4 text-[#ff4d4d] shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
               )}
 
-              <button
-                type="button"
-                disabled={!canSpin}
-                onClick={handleStartSpin}
-                className={`group relative w-full rounded-xl px-8 py-4 sm:py-5 text-xl sm:text-2xl font-black tracking-widest uppercase transition-all select-none whitespace-nowrap ${
-                  canSpin
-                    ? 'bg-gradient-to-b from-[#ff1e1e] via-[#eb0000] to-[#b50000] text-white shadow-[0_8px_0_#6e0000,0_14px_32px_rgba(235,0,0,0.5)] hover:brightness-110 active:translate-y-1 active:shadow-[0_4px_0_#6e0000,0_8px_20px_rgba(235,0,0,0.45)] cursor-pointer border border-white/25'
-                    : 'bg-[#2a2d35] text-zinc-400 border border-white/10 cursor-not-allowed'
-                }`}
-              >
-                <span className="inline-flex items-center justify-center gap-3 whitespace-nowrap">
-                  {isRequesting ? (
-                    <>
-                      <Loader2 className="w-6 h-6 animate-spin shrink-0" />
-                      <span className="whitespace-nowrap">抽獎連線中...</span>
-                    </>
-                  ) : isSpinning ? (
-                    <>
-                      <Loader2 className="w-6 h-6 animate-spin shrink-0" />
-                      <span className="whitespace-nowrap">幸運輪盤運轉中...</span>
-                    </>
-                  ) : campaign.status === 'paused' ? (
-                    <span className="whitespace-nowrap">本檔活動暫停中</span>
-                  ) : campaign.status === 'ended' ? (
-                    <span className="whitespace-nowrap">本檔活動已結束</span>
-                  ) : !hasStock ? (
-                    <span className="whitespace-nowrap">本檔獎項已全數抽完</span>
-                  ) : (
-                    <>
-                      <Play className="w-6 h-6 fill-current shrink-0" />
-                      <span className="whitespace-nowrap">開始抽獎 SPIN IT</span>
-                    </>
-                  )}
-                </span>
-              </button>
+              {/* Recessed Machined Bezel Housing around Trigger */}
+              <div className="w-full border border-[#2e2e2b] bg-[#141413] p-2">
+                <button
+                  type="button"
+                  disabled={!canSpin}
+                  onClick={handleStartSpin}
+                  className={`RS-chamfer relative w-full px-6 py-3.5 sm:py-4 transition-all select-none whitespace-nowrap ${
+                    canSpin
+                      ? 'bg-[#e60012] hover:bg-[#ff0f22] text-white cursor-pointer active:translate-y-[2px]'
+                      : 'bg-[#242422] text-[#787670] cursor-not-allowed'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="hidden sm:inline-block font-tech text-[10px] tracking-[0.22em] opacity-80 whitespace-nowrap">
+                      {isSpinning ? 'RPM // DECELERATING' : 'IGNITION // READY'}
+                    </span>
+
+                    <div className="mx-auto sm:mx-0 flex items-baseline gap-2.5 whitespace-nowrap">
+                      {isRequesting ? (
+                        <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
+                          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                          <span>抽獎連線中</span>
+                        </span>
+                      ) : isSpinning ? (
+                        <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
+                          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                          <span>碟盤高速運轉中...</span>
+                        </span>
+                      ) : campaign.status === 'paused' ? (
+                        <span className="text-lg font-black tracking-wider whitespace-nowrap">
+                          本檔活動暫停中
+                        </span>
+                      ) : campaign.status === 'ended' ? (
+                        <span className="text-lg font-black tracking-wider whitespace-nowrap">
+                          本檔活動已結束
+                        </span>
+                      ) : !hasStock ? (
+                        <span className="text-lg font-black tracking-wider whitespace-nowrap">
+                          本檔獎項已全數抽完
+                        </span>
+                      ) : (
+                        <>
+                          <span className="font-display italic font-extrabold text-2xl sm:text-3xl tracking-[0.08em]">
+                            SPIN
+                          </span>
+                          <span className="text-lg sm:text-xl font-black tracking-widest whitespace-nowrap">
+                            點擊啟動轉盤
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <span className="hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest opacity-85 whitespace-nowrap">
+                      /// GO
+                    </span>
+                  </div>
+                </button>
+              </div>
             </div>
           </main>
-        </>
-      )}
+        )}
 
-      {/* Winning Burst Modal */}
+        {/* Right Vertical Editorial Margin Rail */}
+        <aside className="hidden lg:flex w-10 border-l border-[#222220] flex-col items-center justify-between py-6 select-none shrink-0 text-[#57554f]">
+          <span className="font-tech text-[10px]">+</span>
+          <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl]">
+            SAFETY GEAR // CASUAL RIDING LIFE
+          </span>
+          <span className="font-tech text-[10px]">+</span>
+        </aside>
+      </div>
+
+      {/* Physical Perforated Winner Pass Modal */}
       <WinningModal winData={activeWinModal} onClose={handleCloseModal} />
 
-      {/* Rules Modal */}
+      {/* Editorial Rules Modal */}
       {showRules && campaign && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
           onClick={() => setShowRules(false)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-white/15 bg-[#151820] p-6 shadow-2xl"
+            className="w-full max-w-md border border-[#383834] bg-[#141413] p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-white">活動規則說明</h3>
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#272725]">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-4 bg-[#e60012]" />
+                <h3 className="text-base font-black text-[#f2efe9]">活動規則說明</h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowRules(false)}
-                className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-sm text-zinc-300 whitespace-pre-line leading-relaxed">
+            <p className="text-sm text-[#d4d0c8] whitespace-pre-line leading-relaxed">
               {campaign.rulesText}
             </p>
           </div>
