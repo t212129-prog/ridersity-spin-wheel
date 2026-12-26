@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Check } from 'lucide-react';
+import { getThemeBackdropUrl } from './ThemeStageBackdrop';
 import type { ThemeConfig, ThemeCornerStyle } from '@/lib/themes';
 
 interface ThemePanelCornersProps {
@@ -138,15 +139,30 @@ export function ThemeArtPreviewBanner({
   theme: ThemeConfig;
   selected: boolean;
 }) {
+  const backdropUrl = getThemeBackdropUrl(theme.id);
+
   return (
     <div
-      className="relative h-15 w-full rounded-md border px-2.5 flex items-center justify-between mb-2.5 overflow-hidden"
+      className="relative h-16 w-full rounded-md border px-2.5 flex items-center justify-between mb-2.5 overflow-hidden"
       style={{
         borderColor: theme.panel.borderColor,
         background: theme.stage.pageBg,
       }}
     >
-      <svg viewBox="0 0 132 52" className="h-12 w-28 shrink-0">
+      {backdropUrl && (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={backdropUrl}
+            alt=""
+            loading="lazy"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/35 via-transparent to-black/35" />
+        </>
+      )}
+
+      <svg viewBox="0 0 132 52" className="relative z-10 h-12 w-28 shrink-0 drop-shadow-md">
         {theme.id === 'classic' && (
           <>
             <circle cx="24" cy="26" r="19" fill="#171715" stroke="#e60012" strokeWidth="2.2" />
@@ -237,7 +253,7 @@ export function ThemeArtPreviewBanner({
         )}
       </svg>
 
-      <div className="flex flex-col items-end justify-between h-full py-1 shrink-0">
+      <div className="relative z-10 flex flex-col items-end justify-between h-full py-1.5 shrink-0">
         {selected ? (
           <span
             className="w-5 h-5 rounded-full flex items-center justify-center text-white shadow"

@@ -227,7 +227,20 @@ export function WinningModal({
               <span
                 className={`${
                   isClassic ? 'font-mecha italic' : ''
-                } font-bold text-xs tracking-[0.14em] whitespace-nowrap text-[#fef08a]`}
+                } font-bold text-xs tracking-[0.14em] whitespace-nowrap`}
+                style={{
+                  color: isJackpot
+                    ? '#fef08a'
+                    : flatPoster
+                      ? '#d6a85a'
+                      : theme.id === 'cyber-neon'
+                        ? '#00f5d4'
+                        : theme.id === 'phantom-halloween'
+                          ? '#a3e635'
+                          : theme.id === 'valentine-rose'
+                            ? '#ffe4e6'
+                            : '#fef08a',
+                }}
               >
                 {isJackpot
                   ? theme.copy.modalJackpotKicker
@@ -342,12 +355,19 @@ export function WinningModal({
             style={{
               background: flatPoster
                 ? '#ebe1cf'
-                : 'linear-gradient(145deg, #fff8dc 0%, #fbbf24 50%, #d97706 100%)',
-              boxShadow: flatPoster ? 'none' : '0 12px 26px rgba(0,0,0,0.45)',
+                : theme.id === 'classic' ||
+                    theme.id === 'lunar-gold' ||
+                    theme.id === 'mid-autumn' ||
+                    isJackpot
+                  ? 'linear-gradient(145deg, #fff8dc 0%, #fbbf24 50%, #d97706 100%)'
+                  : theme.modal.standardRim,
+              boxShadow: flatPoster
+                ? 'none'
+                : `0 14px 28px rgba(0,0,0,0.48), 0 0 22px ${theme.accent.glow}`,
             }}
           >
             <div
-              className="relative w-full h-full rounded-full flex items-center justify-center overflow-hidden"
+              className="relative w-full h-full rounded-full flex items-center justify-center overflow-hidden shadow-inner"
               style={{
                 background: flatPoster ? '#1f4e3d' : jewelColor,
               }}

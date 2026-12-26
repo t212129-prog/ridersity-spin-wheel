@@ -28,8 +28,12 @@ import { WinningModal, type WinningModalData } from './WinningModal';
 import { soundEngine } from '@/lib/sound';
 import { getThemeConfig, getThemeCssVars } from '@/lib/themes';
 import {
+  ADMIN_MAIN_WINDOW_NAME,
+  KIOSK_MAIN_WINDOW_NAME,
+  KIOSK_PREVIEW_WINDOW_NAME,
   KIOSK_SYNC_CHANNEL,
   KIOSK_SYNC_STORAGE_KEY,
+  focusOrOpenSiblingTab,
 } from '@/lib/version';
 import type {
   KioskHistorySyncState,
@@ -116,6 +120,31 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
   const [recentLocalWins, setRecentLocalWins] = useState<LocalRecentWinItem[]>([]);
   const [showRecentHistory, setShowRecentHistory] = useState(false);
+  const adminWinRef = useRef<Window | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.name = previewSlug ? KIOSK_PREVIEW_WINDOW_NAME : KIOSK_MAIN_WINDOW_NAME;
+    }
+  }, [previewSlug]);
+
+  const handleOpenOrFocusAdmin = useCallback(
+    (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      const handled = focusOrOpenSiblingTab({
+        url: '/admin',
+        windowName: ADMIN_MAIN_WINDOW_NAME,
+        winRef: adminWinRef,
+        matchPathname: (pathname) => pathname.startsWith('/admin'),
+      });
+      if (handled) {
+        e.preventDefault();
+      }
+    },
+    []
+  );
 
   // Track initial app build/deployment version for zero-touch background auto-update
   const loadedVersionRef = useRef<string | undefined>(
@@ -684,10 +713,21 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       >
         <div className="flex items-stretch min-w-0">
           <div
-            className="px-4 sm:px-5 flex items-center border-r shrink-0"
-            style={{ borderColor: `${activeTheme.stage.headerBorder}66` }}
+            className="px-3.5 sm:px-5 flex items-center border-r shrink-0"
+            style={{
+              borderColor:
+                activeTheme.id === 'classic'
+                  ? `${activeTheme.stage.headerBorder}66`
+                  : 'rgba(255, 255, 255, 0.18)',
+            }}
           >
-            <RidersityLogo height={26} />
+            {activeTheme.id === 'lunar-gold' || activeTheme.id === 'valentine-rose' ? (
+              <span className="inline-flex items-center rounded-lg bg-black/35 border border-white/20 px-2.5 py-1 shadow-inner">
+                <RidersityLogo height={22} />
+              </span>
+            ) : (
+              <RidersityLogo height={26} />
+            )}
           </div>
 
           <div
@@ -716,7 +756,13 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         </div>
 
         {/* Tactile Header Controls */}
-        <div className="flex items-stretch divide-x divide-[#292825] border-l border-[#292825] shrink-0">
+        <div
+          className={`flex items-stretch divide-x border-l shrink-0 ${
+            activeTheme.id === 'classic'
+              ? 'divide-[#292825] border-[#292825]'
+              : 'divide-white/15 border-white/18'
+          }`}
+        >
           {hasMultiTiers && (
             <button
               type="button"
@@ -724,13 +770,22 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               onClick={() => setShowTierLobby((v) => !v)}
               className={`px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 showTierLobby
-                  ? 'text-white'
-                  : 'text-[#f2efe9] hover:bg-white/[0.06]'
+                  ? ''
+                  : activeTheme.id === 'classic'
+                    ? 'text-[#f2efe9] hover:bg-white/[0.06]'
+                    : 'hover:bg-white/15'
               }`}
               style={
                 showTierLobby
-                  ? { backgroundColor: activeTheme.accent.main }
-                  : undefined
+                  ? activeTheme.id === 'classic'
+                    ? { backgroundColor: activeTheme.accent.main, color: '#ffffff' }
+                    : {
+                        background: activeTheme.button.gradient,
+                        color: activeTheme.button.textColor,
+                      }
+                  : activeTheme.id !== 'classic'
+                    ? { color: activeTheme.stage.headerText }
+                    : undefined
               }
             >
               <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
@@ -741,12 +796,39 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           <button
             type="button"
             onClick={() => setShowRecentHistory(true)}
-            className="px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer whitespace-nowrap"
+            className={`px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+              activeTheme.id === 'classic'
+                ? 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
+                : 'hover:bg-white/15'
+            }`}
+            style={
+              activeTheme.id !== 'classic'
+                ? { color: activeTheme.stage.headerText }
+                : undefined
+            }
           >
-            <History className="w-3.5 h-3.5 text-[#e6b43c] shrink-0" />
+            <History
+              className="w-3.5 h-3.5 shrink-0"
+              style={{
+                color:
+                  activeTheme.id === 'classic'
+                    ? '#e6b43c'
+                    : activeTheme.isFlatPoster
+                      ? '#d6a85a'
+                      : activeTheme.id === 'cyber-neon'
+                        ? '#00f5d4'
+                        : '#fde047',
+              }}
+            />
             <span className="whitespace-nowrap">紀錄</span>
             {recentLocalWins.length > 0 && (
-              <span className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-white/10 px-1 font-tech text-[10px] text-[#f2efe9]">
+              <span
+                className={`hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full px-1 font-tech text-[10px] ${
+                  activeTheme.id === 'classic'
+                    ? 'bg-white/10 text-[#f2efe9]'
+                    : 'bg-white/22 text-white font-bold'
+                }`}
+              >
                 {recentLocalWins.length}
               </span>
             )}
@@ -756,9 +838,22 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             <button
               type="button"
               onClick={() => setShowRules(true)}
-              className="px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer whitespace-nowrap"
+              className={`px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                activeTheme.id === 'classic'
+                  ? 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
+                  : 'hover:bg-white/15'
+              }`}
+              style={
+                activeTheme.id !== 'classic'
+                  ? { color: activeTheme.stage.headerText }
+                  : undefined
+              }
             >
-              <FileText className="w-3.5 h-3.5 text-[#9c9990] shrink-0" />
+              <FileText
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeTheme.id === 'classic' ? 'text-[#9c9990]' : 'opacity-85'
+                }`}
+              />
               <span className="hidden sm:inline whitespace-nowrap">規則</span>
             </button>
           )}
@@ -767,19 +862,47 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             type="button"
             onClick={toggleMute}
             aria-label={muted ? '開啟音效' : '關閉音效'}
-            className="w-10 sm:w-12 flex items-center justify-center text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer"
+            className={`w-10 sm:w-12 flex items-center justify-center transition cursor-pointer ${
+              activeTheme.id === 'classic'
+                ? 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
+                : 'hover:bg-white/15'
+            }`}
+            style={
+              activeTheme.id !== 'classic'
+                ? { color: activeTheme.stage.headerText }
+                : undefined
+            }
           >
             {muted ? (
-              <VolumeX className="w-4 h-4 text-[#66645e]" />
+              <VolumeX
+                className={`w-4 h-4 ${
+                  activeTheme.id === 'classic' ? 'text-[#66645e]' : 'opacity-50'
+                }`}
+              />
             ) : (
-              <Volume2 className="w-4 h-4 text-[#f2efe9]" />
+              <Volume2
+                className={`w-4 h-4 ${
+                  activeTheme.id === 'classic' ? 'text-[#f2efe9]' : ''
+                }`}
+              />
             )}
           </button>
 
           <Link
             href="/admin"
+            target={ADMIN_MAIN_WINDOW_NAME}
+            onClick={handleOpenOrFocusAdmin}
             aria-label="管理後台"
-            className="w-10 sm:w-12 flex items-center justify-center text-[#7c7a72] hover:bg-white/[0.06] hover:text-[#f2efe9] transition"
+            className={`w-10 sm:w-12 flex items-center justify-center transition ${
+              activeTheme.id === 'classic'
+                ? 'text-[#7c7a72] hover:bg-white/[0.06] hover:text-[#f2efe9]'
+                : 'opacity-80 hover:opacity-100 hover:bg-white/15'
+            }`}
+            style={
+              activeTheme.id !== 'classic'
+                ? { color: activeTheme.stage.headerText }
+                : undefined
+            }
           >
             <Settings className="w-4 h-4" />
           </Link>
@@ -790,19 +913,30 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       {hasMultiTiers && (
         <nav
           aria-label="滿額活動快速切換列"
-          className="w-full border-b px-3 py-2 z-20 shrink-0"
+          className={`w-full border-b px-3 py-2 z-20 shrink-0 ${
+            activeTheme.id === 'classic' ? '' : 'backdrop-blur-md'
+          }`}
           style={{
-            backgroundColor: activeTheme.stage.switcherBarBg,
-            borderColor: activeTheme.stage.headerBorder,
-            boxShadow: activeTheme.isFlatPoster
-              ? 'none'
-              : activeTheme.isLightPage
-                ? '0 4px 14px rgba(0,0,0,0.06)'
-                : '0 8px 20px rgba(0,0,0,0.45)',
+            backgroundColor:
+              activeTheme.id === 'classic'
+                ? activeTheme.stage.switcherBarBg
+                : activeTheme.isLightPage
+                  ? 'rgba(255, 255, 255, 0.62)'
+                  : 'rgba(10, 10, 18, 0.52)',
+            borderColor:
+              activeTheme.id === 'classic'
+                ? activeTheme.stage.headerBorder
+                : activeTheme.isLightPage
+                  ? 'rgba(255, 255, 255, 0.75)'
+                  : 'rgba(255, 255, 255, 0.14)',
+            boxShadow:
+              activeTheme.id === 'classic'
+                ? '0 8px 20px rgba(0,0,0,0.45)'
+                : '0 8px 24px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.35)',
           }}
         >
           <div className="max-w-2xl mx-auto overflow-x-auto">
-            <div className="w-fit min-w-full flex items-center justify-center gap-2">
+            <div className="w-fit min-w-full flex items-center justify-center gap-2.5 py-0.5">
               {kioskList.map((tier, idx) => {
                 const active = tier.id === currentCampaign?.id && !showTierLobby;
                 const tierTheme = getThemeConfig(tier.themeId);
@@ -813,30 +947,32 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     disabled={isSpinning || isRequesting}
                     onClick={() => handleSelectTier(tier.id)}
                     className={`relative flex-1 min-w-[105px] max-w-[210px] ${
-                      activeTheme.button.pillRadius ? 'rounded-xl' : 'rounded-[4px]'
+                      activeTheme.id === 'classic' ? 'rounded-[4px]' : 'rounded-xl'
                     } px-3 py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap border`}
                     style={
                       active
                         ? {
                             background: tierTheme.button.gradient,
                             color: tierTheme.button.textColor,
-                            borderColor: activeTheme.isFlatPoster
-                              ? '#ebe1cf'
-                              : 'rgba(255,255,255,0.55)',
-                            boxShadow: activeTheme.isFlatPoster
-                              ? 'none'
-                              : `0 3px 0 ${tierTheme.button.ledge}, 0 6px 14px ${tierTheme.button.glow}`,
+                            borderColor: 'rgba(255,255,255,0.65)',
+                            boxShadow: `0 3px 0 ${tierTheme.button.ledge}, 0 8px 18px ${tierTheme.button.glow}, inset 0 1px 0 rgba(255,255,255,0.55)`,
                           }
                         : activeTheme.isLightPage
                           ? {
-                              background: '#ffffff',
+                              background: 'rgba(255,255,255,0.88)',
                               color: activeTheme.stage.textPrimary,
-                              borderColor: `${activeTheme.accent.main}44`,
+                              borderColor: 'rgba(255,255,255,0.95)',
+                              boxShadow:
+                                '0 3px 0 rgba(0,0,0,0.08), 0 6px 14px rgba(0,0,0,0.06)',
                             }
                           : {
-                              background: activeTheme.panel.bgGradient,
+                              background:
+                                activeTheme.id === 'classic'
+                                  ? activeTheme.panel.bgGradient
+                                  : 'rgba(20, 20, 30, 0.72)',
                               color: activeTheme.stage.textPrimary,
                               borderColor: activeTheme.panel.borderColor,
+                              boxShadow: '0 3px 0 rgba(0,0,0,0.35)',
                             }
                     }
                   >
@@ -890,6 +1026,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </ol>
               <Link
                 href="/admin"
+                target={ADMIN_MAIN_WINDOW_NAME}
+                onClick={handleOpenOrFocusAdmin}
                 className="inline-flex items-center justify-center bg-gradient-to-b from-[#ff2938] to-[#c4000f] px-5 py-2.5 text-sm font-bold text-white shadow-lg transition whitespace-nowrap"
               >
                 前往管理後台查看狀態
@@ -897,12 +1035,35 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             </div>
           </main>
         ) : !currentCampaign ? (
-          <main className="flex-1 flex items-center justify-center p-6 text-center">
-            <div>
-              <p className="text-lg font-bold text-[#d4d0c8] mb-3">目前尚無啟用中的抽獎活動</p>
+          <main className="flex-1 flex items-center justify-center p-6 text-center relative z-10">
+            <div
+              className="rounded-2xl border p-6 sm:p-8 backdrop-blur-xl shadow-2xl"
+              style={{
+                background: activeTheme.isLightPage
+                  ? 'rgba(255,255,255,0.88)'
+                  : 'rgba(18,18,24,0.82)',
+                borderColor: activeTheme.isLightPage
+                  ? 'rgba(255,255,255,0.95)'
+                  : activeTheme.panel.borderColor,
+              }}
+            >
+              <p
+                className="text-lg font-bold mb-4"
+                style={{ color: activeTheme.stage.textPrimary }}
+              >
+                目前尚無啟用中的抽獎活動
+              </p>
               <Link
                 href="/admin"
-                className="inline-flex items-center justify-center bg-gradient-to-b from-[#ff2938] to-[#c4000f] px-5 py-2.5 text-sm font-bold text-white shadow-lg whitespace-nowrap"
+                target={ADMIN_MAIN_WINDOW_NAME}
+                onClick={handleOpenOrFocusAdmin}
+                className={`inline-flex items-center justify-center px-5 py-2.5 text-sm font-black shadow-lg whitespace-nowrap ${
+                  activeTheme.button.pillRadius ? 'rounded-full' : 'rounded-lg'
+                }`}
+                style={{
+                  background: activeTheme.button.gradient,
+                  color: activeTheme.button.textColor,
+                }}
               >
                 前往管理後台建立活動
               </Link>
@@ -910,19 +1071,19 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           </main>
         ) : (
           <main className="RS-kiosk-stage relative flex-1 flex flex-col items-center justify-between pb-6 sm:pb-8 min-w-0">
-            {/* SWITCHER MODE 2: Full-Stage Multi-Tier Entrance Lobby */}
+            {/* SWITCHER MODE 2: Full-Stage Multi-Tier Entrance Lobby (Reveals Live 3D Studio Backdrop!) */}
             {hasMultiTiers && showTierLobby && (
               <div
-                className="absolute inset-0 z-20 backdrop-blur-md flex flex-col items-center p-4 sm:p-6 overflow-y-auto animate-fadeIn"
+                className="absolute inset-0 z-20 backdrop-blur-[4px] flex flex-col items-center p-4 sm:p-6 overflow-y-auto animate-fadeIn"
                 style={{
                   background:
                     activeTheme.id === 'classic'
                       ? activeTheme.stage.lobbyOverlayBg
-                      : activeTheme.stage.pageBg,
+                      : activeTheme.isLightPage
+                        ? 'radial-gradient(ellipse 75% 65% at 50% 45%, rgba(255,255,255,0.58) 0%, rgba(255,248,242,0.32) 100%)'
+                        : 'radial-gradient(ellipse 75% 65% at 50% 45%, rgba(12,12,22,0.56) 0%, rgba(6,6,14,0.42) 100%)',
                 }}
               >
-                <ThemeStageBackdrop themeId={activeTheme.id} />
-
                 <div className="relative z-10 w-full max-w-4xl mx-auto my-auto">
                   <div className="relative flex flex-col items-center text-center pt-3 sm:pt-4 mb-7">
                     {activeTheme.copy.scriptKicker ? (
@@ -996,18 +1157,30 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           type="button"
                           onClick={() => handleSelectTier(tier.id)}
                           className={`relative group w-full h-full text-left ${
-                            cardFlat
-                              ? 'rounded-2xl border-2'
-                              : tierTheme.id === 'classic'
-                                ? 'RS-metal-panel rounded-lg border'
-                                : 'rounded-2xl border-2 shadow-lg'
-                          } p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all hover:-translate-y-1 cursor-pointer min-w-0 overflow-hidden`}
-                          style={{
-                            background: cardLight
-                              ? tierTheme.panel.screenBg
-                              : tierTheme.panel.bgGradient,
-                            borderColor: tierTheme.panel.borderColor,
-                          }}
+                            tierTheme.id === 'classic'
+                              ? 'RS-metal-panel rounded-lg border'
+                              : 'rounded-2xl border backdrop-blur-xl'
+                          } p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all hover:-translate-y-1.5 cursor-pointer min-w-0 overflow-hidden`}
+                          style={
+                            tierTheme.id === 'classic'
+                              ? {
+                                  background: tierTheme.panel.bgGradient,
+                                  borderColor: tierTheme.panel.borderColor,
+                                }
+                              : {
+                                  background: cardLight
+                                    ? 'rgba(255, 253, 250, 0.88)'
+                                    : cardFlat
+                                      ? 'rgba(74, 14, 19, 0.86)'
+                                      : tierTheme.panel.bgGradient,
+                                  borderColor: cardLight
+                                    ? 'rgba(255, 255, 255, 0.95)'
+                                    : tierTheme.panel.borderColor,
+                                  boxShadow: cardLight
+                                    ? `0 6px 0 ${tierTheme.panel.borderColor}, 0 22px 48px -10px rgba(0,0,0,0.22), inset 0 1.5px 0 #ffffff`
+                                    : `0 6px 0 rgba(0,0,0,0.45), 0 24px 50px -10px rgba(0,0,0,0.55), inset 0 1.5px 0 rgba(255,255,255,0.28)`,
+                                }
+                          }
                         >
                           {tierTheme.id !== 'classic' && !cardFlat && (
                             <ThemePanelCorners
@@ -1164,15 +1337,41 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                       role="switch"
                       aria-checked={returnToLobbyAfterWin}
                       onClick={() => handleToggleAutoReturn(!returnToLobbyAfterWin)}
-                      className={`inline-flex items-center gap-3 rounded-lg border px-4 py-2.5 text-xs font-bold transition cursor-pointer select-none ${
-                        returnToLobbyAfterWin
-                          ? 'bg-black/65 text-[#f2efe9]'
-                          : 'border-[#3a3935] bg-[#141413] text-[#b8b4aa] hover:border-[#57554f]'
+                      className={`inline-flex items-center gap-3 ${
+                        activeTheme.id === 'classic'
+                          ? 'rounded-lg'
+                          : 'rounded-full backdrop-blur-md'
+                      } border px-4 py-2.5 text-xs font-bold transition cursor-pointer select-none ${
+                        activeTheme.id === 'classic'
+                          ? returnToLobbyAfterWin
+                            ? 'bg-black/65 text-[#f2efe9]'
+                            : 'border-[#3a3935] bg-[#141413] text-[#b8b4aa] hover:border-[#57554f]'
+                          : ''
                       }`}
                       style={
-                        returnToLobbyAfterWin
-                          ? { borderColor: activeTheme.accent.main }
-                          : undefined
+                        activeTheme.id === 'classic'
+                          ? returnToLobbyAfterWin
+                            ? { borderColor: activeTheme.accent.main }
+                            : undefined
+                          : activeTheme.isLightPage
+                            ? {
+                                background: 'rgba(255, 255, 255, 0.88)',
+                                color: activeTheme.stage.textPrimary,
+                                borderColor: returnToLobbyAfterWin
+                                  ? activeTheme.accent.main
+                                  : 'rgba(255, 255, 255, 0.95)',
+                                boxShadow: '0 8px 24px rgba(0,0,0,0.1)',
+                              }
+                            : {
+                                background: activeTheme.isFlatPoster
+                                  ? 'rgba(74, 14, 19, 0.92)'
+                                  : 'rgba(14, 16, 32, 0.78)',
+                                color: activeTheme.stage.textPrimary,
+                                borderColor: returnToLobbyAfterWin
+                                  ? activeTheme.panel.borderColor
+                                  : 'rgba(255, 255, 255, 0.22)',
+                                boxShadow: '0 10px 28px rgba(0,0,0,0.35)',
+                              }
                       }
                     >
                       <span
@@ -1180,7 +1379,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         style={{
                           backgroundColor: returnToLobbyAfterWin
                             ? activeTheme.accent.main
-                            : '#343330',
+                            : activeTheme.isLightPage
+                              ? 'rgba(0,0,0,0.2)'
+                              : '#343330',
                         }}
                       >
                         <span
@@ -1216,8 +1417,32 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               />
             </div>
 
-            {/* PANE 2: Theme-Tailored Campaign Title Plaque + Leaderboard + Trigger Button */}
+            {/* PANE 2: 3D Frosted-Glass & Beveled Architectural Console Dock (Themed) vs Classic Arcade Console */}
             <div className="RS-kiosk-control-pane relative z-10 w-full flex-1 flex flex-col items-center justify-between min-w-0">
+              <div
+                className={
+                  activeTheme.id === 'classic'
+                    ? 'w-full flex-1 min-h-0 flex flex-col items-center justify-between'
+                    : 'w-full max-w-xl mx-auto flex-1 min-h-0 flex flex-col items-center justify-between rounded-[26px] border backdrop-blur-xl py-3.5 px-1 sm:px-2'
+                }
+                style={
+                  activeTheme.id === 'classic'
+                    ? undefined
+                    : {
+                        background: activeTheme.isLightPage
+                          ? 'linear-gradient(180deg, rgba(255,255,255,0.78) 0%, rgba(255,250,245,0.64) 100%)'
+                          : activeTheme.isFlatPoster
+                            ? 'linear-gradient(180deg, rgba(84,17,22,0.82) 0%, rgba(62,11,15,0.76) 100%)'
+                            : 'linear-gradient(180deg, rgba(18,24,48,0.76) 0%, rgba(10,14,30,0.68) 100%)',
+                        borderColor: activeTheme.isLightPage
+                          ? 'rgba(255, 255, 255, 0.92)'
+                          : `${activeTheme.panel.borderColor}88`,
+                        boxShadow: activeTheme.isLightPage
+                          ? '0 24px 55px -12px rgba(70, 25, 20, 0.22), 0 5px 0 rgba(255,255,255,0.65), inset 0 1.5px 0 #ffffff'
+                          : '0 28px 60px -12px rgba(0, 0, 0, 0.58), 0 5px 0 rgba(0,0,0,0.35), inset 0 1.5px 0 rgba(255,255,255,0.28)',
+                      }
+                }
+              >
               {/* Theme-Tailored Campaign Title Header */}
               {activeTheme.id === 'lunar-gold' ? (
                 /* Pin 220676450479228532 Style: Wavy Coral-Red Cloud Plaque + Thick Cream Border + 3D Outlined Title + Overlapping Gold Pill */
@@ -1353,8 +1578,18 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               {/* Action Trigger Button (Classic Industrial Switch Housing vs Festive Pill / Flat Poster Button) */}
               <div className="RS-spin-lockup w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 flex flex-col items-center gap-1.5 shrink-0">
                 {errorMsg && (
-                  <div className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#ff3341]/60 bg-[#33080c] px-3.5 py-2 text-xs font-bold text-[#ffd6d9] shadow-lg">
-                    <AlertCircle className="w-4 h-4 text-[#ff4d4d] shrink-0" />
+                  <div
+                    className={`w-full flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold shadow-lg ${
+                      activeTheme.isLightPage
+                        ? 'border-red-300 bg-[#fff1f2] text-[#9f1239]'
+                        : 'border-[#ff3341]/60 bg-[#33080c] text-[#ffd6d9]'
+                    }`}
+                  >
+                    <AlertCircle
+                      className={`w-4 h-4 shrink-0 ${
+                        activeTheme.isLightPage ? 'text-[#e11d48]' : 'text-[#ff4d4d]'
+                      }`}
+                    />
                     <span>{errorMsg}</span>
                   </div>
                 )}
@@ -1363,7 +1598,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   className={
                     activeTheme.id === 'classic'
                       ? 'relative w-full rounded-md border p-2 pb-3'
-                      : 'relative w-full'
+                      : activeTheme.button.pillRadius
+                        ? 'relative w-full rounded-full p-1.5 pb-2.5'
+                        : 'relative w-full rounded-xl p-1.5 pb-2.5'
                   }
                   style={
                     activeTheme.id === 'classic'
@@ -1373,7 +1610,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           boxShadow:
                             'inset 0 6px 14px rgba(0,0,0,0.88), 0 1px 0 rgba(255,255,255,0.1)',
                         }
-                      : undefined
+                      : {
+                          background: activeTheme.isLightPage
+                            ? 'rgba(0, 0, 0, 0.08)'
+                            : 'rgba(0, 0, 0, 0.36)',
+                          border: activeTheme.isLightPage
+                            ? '1px solid rgba(255,255,255,0.85)'
+                            : `1px solid ${activeTheme.panel.borderColor}66`,
+                          boxShadow:
+                            'inset 0 3px 8px rgba(0,0,0,0.22), 0 1px 0 rgba(255,255,255,0.45)',
+                        }
                   }
                 >
                   {activeTheme.id === 'classic' && (
@@ -1394,21 +1640,21 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         : 'rounded-[5px] px-3 py-3.5'
                     } overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
                       isDeviceLocked
-                        ? 'bg-gradient-to-b from-[#332919] to-[#1e180e] text-[#f3cf7a] cursor-pointer border border-[#e6b43c]/50 shadow-lg hover:brightness-110'
+                        ? activeTheme.id === 'classic'
+                          ? 'bg-gradient-to-b from-[#332919] to-[#1e180e] text-[#f3cf7a] cursor-pointer border border-[#e6b43c]/50 shadow-lg hover:brightness-110'
+                          : 'cursor-pointer border-t-2 border-white/65 hover:brightness-105'
                         : canSpin
-                          ? activeTheme.isFlatPoster
-                            ? 'cursor-pointer border-2 border-[#ebe1cf] hover:brightness-110 active:translate-y-[2px]'
-                            : 'cursor-pointer border-t-2 border-white/60 hover:brightness-105 active:translate-y-[4px]'
-                          : 'bg-black/30 text-white/50 border border-white/10 cursor-not-allowed'
+                          ? 'cursor-pointer border-t-2 border-white/65 hover:brightness-105 active:translate-y-[4px]'
+                          : activeTheme.isLightPage
+                            ? 'bg-black/[0.08] text-black/45 border border-black/10 cursor-not-allowed'
+                            : 'bg-black/30 text-white/50 border border-white/10 cursor-not-allowed'
                     }`}
                     style={
-                      !isDeviceLocked && canSpin
+                      (canSpin || (isDeviceLocked && activeTheme.id !== 'classic'))
                         ? {
                             background: activeTheme.button.gradient,
                             color: activeTheme.button.textColor,
-                            boxShadow: activeTheme.isFlatPoster
-                              ? 'none'
-                              : `0 6px 0 ${activeTheme.button.ledge}, 0 12px 26px ${activeTheme.button.glow}`,
+                            boxShadow: `0 6px 0 ${activeTheme.button.ledge}, 0 14px 28px ${activeTheme.button.glow}, inset 0 1.5px 1px rgba(255,255,255,0.55)`,
                           }
                         : undefined
                     }
@@ -1485,10 +1731,14 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 </div>
 
                 {activeTheme.copy.footerQuote && (
-                  <div className="text-[10px] font-bold tracking-[0.22em] text-[#ebe1cf]/75 uppercase pt-0.5 text-center">
+                  <div
+                    className="text-[10px] font-bold tracking-[0.22em] uppercase pt-0.5 text-center opacity-85"
+                    style={{ color: activeTheme.stage.textSecondary }}
+                  >
                     {activeTheme.copy.footerQuote}
                   </div>
                 )}
+              </div>
               </div>
             </div>
           </main>
@@ -1511,206 +1761,628 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         themeId={activeTheme.id}
       />
 
-      {/* Counter Local Recent Spins Lookup Modal (#5) */}
+      {/* Counter Local Recent Spins Lookup Modal (#5) — 100% Theme-Adaptive */}
       {showRecentHistory && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="本機近期開獎回看"
-          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
           onClick={() => setShowRecentHistory(false)}
         >
-          <div
-            className="RS-metal-panel w-full max-w-md rounded-xl border border-[#3c3b36] p-5 sm:p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-[#e6b43c] shrink-0" />
-                <h3 className="text-base font-black text-[#f2efe9] whitespace-nowrap">
-                  本機近期開獎回看
-                </h3>
+          {activeTheme.id === 'classic' ? (
+            <div
+              className="RS-metal-panel w-full max-w-md rounded-xl border border-[#3c3b36] p-5 sm:p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
+                <div className="flex items-center gap-2">
+                  <History className="w-4 h-4 text-[#e6b43c] shrink-0" />
+                  <h3 className="text-base font-black text-[#f2efe9] whitespace-nowrap">
+                    本機近期開獎回看
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRecentHistory(false)}
+                  className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowRecentHistory(false)}
-                className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            {recentLocalWins.length === 0 ? (
-              <div className="py-10 text-center text-xs text-[#9c9a92]">
-                此平板目前尚無近期開獎紀錄
-              </div>
-            ) : (
-              <div className="space-y-2.5 max-h-[60dvh] overflow-y-auto pr-0.5">
-                {recentLocalWins.map((item, idx) => {
-                  const lightSwatch = isLightHex(item.prizeColor);
-                  return (
-                    <div
-                      key={item.id}
-                      className={`rounded-lg border p-3 flex items-center gap-3 ${
-                        idx === 0
-                          ? 'border-[#e6b43c]/50 bg-[#1a1710]'
-                          : 'border-white/10 bg-black/45'
-                      }`}
-                    >
-                      <span
-                        className="w-10 h-10 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow"
-                        style={{ backgroundColor: item.prizeColor }}
+              {recentLocalWins.length === 0 ? (
+                <div className="py-10 text-center text-xs text-[#9c9a92]">
+                  此平板目前尚無近期開獎紀錄
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[60dvh] overflow-y-auto pr-0.5">
+                  {recentLocalWins.map((item, idx) => {
+                    const lightSwatch = isLightHex(item.prizeColor);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`rounded-lg border p-3 flex items-center gap-3 ${
+                          idx === 0
+                            ? 'border-[#e6b43c]/50 bg-[#1a1710]'
+                            : 'border-white/10 bg-black/45'
+                        }`}
                       >
-                        <PrizeIcon
-                          iconKey={item.prizeIconKey}
-                          size={20}
-                          color={lightSwatch ? '#111110' : '#ffffff'}
-                        />
-                      </span>
+                        <span
+                          className="w-10 h-10 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow"
+                          style={{ backgroundColor: item.prizeColor }}
+                        >
+                          <PrizeIcon
+                            iconKey={item.prizeIconKey}
+                            size={20}
+                            color={lightSwatch ? '#111110' : '#ffffff'}
+                          />
+                        </span>
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {idx === 0 && (
-                            <span className="rounded bg-[#e6b43c] px-1.5 py-0.5 font-tech text-[10px] font-bold text-black whitespace-nowrap">
-                              上一筆
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {idx === 0 && (
+                              <span className="rounded bg-[#e6b43c] px-1.5 py-0.5 font-tech text-[10px] font-bold text-black whitespace-nowrap">
+                                上一筆
+                              </span>
+                            )}
+                            <span className="text-xs font-black text-[#ffd88a] whitespace-nowrap">
+                              {item.displayTitle}
                             </span>
-                          )}
-                          <span className="text-xs font-black text-[#ffd88a] whitespace-nowrap">
-                            {item.displayTitle}
-                          </span>
-                          {item.tierLabel && (
-                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-zinc-300 whitespace-nowrap">
-                              {item.tierLabel}
-                            </span>
-                          )}
+                            {item.tierLabel && (
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-zinc-300 whitespace-nowrap">
+                                {item.tierLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-sm font-black text-white truncate mt-0.5">
+                            {item.prizeLabel}
+                          </div>
+                          <div className="text-xs text-[#9c9a92] truncate">
+                            {item.prizeDescription}
+                          </div>
                         </div>
-                        <div className="text-sm font-black text-white truncate mt-0.5">
-                          {item.prizeLabel}
-                        </div>
-                        <div className="text-xs text-[#9c9a92] truncate">
-                          {item.prizeDescription}
+
+                        <div className="font-tech text-[11px] text-[#8f8d86] shrink-0 whitespace-nowrap">
+                          {item.spinTimeFormatted}
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              )}
 
-                      <div className="font-tech text-[11px] text-[#8f8d86] shrink-0 whitespace-nowrap">
-                        {item.spinTimeFormatted}
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-[#8f8d86]">
+                <span>僅顯示本機最近 5 筆結果供現場核對</span>
+                <button
+                  type="button"
+                  onClick={() => setShowRecentHistory(false)}
+                  className="rounded-md bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+                >
+                  關閉
+                </button>
               </div>
-            )}
-
-            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-[#8f8d86]">
-              <span>僅顯示本機最近 5 筆結果供現場核對</span>
-              <button
-                type="button"
-                onClick={() => setShowRecentHistory(false)}
-                className="rounded-md bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
-              >
-                關閉
-              </button>
             </div>
-          </div>
+          ) : (
+            <div
+              className="relative w-full max-w-md rounded-2xl border-2 p-4 sm:p-5 overflow-hidden animate-fadeIn"
+              style={{
+                background: activeTheme.modal.cardSurface,
+                borderColor: activeTheme.panel.borderColor,
+                boxShadow: activeTheme.isFlatPoster
+                  ? '0 24px 60px rgba(0,0,0,0.55)'
+                  : `0 30px 75px rgba(0,0,0,0.7), 0 0 36px ${activeTheme.accent.glow}, inset 0 1.5px 0 rgba(255,255,255,0.35)`,
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {!activeTheme.isFlatPoster && (
+                <ThemePanelCorners
+                  styleType={activeTheme.panel.cornerStyle}
+                  color={activeTheme.panel.cornerColor}
+                  size="sm"
+                />
+              )}
+
+              <div className="relative flex items-center justify-between pb-3 mb-3 border-b border-white/20">
+                <div className="flex items-center gap-2">
+                  <History
+                    className="w-4 h-4 shrink-0"
+                    style={{
+                      color: activeTheme.isFlatPoster
+                        ? '#d6a85a'
+                        : activeTheme.id === 'cyber-neon'
+                          ? '#00f5d4'
+                          : '#fde047',
+                    }}
+                  />
+                  <h3
+                    className="text-base font-black whitespace-nowrap"
+                    style={{
+                      color: activeTheme.isFlatPoster ? '#ebe1cf' : '#ffffff',
+                    }}
+                  >
+                    本機近期開獎回看
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRecentHistory(false)}
+                  aria-label="關閉"
+                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div
+                className="relative rounded-xl border p-2.5"
+                style={{
+                  background: activeTheme.panel.screenBg,
+                  borderColor: activeTheme.isLightCard
+                    ? 'rgba(0,0,0,0.1)'
+                    : activeTheme.isFlatPoster
+                      ? 'rgba(235,225,207,0.28)'
+                      : 'rgba(255,255,255,0.15)',
+                  boxShadow: activeTheme.isLightCard
+                    ? 'inset 0 3px 10px rgba(0,0,0,0.08)'
+                    : 'inset 0 4px 14px rgba(0,0,0,0.45)',
+                }}
+              >
+                {recentLocalWins.length === 0 ? (
+                  <div
+                    className="py-10 text-center text-xs font-bold"
+                    style={{ color: activeTheme.panel.cardTextMuted }}
+                  >
+                    此平板目前尚無近期開獎紀錄
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-[56dvh] overflow-y-auto pr-0.5">
+                    {recentLocalWins.map((item, idx) => {
+                      const lightSwatch = isLightHex(item.prizeColor);
+                      const swatchBg =
+                        activeTheme.isLightCard && lightSwatch
+                          ? activeTheme.accent.main
+                          : item.prizeColor;
+                      const swatchIconColor =
+                        activeTheme.isLightCard && lightSwatch
+                          ? '#ffffff'
+                          : lightSwatch
+                            ? '#111110'
+                            : '#ffffff';
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-xl border p-3 flex items-center gap-3 transition"
+                          style={
+                            activeTheme.isLightCard
+                              ? idx === 0
+                                ? {
+                                    background: '#ffffff',
+                                    borderColor: activeTheme.accent.main,
+                                    borderWidth: '1.5px',
+                                    boxShadow: '0 4px 14px rgba(0,0,0,0.07)',
+                                  }
+                                : {
+                                    background: 'rgba(255, 255, 255, 0.78)',
+                                    borderColor: 'rgba(0, 0, 0, 0.09)',
+                                  }
+                              : activeTheme.isFlatPoster
+                                ? idx === 0
+                                  ? {
+                                      background: '#3d0b0f',
+                                      borderColor: '#d6a85a',
+                                    }
+                                  : {
+                                      background: 'rgba(74, 14, 19, 0.85)',
+                                      borderColor: 'rgba(235, 225, 207, 0.2)',
+                                    }
+                                : idx === 0
+                                  ? {
+                                      background: 'rgba(255, 255, 255, 0.08)',
+                                      borderColor: activeTheme.panel.borderColor,
+                                    }
+                                  : {
+                                      background: 'rgba(0, 0, 0, 0.35)',
+                                      borderColor: 'rgba(255, 255, 255, 0.1)',
+                                    }
+                          }
+                        >
+                          <span
+                            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 shadow-sm ${
+                              activeTheme.isLightCard
+                                ? 'border-black/12'
+                                : 'border-white/20'
+                            }`}
+                            style={{ backgroundColor: swatchBg }}
+                          >
+                            <PrizeIcon
+                              iconKey={item.prizeIconKey}
+                              size={20}
+                              color={swatchIconColor}
+                            />
+                          </span>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {idx === 0 && (
+                                <span
+                                  className="rounded-full px-2 py-0.5 text-[10px] font-black whitespace-nowrap shadow-2xs"
+                                  style={{
+                                    background: activeTheme.button.gradient,
+                                    color: activeTheme.button.textColor,
+                                  }}
+                                >
+                                  上一筆
+                                </span>
+                              )}
+                              <span
+                                className="text-xs font-black whitespace-nowrap"
+                                style={{
+                                  color: activeTheme.isLightCard
+                                    ? activeTheme.accent.main
+                                    : activeTheme.isFlatPoster
+                                      ? '#d6a85a'
+                                      : activeTheme.accent.badgeText,
+                                }}
+                              >
+                                {item.displayTitle}
+                              </span>
+                              {item.tierLabel && (
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                                    activeTheme.isLightCard
+                                      ? 'bg-black/[0.06] text-black/70'
+                                      : 'bg-white/12 text-white/85'
+                                  }`}
+                                >
+                                  {item.tierLabel}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className="text-sm font-black truncate mt-0.5"
+                              style={{ color: activeTheme.panel.cardTextPrimary }}
+                            >
+                              {item.prizeLabel}
+                            </div>
+                            <div
+                              className="text-xs truncate"
+                              style={{ color: activeTheme.panel.cardTextMuted }}
+                            >
+                              {item.prizeDescription}
+                            </div>
+                          </div>
+
+                          <div
+                            className="font-tech text-[11px] shrink-0 whitespace-nowrap"
+                            style={{ color: activeTheme.panel.cardTextMuted }}
+                          >
+                            {item.spinTimeFormatted}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="relative mt-3.5 pt-3 border-t border-white/20 flex items-center justify-between gap-3 text-[11px]">
+                <span
+                  className="font-medium"
+                  style={{
+                    color: activeTheme.isFlatPoster
+                      ? 'rgba(235, 225, 207, 0.85)'
+                      : 'rgba(255, 255, 255, 0.88)',
+                  }}
+                >
+                  僅顯示本機最近 5 筆結果供現場核對
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowRecentHistory(false)}
+                  className={`${
+                    activeTheme.button.pillRadius ? 'rounded-full px-4' : 'rounded-lg px-3.5'
+                  } py-1.5 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-md hover:brightness-105`}
+                  style={{
+                    background: activeTheme.button.gradient,
+                    color: activeTheme.button.textColor,
+                  }}
+                >
+                  關閉
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* One-Time Store Counter Tablet Authorization Modal (#1) */}
+      {/* One-Time Store Counter Tablet Authorization Modal (#1) — 100% Theme-Adaptive */}
       {showDeviceAuthModal && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="店員授權此櫃檯平板"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
           onClick={() => setShowDeviceAuthModal(false)}
         >
-          <div
-            className="RS-metal-panel w-full max-w-sm rounded-xl border border-[#3c3b36] p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <h3 className="text-base font-black text-[#f2efe9] whitespace-nowrap">
-                  店員授權此櫃檯平板
-                </h3>
+          {activeTheme.id === 'classic' ? (
+            <div
+              className="RS-metal-panel w-full max-w-sm rounded-xl border border-[#3c3b36] p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <h3 className="text-base font-black text-[#f2efe9] whitespace-nowrap">
+                    店員授權此櫃檯平板
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDeviceAuthModal(false)}
+                  className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowDeviceAuthModal(false)}
-                className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+
+              <p className="text-xs text-[#a3a097] leading-relaxed mb-4">
+                首次於此平板開啟時，請由門市人員輸入管理密碼完成綁定。授權成功後一年內客人可直接點擊抽獎，無須重複輸入。
+              </p>
+
+              <form onSubmit={handleAuthorizeDevice} className="space-y-3.5">
+                <input
+                  type="password"
+                  autoFocus
+                  value={devicePassword}
+                  onChange={(e) => setDevicePassword(e.target.value)}
+                  placeholder="輸入管理員密碼"
+                  className="h-11 w-full rounded-lg border border-[#343330] bg-black/60 px-3.5 text-center text-base tracking-[0.25em] text-white focus:border-[#e60012] focus:outline-none"
+                />
+
+                {deviceAuthError && (
+                  <p className="text-xs font-bold text-red-400 text-center">
+                    {deviceAuthError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={deviceAuthBusy || !devicePassword}
+                  className="h-11 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-40 text-sm font-bold text-white transition cursor-pointer whitespace-nowrap"
+                >
+                  {deviceAuthBusy && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                  <span>確認授權本機</span>
+                </button>
+              </form>
             </div>
-
-            <p className="text-xs text-[#a3a097] leading-relaxed mb-4">
-              首次於此平板開啟時，請由門市人員輸入管理密碼完成綁定。授權成功後一年內客人可直接點擊抽獎，無須重複輸入。
-            </p>
-
-            <form onSubmit={handleAuthorizeDevice} className="space-y-3.5">
-              <input
-                type="password"
-                autoFocus
-                value={devicePassword}
-                onChange={(e) => setDevicePassword(e.target.value)}
-                placeholder="輸入管理員密碼"
-                className="h-11 w-full rounded-lg border border-[#343330] bg-black/60 px-3.5 text-center text-base tracking-[0.25em] text-white focus:border-[#e60012] focus:outline-none"
-              />
-
-              {deviceAuthError && (
-                <p className="text-xs font-bold text-red-400 text-center">
-                  {deviceAuthError}
-                </p>
+          ) : (
+            <div
+              className="relative w-full max-w-sm rounded-2xl border-2 p-5 overflow-hidden animate-fadeIn"
+              style={{
+                background: activeTheme.modal.cardSurface,
+                borderColor: activeTheme.panel.borderColor,
+                boxShadow: activeTheme.isFlatPoster
+                  ? '0 24px 60px rgba(0,0,0,0.55)'
+                  : `0 30px 75px rgba(0,0,0,0.7), 0 0 36px ${activeTheme.accent.glow}, inset 0 1.5px 0 rgba(255,255,255,0.35)`,
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {!activeTheme.isFlatPoster && (
+                <ThemePanelCorners
+                  styleType={activeTheme.panel.cornerStyle}
+                  color={activeTheme.panel.cornerColor}
+                  size="sm"
+                />
               )}
 
-              <button
-                type="submit"
-                disabled={deviceAuthBusy || !devicePassword}
-                className="h-11 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-40 text-sm font-bold text-white transition cursor-pointer whitespace-nowrap"
+              <div className="relative flex items-center justify-between pb-3 mb-3.5 border-b border-white/20">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#fde047] shrink-0" />
+                  <h3
+                    className="text-base font-black whitespace-nowrap"
+                    style={{
+                      color: activeTheme.isFlatPoster ? '#ebe1cf' : '#ffffff',
+                    }}
+                  >
+                    店員授權此櫃檯平板
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDeviceAuthModal(false)}
+                  aria-label="關閉"
+                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div
+                className="relative rounded-xl border p-4"
+                style={{
+                  background: activeTheme.panel.screenBg,
+                  borderColor: activeTheme.isLightCard
+                    ? 'rgba(0,0,0,0.1)'
+                    : 'rgba(255,255,255,0.15)',
+                }}
               >
-                {deviceAuthBusy && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-                <span>確認授權本機</span>
-              </button>
-            </form>
-          </div>
+                <p
+                  className="text-xs leading-relaxed mb-3.5 font-medium"
+                  style={{ color: activeTheme.panel.cardTextMuted }}
+                >
+                  首次於此平板開啟時，請由門市人員輸入管理密碼完成綁定。授權成功後一年內客人可直接點擊抽獎，無須重複輸入。
+                </p>
+
+                <form onSubmit={handleAuthorizeDevice} className="space-y-3">
+                  <input
+                    type="password"
+                    autoFocus
+                    value={devicePassword}
+                    onChange={(e) => setDevicePassword(e.target.value)}
+                    placeholder="輸入管理員密碼"
+                    className={`h-11 w-full rounded-xl border px-3.5 text-center text-base tracking-[0.25em] focus:outline-none ${
+                      activeTheme.isLightCard
+                        ? 'border-black/15 bg-white text-zinc-900 placeholder:text-zinc-400'
+                        : 'border-white/20 bg-black/45 text-white placeholder:text-white/40'
+                    }`}
+                  />
+
+                  {deviceAuthError && (
+                    <p
+                      className={`text-xs font-bold text-center ${
+                        activeTheme.isLightCard ? 'text-red-600' : 'text-red-300'
+                      }`}
+                    >
+                      {deviceAuthError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={deviceAuthBusy || !devicePassword}
+                    className={`h-11 w-full inline-flex items-center justify-center gap-2 ${
+                      activeTheme.button.pillRadius ? 'rounded-full' : 'rounded-xl'
+                    } disabled:opacity-45 text-sm font-black transition cursor-pointer whitespace-nowrap shadow-md hover:brightness-105`}
+                    style={{
+                      background: activeTheme.button.gradient,
+                      color: activeTheme.button.textColor,
+                    }}
+                  >
+                    {deviceAuthBusy && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                    <span>確認授權本機</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
+      {/* Campaign Rules Modal — 100% Theme-Adaptive */}
       {showRules && currentCampaign && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="活動規則說明"
-          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
           onClick={() => setShowRules(false)}
         >
-          <div
-            className="RS-metal-panel w-full max-w-md rounded-md border border-[#3c3b36] p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <span
-                  className="w-1.5 h-4"
-                  style={{
-                    background: `linear-gradient(180deg, ${activeTheme.accent.hi} 0%, ${activeTheme.accent.lo} 100%)`,
-                  }}
-                />
-                <h3 className="text-base font-black text-[#f2efe9]">活動規則說明</h3>
+          {activeTheme.id === 'classic' ? (
+            <div
+              className="RS-metal-panel w-full max-w-md rounded-md border border-[#3c3b36] p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-1.5 h-4"
+                    style={{
+                      background: `linear-gradient(180deg, ${activeTheme.accent.hi} 0%, ${activeTheme.accent.lo} 100%)`,
+                    }}
+                  />
+                  <h3 className="text-base font-black text-[#f2efe9]">活動規則說明</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRules(false)}
+                  className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowRules(false)}
-                className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <p className="text-sm text-[#d4d0c8] whitespace-pre-line leading-relaxed">
+                {currentCampaign.rulesText}
+              </p>
             </div>
-            <p className="text-sm text-[#d4d0c8] whitespace-pre-line leading-relaxed">
-              {currentCampaign.rulesText}
-            </p>
-          </div>
+          ) : (
+            <div
+              className="relative w-full max-w-md rounded-2xl border-2 p-4 sm:p-5 overflow-hidden animate-fadeIn"
+              style={{
+                background: activeTheme.modal.cardSurface,
+                borderColor: activeTheme.panel.borderColor,
+                boxShadow: activeTheme.isFlatPoster
+                  ? '0 24px 60px rgba(0,0,0,0.55)'
+                  : `0 30px 75px rgba(0,0,0,0.7), 0 0 36px ${activeTheme.accent.glow}, inset 0 1.5px 0 rgba(255,255,255,0.35)`,
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {!activeTheme.isFlatPoster && (
+                <ThemePanelCorners
+                  styleType={activeTheme.panel.cornerStyle}
+                  color={activeTheme.panel.cornerColor}
+                  size="sm"
+                />
+              )}
+
+              <div className="relative flex items-center justify-between pb-3 mb-3 border-b border-white/20">
+                <div className="flex items-center gap-2">
+                  <FileText
+                    className="w-4 h-4 shrink-0"
+                    style={{
+                      color: activeTheme.isFlatPoster
+                        ? '#d6a85a'
+                        : activeTheme.id === 'cyber-neon'
+                          ? '#00f5d4'
+                          : '#fde047',
+                    }}
+                  />
+                  <h3
+                    className="text-base font-black whitespace-nowrap"
+                    style={{
+                      color: activeTheme.isFlatPoster ? '#ebe1cf' : '#ffffff',
+                    }}
+                  >
+                    活動規則說明
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRules(false)}
+                  aria-label="關閉"
+                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div
+                className="relative rounded-xl border p-4 max-h-[58dvh] overflow-y-auto"
+                style={{
+                  background: activeTheme.panel.screenBg,
+                  borderColor: activeTheme.isLightCard
+                    ? 'rgba(0,0,0,0.1)'
+                    : 'rgba(255,255,255,0.15)',
+                  boxShadow: activeTheme.isLightCard
+                    ? 'inset 0 3px 10px rgba(0,0,0,0.08)'
+                    : 'inset 0 4px 14px rgba(0,0,0,0.45)',
+                }}
+              >
+                <p
+                  className="text-sm whitespace-pre-line leading-relaxed font-medium"
+                  style={{ color: activeTheme.panel.cardTextPrimary }}
+                >
+                  {currentCampaign.rulesText}
+                </p>
+              </div>
+
+              <div className="relative mt-3.5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowRules(false)}
+                  className={`${
+                    activeTheme.button.pillRadius ? 'rounded-full px-5' : 'rounded-lg px-4'
+                  } py-1.5 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-md hover:brightness-105`}
+                  style={{
+                    background: activeTheme.button.gradient,
+                    color: activeTheme.button.textColor,
+                  }}
+                >
+                  我知道了
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

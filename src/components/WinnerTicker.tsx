@@ -286,19 +286,26 @@ export function WinnerTicker({
 
   return (
     <div className="RS-ticker-outer w-full max-w-xl mx-auto px-3 sm:px-4">
-      {/* Outer Frame: Gunmetal in Classic, Flat 2px Cream Line in Xmas Poster, Festive Illustrated Cabinet in Lunar/Summer/Valentine/Mid-Autumn */}
+      {/* Outer Frame: Gunmetal in Classic vs 3D Molded Bevel Cabinet with Physical Ledge */}
       <div
         className={`RS-ticker-panel relative p-2 ${
-          flatPoster
-            ? 'rounded-xl border-2'
-            : isClassic
-              ? 'RS-metal-panel rounded-md border'
-              : 'rounded-2xl border-2 shadow-[0_12px_28px_rgba(0,0,0,0.18)]'
+          isClassic
+            ? 'RS-metal-panel rounded-md border'
+            : 'rounded-2xl border'
         }`}
-        style={{
-          borderColor: theme.panel.borderColor,
-          background: theme.panel.bgGradient,
-        }}
+        style={
+          isClassic
+            ? {
+                borderColor: theme.panel.borderColor,
+                background: theme.panel.bgGradient,
+              }
+            : {
+                borderColor: theme.panel.borderColor,
+                background: theme.panel.bgGradient,
+                boxShadow:
+                  '0 14px 32px -6px rgba(0,0,0,0.28), 0 4px 0 rgba(0,0,0,0.22), inset 0 1.5px 0 rgba(255,255,255,0.45)',
+              }
+        }
       >
         {!isClassic && !flatPoster && (
           <ThemePanelCorners
@@ -368,20 +375,26 @@ export function WinnerTicker({
           </div>
         </div>
 
-        {/* Display Screen */}
+        {/* Display Screen (Deeply Recessed 3D Inner Display Well) */}
         <div
           className={`RS-ticker-screen relative overflow-hidden ${
-            flatPoster
-              ? 'rounded-lg border border-[#ebe1cf]/30'
-              : isClassic
-                ? 'RS-recessed-screen rounded-sm border border-black'
-                : lightCard
-                  ? 'rounded-xl border border-black/10 shadow-inner'
-                  : 'rounded-xl border border-black/60'
+            isClassic
+              ? 'RS-recessed-screen rounded-sm border border-black'
+              : 'rounded-xl border'
           }`}
-          style={{
-            background: theme.panel.screenBg,
-          }}
+          style={
+            isClassic
+              ? { background: theme.panel.screenBg }
+              : {
+                  background: theme.panel.screenBg,
+                  borderColor: lightCard
+                    ? 'rgba(0,0,0,0.1)'
+                    : 'rgba(255,255,255,0.14)',
+                  boxShadow: lightCard
+                    ? 'inset 0 4px 10px rgba(0,0,0,0.1), 0 1px 0 rgba(255,255,255,0.65)'
+                    : 'inset 0 6px 16px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.12)',
+                }
+          }
         >
           {items.length === 0 ? (
             <div className="RS-ticker-empty flex flex-col justify-between min-h-[108px]">

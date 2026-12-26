@@ -37,7 +37,13 @@ import { ThemeArtPreviewBanner } from './ThemePanelChrome';
 import { WHEEL_COLOR_PRESETS } from '@/lib/default-data';
 import { computePrizeProbabilities } from '@/lib/probability';
 import { KIOSK_THEME_LIST, getThemeConfig } from '@/lib/themes';
-import { broadcastKioskSync } from '@/lib/version';
+import {
+  ADMIN_MAIN_WINDOW_NAME,
+  KIOSK_MAIN_WINDOW_NAME,
+  KIOSK_PREVIEW_WINDOW_NAME,
+  broadcastKioskSync,
+  focusOrOpenSiblingTab,
+} from '@/lib/version';
 import type {
   Campaign,
   CampaignStatus,
@@ -499,6 +505,50 @@ export function AdminDashboardClient({
     setAuthenticated(false);
   };
 
+  const kioskWinRef = useRef<Window | null>(null);
+  const previewWinRef = useRef<Window | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.name = ADMIN_MAIN_WINDOW_NAME;
+    }
+  }, []);
+
+  const handleOpenOrFocusKiosk = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    broadcastKioskSync();
+    const handled = focusOrOpenSiblingTab({
+      url: '/',
+      windowName: KIOSK_MAIN_WINDOW_NAME,
+      winRef: kioskWinRef,
+      matchPathname: (pathname) => pathname === '/',
+    });
+    if (handled) {
+      e.preventDefault();
+    }
+  };
+
+  const handleOpenOrFocusPreview = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    slug: string
+  ) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    const targetPath = `/c/${slug}`;
+    const handled = focusOrOpenSiblingTab({
+      url: targetPath,
+      windowName: KIOSK_PREVIEW_WINDOW_NAME,
+      winRef: previewWinRef,
+      matchPathname: (pathname) => pathname === targetPath,
+    });
+    if (handled) {
+      e.preventDefault();
+    }
+  };
+
   const handleChangeAdminPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwdError(null);
@@ -593,7 +643,11 @@ export function AdminDashboardClient({
           </form>
 
           <div className="mt-5 pt-4 border-t border-white/10 text-center">
-            <Link href="/" className="text-xs text-[#9c9a92] hover:text-white transition">
+            <Link
+              href="/"
+              onClick={handleOpenOrFocusKiosk}
+              className="text-xs text-[#9c9a92] hover:text-white transition"
+            >
               返回櫃檯轉盤頁
             </Link>
           </div>
@@ -998,7 +1052,8 @@ export function AdminDashboardClient({
         <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/"
-            target="_blank"
+            target={KIOSK_MAIN_WINDOW_NAME}
+            onClick={handleOpenOrFocusKiosk}
             className="h-8 inline-flex items-center gap-1.5 rounded-md border border-[#343330] bg-white/[0.04] hover:bg-white/[0.09] px-3 text-xs font-bold text-[#f2efe9] transition whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5 shrink-0" />
@@ -2010,7 +2065,8 @@ export function AdminDashboardClient({
                     <div className="flex items-center gap-2 flex-wrap">
                       <Link
                         href={`/c/${selectedCampaign.slug}`}
-                        target="_blank"
+                        target={KIOSK_PREVIEW_WINDOW_NAME}
+                        onClick={(e) => handleOpenOrFocusPreview(e, selectedCampaign.slug)}
                         className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#343330] bg-[#0b0b0a] hover:bg-white/5 px-3 text-xs font-bold text-zinc-200 transition whitespace-nowrap"
                       >
                         <Eye className="w-3.5 h-3.5 shrink-0" />
