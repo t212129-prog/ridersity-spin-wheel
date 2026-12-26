@@ -2,7 +2,7 @@
 
 @layer base {
   :root {
-    --rs-bg: #0b0b0a;
+    --rs-bg: #090908;
     --rs-surface: #141413;
     --rs-bone: #f2efe9;
     --rs-red: #e60012;
@@ -12,7 +12,7 @@
 
   html,
   body {
-    background-color: #0b0b0a;
+    background-color: #090908;
     color: #f2efe9;
     font-family: var(--font-noto-sans-tc), -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-tap-highlight-color: transparent;
@@ -56,13 +56,13 @@
 }
 
 .RS-spin-slow {
-  animation: rsSpinSlow 24s linear infinite;
+  animation: rsSpinSlow 26s linear infinite;
 }
 
 @keyframes rsTicketDrop {
   0% {
     opacity: 0;
-    transform: translateY(18px) scale(0.96) rotate(-1deg);
+    transform: translateY(22px) scale(0.95) rotate(-1deg);
   }
   100% {
     opacity: 1;
@@ -71,7 +71,7 @@
 }
 
 .animate-ticketDrop {
-  animation: rsTicketDrop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: rsTicketDrop 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes rsFadeIn {
@@ -89,13 +89,58 @@
   animation: rsFadeIn 0.2s ease-out forwards;
 }
 
-/* Editorial asphalt + micro dot-matrix architectural surface */
+@keyframes rsSheenSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  38%,
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.RS-sheen-sweep {
+  animation: rsSheenSweep 4.2s ease-in-out infinite;
+}
+
+/* Volumetric Paddock Garage Stage Background */
 .RS-paddock-bg {
-  background-color: #0b0b0a;
+  background-color: #080807;
   background-image:
-    radial-gradient(rgba(242, 239, 233, 0.065) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(230, 0, 18, 0.05) 0%, transparent 260px);
-  background-size: 20px 20px, 100% 100%;
+    radial-gradient(ellipse 80% 48% at 50% 18%, rgba(230, 0, 18, 0.16) 0%, rgba(255, 77, 0, 0.05) 45%, transparent 75%),
+    radial-gradient(ellipse 60% 35% at 50% 95%, rgba(230, 180, 60, 0.06) 0%, transparent 70%),
+    radial-gradient(rgba(242, 239, 233, 0.055) 1px, transparent 1px),
+    linear-gradient(180deg, #111110 0%, #080807 45%, #0c0c0b 100%);
+  background-size: 100% 100%, 100% 100%, 20px 20px, 100% 100%;
+}
+
+/* Recessed Cockpit Instrument Well */
+.RS-cockpit-well {
+  background:
+    radial-gradient(ellipse 72% 62% at 50% 24%, rgba(230, 0, 18, 0.2) 0%, rgba(255, 77, 0, 0.07) 42%, rgba(8, 8, 7, 0.92) 78%),
+    linear-gradient(180deg, #050505 0%, #0d0d0c 72%, #151513 100%);
+  box-shadow:
+    inset 0 22px 44px rgba(0, 0, 0, 0.92),
+    inset 0 -10px 24px rgba(0, 0, 0, 0.75),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Brushed Gunmetal Chassis Card */
+.RS-metal-panel {
+  background: linear-gradient(180deg, #21211f 0%, #141413 40%, #10100f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.8),
+    0 14px 32px rgba(0, 0, 0, 0.65);
+}
+
+/* Recessed Dark Glass Telemetry Screen */
+.RS-recessed-screen {
+  background: linear-gradient(180deg, #070706 0%, #0d0d0c 50%, #080807 100%);
+  box-shadow:
+    inset 0 6px 16px rgba(0, 0, 0, 0.9),
+    inset 0 -4px 12px rgba(0, 0, 0, 0.75),
+    0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 /* Diagonal motorsport caution stripes */
@@ -112,8 +157,8 @@
 .RS-hazard-subtle {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(242, 239, 233, 0.08) 0px,
-    rgba(242, 239, 233, 0.08) 4px,
+    rgba(242, 239, 233, 0.07) 0px,
+    rgba(242, 239, 233, 0.07) 4px,
     transparent 4px,
     transparent 9px
   );
@@ -128,16 +173,5 @@
     calc(100% - 14px) 100%,
     0% 100%,
     0% 14px
-  );
-}
-
-.RS-chamfer-sm {
-  clip-path: polygon(
-    8px 0%,
-    100% 0%,
-    100% calc(100% - 8px),
-    calc(100% - 8px) 100%,
-    0% 100%,
-    0% 8px
   );
 }

@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '@/lib/auth';
 import {
   deleteCampaign,
-  setActiveCampaign,
+  moveCampaignOrder,
+  toggleCampaignKioskActive,
   updateCampaign,
 } from '@/lib/db';
 import type { CampaignUpsertInput } from '@/lib/types';
@@ -41,15 +42,26 @@ export async function PATCH(
   }
   try {
     const { id } = await params;
-    const body = (await request.json()) as { action?: string };
-    if (body.action === 'activate') {
-      await setActiveCampaign(id);
+    const body = (await request.json()) as {
+      action?: 'toggle_kiosk' | 'move_order';
+      isActive?: boolean;
+      direction?: -1 | 1;
+    };
+
+    if (body.action === 'toggle_kiosk') {
+      await toggleCampaignKioskActive(id, Boolean(body.isActive));
       return NextResponse.json({ ok: true });
     }
+
+    if (body.action === 'move_order' && (body.direction === -1 || body.direction === 1)) {
+      await moveCampaignOrder(id, body.direction);
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: '未知的操作指令' }, { status: 400 });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : '切換活動失敗' },
+      { error: err instanceof Error ? err.message : '更新活動狀態失敗' },
       { status: 400 }
     );
   }

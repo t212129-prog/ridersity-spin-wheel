@@ -1,23 +1,30 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
+  ArrowRight,
   Database,
   FileText,
+  LayoutGrid,
   Loader2,
   Settings,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import { PartialArcWheel } from './PartialArcWheel';
+import { isLightHex, PartialArcWheel } from './PartialArcWheel';
+import { PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
 import { WinnerTicker } from './WinnerTicker';
 import { WinningModal, type WinningModalData } from './WinningModal';
 import { soundEngine } from '@/lib/sound';
-import type { PublicCampaignPayload, PublicTickerItem } from '@/lib/types';
+import type {
+  PublicCampaignItem,
+  PublicCampaignPayload,
+  PublicTickerItem,
+} from '@/lib/types';
 
 interface KioskGameClientProps {
   initialData: PublicCampaignPayload;
@@ -26,7 +33,30 @@ interface KioskGameClientProps {
 
 export function KioskGameClient({ initialData, previewSlug }: KioskGameClientProps) {
   const [data, setData] = useState<PublicCampaignPayload>(initialData);
-  const [recentWins, setRecentWins] = useState<PublicTickerItem[]>(initialData.recentWins);
+  const kioskList = useMemo(
+    () =>
+      data.kioskCampaigns && data.kioskCampaigns.length > 0
+        ? data.kioskCampaigns
+        : data.campaign
+          ? [data.campaign]
+          : [],
+    [data]
+  );
+
+  const hasMultiTiers = !previewSlug && kioskList.length >= 2;
+
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string>(
+    initialData.campaign?.id ?? initialData.kioskCampaigns?.[0]?.id ?? ''
+  );
+
+  // Dual switching modes:
+  // 1) Top Fixed Tier Switcher Bar (always visible above wheel when >=2 tiers)
+  // 2) Full Entrance Tier Selection Overlay (shown initially + optionally after each redemption)
+  const [showTierLobby, setShowTierLobby] = useState<boolean>(
+    !previewSlug && (initialData.kioskCampaigns?.length ?? 0) >= 2
+  );
+  const [returnToLobbyAfterWin, setReturnToLobbyAfterWin] = useState<boolean>(true);
+
   const [muted, setMuted] = useState(false);
   const [showRules, setShowRules] = useState(false);
 
@@ -37,10 +67,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const pendingWinRef = useRef<{
+    campaignId: string;
     modalData: WinningModalData;
     tickerItem: PublicTickerItem | null;
   } | null>(null);
   const [activeWinModal, setActiveWinModal] = useState<WinningModalData | null>(null);
+
+  const currentCampaign: PublicCampaignItem | null = useMemo(() => {
+    if (kioskList.length === 0) return null;
+    return kioskList.find((c) => c.id === selectedCampaignId) ?? kioskList[0];
+  }, [kioskList, selectedCampaignId]);
 
   const refreshCampaign = useCallback(async () => {
     try {
@@ -49,9 +85,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       if (!res.ok) return;
       const next = (await res.json()) as PublicCampaignPayload;
       setData(next);
-      setRecentWins(next.recentWins);
     } catch {
-      // Keep existing state silently on transient network hiccup
+      // Keep existing state on transient network hiccup
     }
   }, [previewSlug]);
 
@@ -64,6 +99,14 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     return () => clearInterval(id);
   }, [isSpinning, isRequesting, activeWinModal, refreshCampaign]);
 
+  const handleSelectTier = (campId: string) => {
+    if (isSpinning || isRequesting) return;
+    setSelectedCampaignId(campId);
+    setTargetPrizeIndex(null);
+    setErrorMsg(null);
+    setShowTierLobby(false);
+  };
+
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
@@ -71,7 +114,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
   };
 
   const handleStartSpin = async () => {
-    if (!data.campaign || isSpinning || isRequesting) return;
+    if (!currentCampaign || isSpinning || isRequesting) return;
     setErrorMsg(null);
     soundEngine.unlock();
     setIsRequesting(true);
@@ -80,7 +123,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       const res = await fetch('/api/public/spin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ campaignId: data.campaign.id }),
+        body: JSON.stringify({ campaignId: currentCampaign.id }),
       });
 
       const result = await res.json();
@@ -112,7 +155,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           }
         : null;
 
-      pendingWinRef.current = { modalData, tickerItem };
+      pendingWinRef.current = {
+        campaignId: currentCampaign.id,
+        modalData,
+        tickerItem,
+      };
       setTargetPrizeIndex(result.prizeIndex);
       setIsRequesting(false);
       setIsSpinning(true);
@@ -131,61 +178,94 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     if (pending) {
       setActiveWinModal(pending.modalData);
       if (pending.tickerItem) {
-        setRecentWins((prev) => [pending.tickerItem!, ...prev.slice(0, 29)]);
+        setData((prev) => ({
+          ...prev,
+          kioskCampaigns: prev.kioskCampaigns.map((c) =>
+            c.id === pending.campaignId
+              ? { ...c, recentWins: [pending.tickerItem!, ...c.recentWins.slice(0, 29)] }
+              : c
+          ),
+        }));
       }
       pendingWinRef.current = null;
     }
   };
 
   const handleCloseModal = () => {
+    const wasRetry =
+      activeWinModal?.prize.iconKey === 'retry' ||
+      activeWinModal?.prize.label.includes('再轉');
     setActiveWinModal(null);
     refreshCampaign();
+    if (hasMultiTiers && returnToLobbyAfterWin && !wasRetry) {
+      setShowTierLobby(true);
+    }
   };
 
-  const campaign = data.campaign;
-  const hasStock = campaign?.prizes.some((p) => p.isAvailable) ?? false;
+  const hasStock = currentCampaign?.prizes.some((p) => p.isAvailable) ?? false;
   const canSpin =
-    Boolean(campaign) &&
-    campaign?.status === 'active' &&
+    Boolean(currentCampaign) &&
+    currentCampaign?.status === 'active' &&
     hasStock &&
     !isSpinning &&
     !isRequesting;
 
   const featuredPrizeNames =
-    campaign?.prizes.filter((p) => p.isAvailable).map((p) => p.label) ?? [];
+    currentCampaign?.prizes.filter((p) => p.isAvailable).map((p) => p.label) ?? [];
 
   return (
     <div className="RS-paddock-bg min-h-dvh flex flex-col justify-between overflow-x-hidden relative">
-      {/* Architectural Swiss-Grid Header Bar */}
-      <header className="w-full bg-[#0a0a09] border-b border-[#272725] h-14 sm:h-16 flex items-stretch justify-between shrink-0 z-20">
+      {/* Brushed Dark-Metal Architectural Header Bar */}
+      <header
+        className="w-full bg-gradient-to-b from-[#171715] to-[#0a0a09] border-b border-[#2e2d29] h-14 sm:h-15 flex items-stretch justify-between shrink-0 z-30"
+        style={{
+          boxShadow: '0 10px 28px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.08)',
+        }}
+      >
         <div className="flex items-stretch min-w-0">
-          <div className="px-4 sm:px-5 flex items-center border-r border-[#272725]">
-            <RidersityLogo height={28} />
+          <div className="px-4 sm:px-5 flex items-center border-r border-[#292825] shrink-0">
+            <RidersityLogo height={26} />
           </div>
 
-          <div className="hidden md:flex items-center gap-3 px-4 font-tech text-[11px] tracking-widest text-[#7c7a72]">
-            <span className="inline-block w-2 h-2 bg-[#e60012]" />
+          <div className="hidden md:flex items-center gap-3 px-4 font-tech text-[11px] tracking-widest text-[#8c8980]">
+            <span className="inline-block w-2 h-2 rounded-[1px] bg-[#ff2433] shadow-[0_0_8px_#e60012]" />
             <span>TAINAN GARAGE // HELMET &amp; RIDING GEAR</span>
           </div>
 
           {previewSlug && (
             <div className="flex items-center px-3">
-              <span className="bg-[#ff4d00] text-black px-2 py-0.5 font-tech text-[10px] font-bold tracking-wider whitespace-nowrap">
+              <span className="bg-gradient-to-b from-[#ff6a00] to-[#d93d00] text-black px-2 py-0.5 font-tech text-[10px] font-bold tracking-wider shadow whitespace-nowrap">
                 PREVIEW
               </span>
             </div>
           )}
         </div>
 
-        {/* Mechanical Square Header Switches */}
-        <div className="flex items-stretch divide-x divide-[#272725] border-l border-[#272725] shrink-0">
-          {campaign?.rulesText && (
+        {/* Tactile Header Controls */}
+        <div className="flex items-stretch divide-x divide-[#292825] border-l border-[#292825] shrink-0">
+          {hasMultiTiers && (
+            <button
+              type="button"
+              disabled={isSpinning || isRequesting}
+              onClick={() => setShowTierLobby((v) => !v)}
+              className={`px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                showTierLobby
+                  ? 'bg-[#e60012] text-white'
+                  : 'text-[#f2efe9] hover:bg-white/[0.06]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+              <span className="whitespace-nowrap">滿額選單</span>
+            </button>
+          )}
+
+          {currentCampaign?.rulesText && (
             <button
               type="button"
               onClick={() => setShowRules(true)}
-              className="px-3.5 flex items-center gap-1.5 text-xs font-bold text-[#d4d0c8] hover:bg-[#1a1a18] hover:text-white transition cursor-pointer whitespace-nowrap"
+              className="px-3.5 flex items-center gap-1.5 text-xs font-bold text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer whitespace-nowrap"
             >
-              <FileText className="w-3.5 h-3.5 text-[#8f8d86] shrink-0" />
+              <FileText className="w-3.5 h-3.5 text-[#9c9990] shrink-0" />
               <span className="hidden sm:inline whitespace-nowrap">規則</span>
             </button>
           )}
@@ -194,7 +274,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             type="button"
             onClick={toggleMute}
             aria-label={muted ? '開啟音效' : '關閉音效'}
-            className="w-12 sm:w-14 flex items-center justify-center text-[#d4d0c8] hover:bg-[#1a1a18] hover:text-white transition cursor-pointer"
+            className="w-11 sm:w-13 flex items-center justify-center text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer"
           >
             {muted ? (
               <VolumeX className="w-4 h-4 text-[#66645e]" />
@@ -206,17 +286,58 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           <Link
             href="/admin"
             aria-label="管理後台"
-            className="w-12 sm:w-14 flex items-center justify-center text-[#6e6c65] hover:bg-[#1a1a18] hover:text-[#f2efe9] transition"
+            className="w-11 sm:w-13 flex items-center justify-center text-[#7c7a72] hover:bg-white/[0.06] hover:text-[#f2efe9] transition"
           >
             <Settings className="w-4 h-4" />
           </Link>
         </div>
       </header>
 
-      {/* Editorial Body Shell with Left & Right Margin Rails on Tablet/Desktop */}
+      {/* SWITCHER MODE 1: Top Fixed Multi-Tier Quick Switcher Bar */}
+      {hasMultiTiers && (
+        <nav
+          aria-label="滿額活動快速切換列"
+          className="w-full bg-[#111110] border-b border-[#2e2d29] px-3 py-2 z-20 shrink-0"
+          style={{
+            boxShadow: '0 8px 20px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.05)',
+          }}
+        >
+          <div className="max-w-2xl mx-auto flex items-center justify-center gap-2 overflow-x-auto">
+            {kioskList.map((tier, idx) => {
+              const active = tier.id === currentCampaign?.id && !showTierLobby;
+              return (
+                <button
+                  key={tier.id}
+                  type="button"
+                  disabled={isSpinning || isRequesting}
+                  onClick={() => handleSelectTier(tier.id)}
+                  className={`relative flex-1 min-w-[105px] max-w-[210px] rounded-[4px] px-3 py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap ${
+                    active
+                      ? 'bg-gradient-to-b from-[#ff3341] via-[#e60012] to-[#a3000c] text-white border border-white/30 shadow-[0_3px_0_#590006,0_6px_16px_rgba(230,0,18,0.4)]'
+                      : 'bg-gradient-to-b from-[#232320] to-[#161614] text-[#b8b4aa] border border-[#383733] hover:border-[#5c5a54] hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-tech text-[10px] opacity-75">
+                      {`0${idx + 1}`}
+                    </span>
+                    {active && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_6px_#fff]" />
+                    )}
+                  </div>
+                  <div className="text-xs sm:text-sm font-black tracking-wide truncate">
+                    {tier.tierLabel || tier.name}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+
+      {/* Editorial Body Shell */}
       <div className="flex-1 flex items-stretch relative">
-        {/* Left Vertical Editorial Margin Rail */}
-        <aside className="hidden lg:flex w-10 border-r border-[#222220] flex-col items-center justify-between py-6 select-none shrink-0 text-[#57554f]">
+        <aside className="hidden lg:flex w-10 border-r border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
           <span className="font-tech text-[10px]">+</span>
           <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl] rotate-180">
             RIDERSITY MOTORCYCLE SELECT SHOP
@@ -224,12 +345,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           <span className="font-tech text-[10px]">+</span>
         </aside>
 
-        {/* Center Interactive Stage */}
         {data.storageMode === 'unconfigured-vercel' ? (
           <main className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-lg w-full border border-[#e60012] bg-[#131312] p-6 sm:p-8">
-              <div className="w-11 h-11 border border-[#e60012] bg-[#e60012]/10 flex items-center justify-center mb-4">
-                <Database className="w-5 h-5 text-[#e60012]" />
+            <div className="RS-metal-panel max-w-lg w-full rounded-md border border-[#e60012]/60 p-6 sm:p-8">
+              <div className="w-11 h-11 border border-[#e60012] bg-[#e60012]/15 flex items-center justify-center mb-4">
+                <Database className="w-5 h-5 text-[#ff3341]" />
               </div>
               <h1 className="text-xl font-black text-[#f2efe9] mb-2">
                 尚差最後一步：於 Vercel 掛載雲端資料庫
@@ -244,94 +364,234 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </ol>
               <Link
                 href="/admin"
-                className="inline-flex items-center justify-center bg-[#e60012] hover:bg-[#ff1a2b] px-5 py-2.5 text-sm font-bold text-white transition whitespace-nowrap"
+                className="inline-flex items-center justify-center bg-gradient-to-b from-[#ff2938] to-[#c4000f] px-5 py-2.5 text-sm font-bold text-white shadow-lg transition whitespace-nowrap"
               >
                 前往管理後台查看狀態
               </Link>
             </div>
           </main>
-        ) : !campaign ? (
+        ) : !currentCampaign ? (
           <main className="flex-1 flex items-center justify-center p-6 text-center">
             <div>
               <p className="text-lg font-bold text-[#d4d0c8] mb-3">目前尚無啟用中的抽獎活動</p>
               <Link
                 href="/admin"
-                className="inline-flex items-center justify-center bg-[#e60012] px-5 py-2.5 text-sm font-bold text-white whitespace-nowrap"
+                className="inline-flex items-center justify-center bg-gradient-to-b from-[#ff2938] to-[#c4000f] px-5 py-2.5 text-sm font-bold text-white shadow-lg whitespace-nowrap"
               >
                 前往管理後台建立活動
               </Link>
             </div>
           </main>
         ) : (
-          <main className="flex-1 flex flex-col items-center justify-between pb-5 sm:pb-6 min-w-0">
-            {/* Top Mechanical Rotor Wheel + Editorial Title Lockup */}
+          <main className="relative flex-1 flex flex-col items-center justify-between pb-6 sm:pb-8 min-w-0">
+            {/* SWITCHER MODE 2: Full-Stage 3-Card Multi-Tier Entrance Lobby */}
+            {hasMultiTiers && showTierLobby && (
+              <div className="absolute inset-0 z-20 bg-[#080807]/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fadeIn">
+                <div className="w-full max-w-4xl mx-auto my-auto">
+                  <div className="text-center mb-6">
+                    <div className="inline-flex items-center gap-2 rounded-[2px] bg-gradient-to-b from-[#ff3341] to-[#b5000d] px-3 py-0.5 font-display italic font-extrabold text-xs tracking-[0.2em] text-white shadow mb-2">
+                      SELECT SPEND TIER
+                    </div>
+                    <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                      請選擇本次消費滿額轉盤
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#9c9a92] mt-1">
+                      點選對應滿額門檻進入抽獎，進入後亦可隨時由上方切換列快速切換
+                    </p>
+                  </div>
+
+                  <div
+                    className={`grid grid-cols-1 gap-4 ${
+                      kioskList.length === 2
+                        ? 'md:grid-cols-2 max-w-2xl mx-auto'
+                        : 'md:grid-cols-3'
+                    }`}
+                  >
+                    {kioskList.map((tier, idx) => {
+                      const availablePrizes = tier.prizes.filter(
+                        (p) => p.isAvailable && p.iconKey !== 'retry'
+                      );
+                      return (
+                        <button
+                          key={tier.id}
+                          type="button"
+                          onClick={() => handleSelectTier(tier.id)}
+                          className="RS-metal-panel group text-left rounded-lg border border-[#3a3935] hover:border-[#ff3341] p-5 flex flex-col justify-between transition-all hover:-translate-y-1 cursor-pointer"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <span className="font-tech text-[11px] font-bold tracking-widest text-[#8f8d86]">
+                                {`TIER 0${idx + 1}`}
+                              </span>
+                              <span className="rounded-[3px] bg-gradient-to-b from-[#ff3b47] to-[#b8000e] px-2.5 py-0.5 text-xs font-black text-white shadow whitespace-nowrap">
+                                {tier.tierLabel || `級距 ${idx + 1}`}
+                              </span>
+                            </div>
+
+                            <h3 className="text-lg sm:text-xl font-black text-white mb-1 group-hover:text-[#ffd8db] transition">
+                              {tier.name}
+                            </h3>
+                            {tier.subtitle && (
+                              <p className="text-xs text-[#9c9a92] line-clamp-2 mb-4">
+                                {tier.subtitle}
+                              </p>
+                            )}
+
+                            {/* Featured Prizes Preview Chips */}
+                            <div className="space-y-1.5 mb-5">
+                              <div className="font-tech text-[10px] tracking-wider text-[#7c7a72]">
+                                FEATURED REWARDS
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {availablePrizes.slice(0, 4).map((p) => {
+                                  const lightChip = isLightHex(p.color);
+                                  return (
+                                    <span
+                                      key={p.id}
+                                      className="inline-flex items-center gap-1 rounded bg-black/55 border border-white/10 px-2 py-1 text-[11px] font-bold text-[#f2efe9] whitespace-nowrap"
+                                    >
+                                      <span
+                                        className="w-3.5 h-3.5 rounded-[2px] flex items-center justify-center shrink-0"
+                                        style={{ backgroundColor: p.color }}
+                                      >
+                                        <PrizeIcon
+                                          iconKey={p.iconKey}
+                                          size={10}
+                                          color={lightChip ? '#111110' : '#ffffff'}
+                                        />
+                                      </span>
+                                      <span>{p.label}</span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs font-black text-[#ff4755] group-hover:text-white transition">
+                            <span className="whitespace-nowrap">進入此級距轉盤</span>
+                            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform shrink-0" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Post-Redemption Return Preference Toggle */}
+                  <div className="mt-6 flex items-center justify-center">
+                    <label className="inline-flex items-center gap-2 rounded-md border border-white/10 bg-black/50 px-3.5 py-2 text-xs text-[#b8b4aa] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={returnToLobbyAfterWin}
+                        onChange={(e) => setReturnToLobbyAfterWin(e.target.checked)}
+                        className="accent-[#e60012]"
+                      />
+                      <span>每次抽完核銷後，自動回到此滿額級距選單（防下一位誤抽錯級距）</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Recessed 3D Rotor Wheel + Sculpted Campaign Title Lockup */}
             <div className="w-full flex flex-col items-center">
               <PartialArcWheel
-                prizes={campaign.prizes}
+                prizes={currentCampaign.prizes}
                 spinning={isSpinning}
                 targetPrizeIndex={targetPrizeIndex}
                 spinTriggerId={spinTriggerId}
                 onSpinFinish={handleWheelStop}
                 viewMode="partial-arc"
+                compactStage={hasMultiTiers}
               />
 
-              {/* Editorial Poster Title Lockup */}
-              <div className="w-full max-w-xl mx-auto px-4 pt-3 pb-2">
-                <div className="flex items-center justify-center gap-2.5 mb-1">
-                  <span className="h-px w-8 bg-[#343430]" />
-                  <span className="bg-[#e60012] text-white font-display italic font-extrabold text-[11px] tracking-[0.2em] px-2 py-0.5 whitespace-nowrap">
-                    IN-STORE LUCKY DRAW
+              <div className="w-full max-w-xl mx-auto px-4 pt-3 pb-1.5">
+                <div className="flex items-center justify-center gap-3 mb-1">
+                  <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#4a4842]" />
+                  <span
+                    className="rounded-[2px] bg-gradient-to-b from-[#ff3341] via-[#e60012] to-[#a8000c] text-white font-display italic font-extrabold text-[11px] tracking-[0.18em] px-2.5 py-0.5 border border-white/20 whitespace-nowrap"
+                    style={{
+                      boxShadow:
+                        '0 4px 14px rgba(230,0,18,0.45), inset 0 1px 0 rgba(255,255,255,0.4)',
+                    }}
+                  >
+                    {currentCampaign.tierLabel
+                      ? `${currentCampaign.tierLabel} // LUCKY DRAW`
+                      : 'IN-STORE LUCKY DRAW'}
                   </span>
-                  <span className="h-px w-8 bg-[#343430]" />
+                  <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#4a4842]" />
                 </div>
 
-                <h1 className="text-center text-2xl sm:text-[28px] font-black tracking-tight text-[#f2efe9] leading-tight">
-                  {campaign.name}
+                <h1
+                  className="text-center text-2xl sm:text-[28px] font-black tracking-tight leading-tight bg-gradient-to-b from-[#ffffff] via-[#f4f1ea] to-[#b8b4aa] bg-clip-text text-transparent"
+                  style={{
+                    filter: 'drop-shadow(0 3px 8px rgba(0,0,0,0.85))',
+                  }}
+                >
+                  {currentCampaign.name}
                 </h1>
 
-                {campaign.subtitle && (
-                  <p className="text-center text-xs text-[#9c9990] mt-1 font-medium tracking-wide">
-                    {campaign.subtitle}
+                {currentCampaign.subtitle && (
+                  <p className="text-center text-xs text-[#a3a097] mt-0.5 font-medium tracking-wide">
+                    {currentCampaign.subtitle}
                   </p>
                 )}
               </div>
             </div>
 
-            {/* Pit-Board Timing Tower Winner Ticker */}
+            {/* 3D Brushed Gunmetal Pit-Board Winner Ticker */}
             <div className="w-full my-1.5">
               <WinnerTicker
-                items={recentWins}
+                items={currentCampaign.recentWins}
                 featuredPrizes={featuredPrizeNames}
               />
             </div>
 
-            {/* Cockpit Ignition Switch Launch Button */}
-            <div className="w-full max-w-xl mx-auto px-4 pt-2 flex flex-col items-center gap-2">
+            {/* 3D Tactile Cockpit Ignition Switch Housing & Raised Mechanical Keycap */}
+            <div className="w-full max-w-xl mx-auto px-4 pt-1.5 flex flex-col items-center gap-2">
               {errorMsg && (
-                <div className="w-full flex items-center justify-center gap-2 border border-[#e60012] bg-[#26070a] px-3.5 py-2 text-xs font-bold text-[#ffd6d9]">
+                <div className="w-full flex items-center justify-center gap-2 rounded border border-[#ff3341]/60 bg-gradient-to-b from-[#33080c] to-[#1f0407] px-3.5 py-2 text-xs font-bold text-[#ffd6d9] shadow-lg">
                   <AlertCircle className="w-4 h-4 text-[#ff4d4d] shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
               )}
 
-              {/* Recessed Machined Bezel Housing around Trigger */}
-              <div className="w-full border border-[#2e2e2b] bg-[#141413] p-2">
+              <div
+                className="relative w-full rounded-md border border-[#3a3935] p-2.5 pb-3.5"
+                style={{
+                  background: 'linear-gradient(180deg, #0c0c0b 0%, #191917 100%)',
+                  boxShadow:
+                    'inset 0 6px 14px rgba(0,0,0,0.92), 0 1px 0 rgba(255,255,255,0.1)',
+                }}
+              >
+                <span className="pointer-events-none absolute top-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                <span className="pointer-events-none absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+
                 <button
                   type="button"
                   disabled={!canSpin}
                   onClick={handleStartSpin}
-                  className={`RS-chamfer relative w-full px-6 py-3.5 sm:py-4 transition-all select-none whitespace-nowrap ${
+                  className={`group relative w-full rounded-[5px] px-6 py-3.5 overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
                     canSpin
-                      ? 'bg-[#e60012] hover:bg-[#ff0f22] text-white cursor-pointer active:translate-y-[2px]'
-                      : 'bg-[#242422] text-[#787670] cursor-not-allowed'
+                      ? 'bg-gradient-to-b from-[#ff3d4a] via-[#e60012] to-[#a8000c] text-white cursor-pointer border-t border-white/40 shadow-[0_6px_0_#590006,0_14px_30px_rgba(230,0,18,0.5),inset_0_1px_1px_rgba(255,255,255,0.45)] hover:brightness-108 active:translate-y-[4px] active:shadow-[0_2px_0_#590006,0_6px_16px_rgba(230,0,18,0.4)]'
+                      : 'bg-gradient-to-b from-[#2c2c29] to-[#1e1e1c] text-[#787670] border-t border-white/10 shadow-[0_4px_0_#0d0d0c] cursor-not-allowed'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="hidden sm:inline-block font-tech text-[10px] tracking-[0.22em] opacity-80 whitespace-nowrap">
+                  {canSpin && (
+                    <span
+                      aria-hidden="true"
+                      className="RS-sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                    />
+                  )}
+
+                  <div className="relative flex items-center justify-between gap-4">
+                    <span className="hidden sm:inline-block font-tech text-[10px] tracking-[0.22em] opacity-85 drop-shadow whitespace-nowrap">
                       {isSpinning ? 'RPM // DECELERATING' : 'IGNITION // READY'}
                     </span>
 
-                    <div className="mx-auto sm:mx-0 flex items-baseline gap-2.5 whitespace-nowrap">
+                    <div className="mx-auto sm:mx-0 flex items-baseline gap-2.5 drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)] whitespace-nowrap">
                       {isRequesting ? (
                         <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
                           <Loader2 className="w-5 h-5 animate-spin shrink-0" />
@@ -342,11 +602,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           <Loader2 className="w-5 h-5 animate-spin shrink-0" />
                           <span>碟盤高速運轉中...</span>
                         </span>
-                      ) : campaign.status === 'paused' ? (
+                      ) : currentCampaign.status === 'paused' ? (
                         <span className="text-lg font-black tracking-wider whitespace-nowrap">
                           本檔活動暫停中
                         </span>
-                      ) : campaign.status === 'ended' ? (
+                      ) : currentCampaign.status === 'ended' ? (
                         <span className="text-lg font-black tracking-wider whitespace-nowrap">
                           本檔活動已結束
                         </span>
@@ -366,7 +626,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                       )}
                     </div>
 
-                    <span className="hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest opacity-85 whitespace-nowrap">
+                    <span className="hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest opacity-90 drop-shadow whitespace-nowrap">
                       /// GO
                     </span>
                   </div>
@@ -376,8 +636,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           </main>
         )}
 
-        {/* Right Vertical Editorial Margin Rail */}
-        <aside className="hidden lg:flex w-10 border-l border-[#222220] flex-col items-center justify-between py-6 select-none shrink-0 text-[#57554f]">
+        <aside className="hidden lg:flex w-10 border-l border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
           <span className="font-tech text-[10px]">+</span>
           <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl]">
             SAFETY GEAR // CASUAL RIDING LIFE
@@ -386,22 +645,20 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         </aside>
       </div>
 
-      {/* Physical Perforated Winner Pass Modal */}
       <WinningModal winData={activeWinModal} onClose={handleCloseModal} />
 
-      {/* Editorial Rules Modal */}
-      {showRules && campaign && (
+      {showRules && currentCampaign && (
         <div
           className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
           onClick={() => setShowRules(false)}
         >
           <div
-            className="w-full max-w-md border border-[#383834] bg-[#141413] p-6 shadow-2xl"
+            className="RS-metal-panel w-full max-w-md rounded-md border border-[#3c3b36] p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#272725]">
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-4 bg-[#e60012]" />
+                <span className="w-1.5 h-4 bg-gradient-to-b from-[#ff3b47] to-[#b5000d]" />
                 <h3 className="text-base font-black text-[#f2efe9]">活動規則說明</h3>
               </div>
               <button
@@ -413,7 +670,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </button>
             </div>
             <p className="text-sm text-[#d4d0c8] whitespace-pre-line leading-relaxed">
-              {campaign.rulesText}
+              {currentCampaign.rulesText}
             </p>
           </div>
         </div>

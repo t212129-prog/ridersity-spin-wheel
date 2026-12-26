@@ -35,11 +35,13 @@ export interface Prize {
 export interface Campaign {
   id: string;
   slug: string;
+  tierLabel: string;
+  sortOrder: number;
   name: string;
   subtitle: string;
   rulesText: string;
   status: CampaignStatus;
-  isActive: boolean;
+  isActive: boolean; // true = 上架至櫃檯平板（可多檔同時為 true）
   sheetWebhookUrl: string;
   prizes: Prize[];
   createdAt: string;
@@ -75,25 +77,31 @@ export interface PublicTickerItem {
   createdAt: string;
 }
 
-export interface PublicCampaignPayload {
-  campaign: {
+export interface PublicCampaignItem {
+  id: string;
+  slug: string;
+  tierLabel: string;
+  sortOrder: number;
+  name: string;
+  subtitle: string;
+  rulesText: string;
+  status: CampaignStatus;
+  prizes: Array<{
     id: string;
-    slug: string;
-    name: string;
-    subtitle: string;
-    rulesText: string;
-    status: CampaignStatus;
-    prizes: Array<{
-      id: string;
-      sortOrder: number;
-      label: string;
-      description: string;
-      iconKey: PrizeIconKey;
-      color: string;
-      textColor: string;
-      isAvailable: boolean;
-    }>;
-  } | null;
+    sortOrder: number;
+    label: string;
+    description: string;
+    iconKey: PrizeIconKey;
+    color: string;
+    textColor: string;
+    isAvailable: boolean;
+  }>;
+  recentWins: PublicTickerItem[];
+}
+
+export interface PublicCampaignPayload {
+  campaign: PublicCampaignItem | null;
+  kioskCampaigns: PublicCampaignItem[];
   recentWins: PublicTickerItem[];
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
 }
@@ -114,6 +122,8 @@ export interface PrizeInput {
 }
 
 export interface CampaignUpsertInput {
+  tierLabel?: string;
+  sortOrder?: number;
   name: string;
   subtitle: string;
   rulesText: string;

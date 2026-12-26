@@ -2,14 +2,16 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
-import { buildDefaultSeedCampaign } from './default-data';
-import { formatKnightSeq, getTaipeiDateKey } from './time';
+import { buildDefaultSeedCampaigns } from './default-data';
+import { formatKnightSeq, formatTaipeiTimeShort, getTaipeiDateKey } from './time';
 import type {
   Campaign,
   CampaignStatus,
   CampaignUpsertInput,
   Prize,
   PrizeIconKey,
+  PublicCampaignItem,
+  PublicCampaignPayload,
   SheetSyncStatus,
   SpinLog,
 } from './types';
@@ -82,13 +84,17 @@ async function readLocalStore(): Promise<LocalStoreData> {
       throw new Error('empty');
     }
     return {
-      campaigns: parsed.campaigns,
+      campaigns: parsed.campaigns.map((c, idx) => ({
+        ...c,
+        tierLabel: c.tierLabel ?? '',
+        sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+      })),
       spinLogs: Array.isArray(parsed.spinLogs) ? parsed.spinLogs : [],
     };
   } catch {
-    const seed = buildDefaultSeedCampaign();
+    const seeds = buildDefaultSeedCampaigns();
     const initial: LocalStoreData = {
-      campaigns: [seed],
+      campaigns: seeds,
       spinLogs: [],
     };
     await writeLocalStore(initial);
@@ -127,16 +133,21 @@ async function ensurePostgresReady(): Promise<void> {
       CREATE TABLE IF NOT EXISTS campaigns (
         id TEXT PRIMARY KEY,
         slug TEXT UNIQUE NOT NULL,
+        tier_label TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
         name TEXT NOT NULL,
         subtitle TEXT NOT NULL DEFAULT '',
         rules_text TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'active',
-        is_active BOOLEAN NOT NULL DEFAULT FALSE,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
         sheet_webhook_url TEXT NOT NULL DEFAULT '',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
+
+    await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS tier_label TEXT NOT NULL DEFAULT ''`;
+    await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0`;
 
     await sql`
       CREATE TABLE IF NOT EXISTS prizes (
@@ -146,7 +157,7 @@ async function ensurePostgresReady(): Promise<void> {
         label TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
         icon_key TEXT NOT NULL DEFAULT 'gift',
-        color TEXT NOT NULL DEFAULT '#eb0000',
+        color TEXT NOT NULL DEFAULT '#e60012',
         text_color TEXT NOT NULL DEFAULT '#ffffff',
         weight DOUBLE PRECISION NOT NULL DEFAULT 10,
         is_unlimited BOOLEAN NOT NULL DEFAULT FALSE,
@@ -165,7 +176,7 @@ async function ensurePostgresReady(): Promise<void> {
         prize_label TEXT NOT NULL,
         prize_description TEXT NOT NULL DEFAULT '',
         prize_icon_key TEXT NOT NULL DEFAULT 'gift',
-        prize_color TEXT NOT NULL DEFAULT '#eb0000',
+        prize_color TEXT NOT NULL DEFAULT '#e60012',
         taipei_date TEXT NOT NULL,
         daily_seq INTEGER NOT NULL,
         display_title TEXT NOT NULL,
@@ -177,42 +188,41 @@ async function ensurePostgresReady(): Promise<void> {
       )
     `;
 
-    await sql`
-      CREATE INDEX IF NOT EXISTS idx_prizes_campaign ON prizes(campaign_id, sort_order)
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS idx_spin_logs_campaign_created ON spin_logs(campaign_id, created_at DESC)
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS idx_spin_logs_date ON spin_logs(taipei_date, daily_seq DESC)
-    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_prizes_campaign ON prizes(campaign_id, sort_order)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_spin_logs_campaign_created ON spin_logs(campaign_id, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_spin_logs_date ON spin_logs(taipei_date, daily_seq DESC)`;
 
     const existing = await sql`SELECT COUNT(*)::int AS cnt FROM campaigns`;
     const count = Number(existing[0]?.cnt ?? 0);
     if (count === 0) {
-      const seed = buildDefaultSeedCampaign();
-      await sql`
-        INSERT INTO campaigns (
-          id, slug, name, subtitle, rules_text, status, is_active, sheet_webhook_url, created_at, updated_at
-        ) VALUES (
-          ${seed.id}, ${seed.slug}, ${seed.name}, ${seed.subtitle}, ${seed.rulesText},
-          ${seed.status}, ${seed.isActive}, ${seed.sheetWebhookUrl}, ${seed.createdAt}, ${seed.updatedAt}
-        )
-        ON CONFLICT (id) DO NOTHING
-      `;
-
-      for (const p of seed.prizes) {
+      const seeds = buildDefaultSeedCampaigns();
+      for (const seed of seeds) {
         await sql`
-          INSERT INTO prizes (
-            id, campaign_id, sort_order, label, description, icon_key, color, text_color,
-            weight, is_unlimited, total_qty, remaining_qty, show_in_ticker
+          INSERT INTO campaigns (
+            id, slug, tier_label, sort_order, name, subtitle, rules_text,
+            status, is_active, sheet_webhook_url, created_at, updated_at
           ) VALUES (
-            ${p.id}, ${seed.id}, ${p.sortOrder}, ${p.label}, ${p.description}, ${p.iconKey},
-            ${p.color}, ${p.textColor}, ${p.weight}, ${p.isUnlimited}, ${p.totalQty},
-            ${p.remainingQty}, ${p.showInTicker}
+            ${seed.id}, ${seed.slug}, ${seed.tierLabel}, ${seed.sortOrder},
+            ${seed.name}, ${seed.subtitle}, ${seed.rulesText},
+            ${seed.status}, ${seed.isActive}, ${seed.sheetWebhookUrl},
+            ${seed.createdAt}, ${seed.updatedAt}
           )
           ON CONFLICT (id) DO NOTHING
         `;
+
+        for (const p of seed.prizes) {
+          await sql`
+            INSERT INTO prizes (
+              id, campaign_id, sort_order, label, description, icon_key, color, text_color,
+              weight, is_unlimited, total_qty, remaining_qty, show_in_ticker
+            ) VALUES (
+              ${p.id}, ${seed.id}, ${p.sortOrder}, ${p.label}, ${p.description}, ${p.iconKey},
+              ${p.color}, ${p.textColor}, ${p.weight}, ${p.isUnlimited}, ${p.totalQty},
+              ${p.remainingQty}, ${p.showInTicker}
+            )
+            ON CONFLICT (id) DO NOTHING
+          `;
+        }
       }
     }
   })().catch((err) => {
@@ -231,7 +241,7 @@ function mapRowToPrize(row: Record<string, unknown>): Prize {
     label: String(row.label ?? ''),
     description: String(row.description ?? ''),
     iconKey: (row.icon_key as PrizeIconKey) || 'gift',
-    color: String(row.color ?? '#eb0000'),
+    color: String(row.color ?? '#e60012'),
     textColor: String(row.text_color ?? '#ffffff'),
     weight: Number(row.weight ?? 0),
     isUnlimited: Boolean(row.is_unlimited),
@@ -248,6 +258,8 @@ function mapRowToCampaign(row: Record<string, unknown>, prizes: Prize[]): Campai
   return {
     id: String(row.id),
     slug: String(row.slug),
+    tierLabel: String(row.tier_label ?? ''),
+    sortOrder: Number(row.sort_order ?? 0),
     name: String(row.name),
     subtitle: String(row.subtitle ?? ''),
     rulesText: String(row.rules_text ?? ''),
@@ -275,7 +287,7 @@ function mapRowToSpinLog(row: Record<string, unknown>): SpinLog {
     prizeLabel: String(row.prize_label),
     prizeDescription: String(row.prize_description ?? ''),
     prizeIconKey: (row.prize_icon_key as PrizeIconKey) || 'gift',
-    prizeColor: String(row.prize_color ?? '#eb0000'),
+    prizeColor: String(row.prize_color ?? '#e60012'),
     dailySeq: Number(row.daily_seq ?? 1),
     displayTitle: String(row.display_title ?? '騎士 #001'),
     remainingAfterSpin:
@@ -303,15 +315,17 @@ export async function listAllCampaigns(): Promise<Campaign[]> {
   if (mode === 'local-file') {
     const store = await readLocalStore();
     return [...store.campaigns]
-      .map((c) => ({
+      .map((c, idx) => ({
         ...c,
+        tierLabel: c.tierLabel ?? '',
+        sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
         prizes: [...c.prizes].sort(
           (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)
         ),
       }))
       .sort((a, b) => {
-        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
-        return b.createdAt.localeCompare(a.createdAt);
+        if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+        return a.createdAt.localeCompare(b.createdAt);
       });
   }
 
@@ -319,7 +333,7 @@ export async function listAllCampaigns(): Promise<Campaign[]> {
   const sql = getSql();
   const campRows = await sql`
     SELECT * FROM campaigns
-    ORDER BY is_active DESC, created_at DESC
+    ORDER BY sort_order ASC, created_at ASC
   `;
   const prizeRows = await sql`
     SELECT * FROM prizes
@@ -337,22 +351,104 @@ export async function listAllCampaigns(): Promise<Campaign[]> {
   return campRows.map((r) => mapRowToCampaign(r, prizesByCamp.get(String(r.id)) ?? []));
 }
 
-export async function getActiveCampaign(slug?: string): Promise<Campaign | null> {
-  const mode = getStorageMode();
-  if (mode === 'unconfigured-vercel') return null;
-
-  const all = await listAllCampaigns();
-  if (all.length === 0) return null;
-
-  if (slug) {
-    return all.find((c) => c.slug === slug || c.id === slug) ?? null;
-  }
-  return all.find((c) => c.isActive) ?? all[0];
-}
-
 export async function getCampaignById(id: string): Promise<Campaign | null> {
   const all = await listAllCampaigns();
   return all.find((c) => c.id === id) ?? null;
+}
+
+function toPublicCampaignItem(camp: Campaign, logs: SpinLog[]): PublicCampaignItem {
+  return {
+    id: camp.id,
+    slug: camp.slug,
+    tierLabel: camp.tierLabel || camp.name,
+    sortOrder: camp.sortOrder,
+    name: camp.name,
+    subtitle: camp.subtitle,
+    rulesText: camp.rulesText,
+    status: camp.status,
+    prizes: camp.prizes.map((p) => ({
+      id: p.id,
+      sortOrder: p.sortOrder,
+      label: p.label,
+      description: p.description,
+      iconKey: p.iconKey,
+      color: p.color,
+      textColor: p.textColor,
+      isAvailable: p.weight > 0 && (p.isUnlimited || p.remainingQty > 0),
+    })),
+    recentWins: logs.map((l) => ({
+      id: l.id,
+      displayTitle: l.displayTitle,
+      prizeLabel: l.prizeLabel,
+      prizeDescription: l.prizeDescription,
+      prizeIconKey: l.prizeIconKey,
+      prizeColor: l.prizeColor,
+      timeAgoLabel: formatTaipeiTimeShort(l.createdAt),
+      createdAt: l.createdAt,
+    })),
+  };
+}
+
+export async function getPublicKioskPayload(
+  previewSlug?: string
+): Promise<PublicCampaignPayload> {
+  const storageMode = getStorageMode();
+  if (storageMode === 'unconfigured-vercel') {
+    return {
+      campaign: null,
+      kioskCampaigns: [],
+      recentWins: [],
+      storageMode,
+    };
+  }
+
+  const all = await listAllCampaigns();
+  if (all.length === 0) {
+    return {
+      campaign: null,
+      kioskCampaigns: [],
+      recentWins: [],
+      storageMode,
+    };
+  }
+
+  if (previewSlug) {
+    const target = all.find((c) => c.slug === previewSlug || c.id === previewSlug) ?? null;
+    if (!target) {
+      return {
+        campaign: null,
+        kioskCampaigns: [],
+        recentWins: [],
+        storageMode,
+      };
+    }
+    const logs = await listRecentPublicWins(target.id, 25);
+    const item = toPublicCampaignItem(target, logs);
+    return {
+      campaign: item,
+      kioskCampaigns: [item],
+      recentWins: item.recentWins,
+      storageMode,
+    };
+  }
+
+  const activeList = all.filter((c) => c.isActive);
+  const kioskTargets = activeList.length > 0 ? activeList : [all[0]];
+
+  const items = await Promise.all(
+    kioskTargets.map(async (camp) => {
+      const logs = await listRecentPublicWins(camp.id, 25);
+      return toPublicCampaignItem(camp, logs);
+    })
+  );
+
+  const primary = items[0] ?? null;
+  return {
+    campaign: primary,
+    kioskCampaigns: items,
+    recentWins: primary?.recentWins ?? [],
+    storageMode,
+  };
 }
 
 export async function createCampaign(input: CampaignUpsertInput): Promise<Campaign> {
@@ -360,14 +456,20 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
   const now = new Date().toISOString();
   const id = `camp_${crypto.randomUUID().slice(0, 12)}`;
   const slug = slugify(input.name);
+  const all = await listAllCampaigns();
+  const nextSortOrder =
+    typeof input.sortOrder === 'number'
+      ? input.sortOrder
+      : all.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
+
   const prizes: Prize[] = input.prizes.map((p, index) => ({
-    id: p.id && p.id.startsWith('prize_') ? `${p.id}_${index}` : `prize_${crypto.randomUUID().slice(0, 10)}`,
+    id: `prize_${crypto.randomUUID().slice(0, 10)}`,
     campaignId: id,
     sortOrder: index,
     label: p.label.trim() || `獎項 ${index + 1}`,
     description: p.description.trim() || p.label.trim() || `獎項 ${index + 1}`,
     iconKey: p.iconKey || 'gift',
-    color: p.color || '#eb0000',
+    color: p.color || '#e60012',
     textColor: p.textColor || '#ffffff',
     weight: Math.max(0, Number(p.weight) || 0),
     isUnlimited: Boolean(p.isUnlimited),
@@ -376,16 +478,17 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
     showInTicker: Boolean(p.showInTicker),
   }));
 
+  const makeActive = input.isActive !== undefined ? Boolean(input.isActive) : true;
+  const tierLabel = (input.tierLabel ?? '').trim();
+
   if (mode === 'local-file') {
     return withLocalLock(async () => {
       const store = await readLocalStore();
-      const makeActive = Boolean(input.isActive) || store.campaigns.length === 0;
-      if (makeActive) {
-        store.campaigns = store.campaigns.map((c) => ({ ...c, isActive: false }));
-      }
       const created: Campaign = {
         id,
         slug,
+        tierLabel,
+        sortOrder: nextSortOrder,
         name: input.name.trim() || '未命名抽獎活動',
         subtitle: input.subtitle.trim(),
         rulesText: input.rulesText.trim(),
@@ -396,7 +499,7 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
         createdAt: now,
         updatedAt: now,
       };
-      store.campaigns.unshift(created);
+      store.campaigns.push(created);
       await writeLocalStore(store);
       return created;
     });
@@ -404,16 +507,14 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
 
   await ensurePostgresReady();
   const sql = getSql();
-  const makeActive = Boolean(input.isActive);
-  if (makeActive) {
-    await sql`UPDATE campaigns SET is_active = FALSE WHERE is_active = TRUE`;
-  }
 
   await sql`
     INSERT INTO campaigns (
-      id, slug, name, subtitle, rules_text, status, is_active, sheet_webhook_url, created_at, updated_at
+      id, slug, tier_label, sort_order, name, subtitle, rules_text,
+      status, is_active, sheet_webhook_url, created_at, updated_at
     ) VALUES (
-      ${id}, ${slug}, ${input.name.trim() || '未命名抽獎活動'}, ${input.subtitle.trim()},
+      ${id}, ${slug}, ${tierLabel}, ${nextSortOrder},
+      ${input.name.trim() || '未命名抽獎活動'}, ${input.subtitle.trim()},
       ${input.rulesText.trim()}, ${input.status || 'active'}, ${makeActive},
       ${input.sheetWebhookUrl.trim()}, ${now}, ${now}
     )
@@ -451,7 +552,7 @@ export async function updateCampaign(
     label: p.label.trim() || `獎項 ${index + 1}`,
     description: p.description.trim() || p.label.trim() || `獎項 ${index + 1}`,
     iconKey: p.iconKey || 'gift',
-    color: p.color || '#eb0000',
+    color: p.color || '#e60012',
     textColor: p.textColor || '#ffffff',
     weight: Math.max(0, Number(p.weight) || 0),
     isUnlimited: Boolean(p.isUnlimited),
@@ -466,13 +567,13 @@ export async function updateCampaign(
       const idx = store.campaigns.findIndex((c) => c.id === id);
       if (idx === -1) throw new Error('找不到該活動');
 
-      if (input.isActive) {
-        store.campaigns = store.campaigns.map((c) => ({ ...c, isActive: c.id === id }));
-      }
-
       const existing = store.campaigns[idx];
       const updated: Campaign = {
         ...existing,
+        tierLabel:
+          input.tierLabel !== undefined ? input.tierLabel.trim() : existing.tierLabel,
+        sortOrder:
+          typeof input.sortOrder === 'number' ? input.sortOrder : existing.sortOrder,
         name: input.name.trim() || existing.name,
         subtitle: input.subtitle.trim(),
         rulesText: input.rulesText.trim(),
@@ -491,13 +592,11 @@ export async function updateCampaign(
   await ensurePostgresReady();
   const sql = getSql();
 
-  if (input.isActive) {
-    await sql`UPDATE campaigns SET is_active = FALSE WHERE id <> ${id}`;
-  }
-
   await sql`
     UPDATE campaigns
     SET
+      tier_label = COALESCE(${input.tierLabel !== undefined ? input.tierLabel.trim() : null}, tier_label),
+      sort_order = COALESCE(${typeof input.sortOrder === 'number' ? input.sortOrder : null}, sort_order),
       name = ${input.name.trim() || '未命名抽獎活動'},
       subtitle = ${input.subtitle.trim()},
       rules_text = ${input.rulesText.trim()},
@@ -553,11 +652,12 @@ export async function duplicateCampaign(id: string): Promise<Campaign> {
   if (!source) throw new Error('找不到欲複製的活動');
 
   return createCampaign({
+    tierLabel: source.tierLabel ? `${source.tierLabel} (副本)` : '',
     name: `${source.name}（副本）`,
     subtitle: source.subtitle,
     rulesText: source.rulesText,
     status: 'active',
-    isActive: false,
+    isActive: true,
     sheetWebhookUrl: source.sheetWebhookUrl,
     prizes: source.prizes.map((p, idx) => ({
       sortOrder: idx,
@@ -575,16 +675,60 @@ export async function duplicateCampaign(id: string): Promise<Campaign> {
   });
 }
 
-export async function setActiveCampaign(id: string): Promise<void> {
+export async function toggleCampaignKioskActive(
+  id: string,
+  nextActive: boolean
+): Promise<void> {
+  const all = await listAllCampaigns();
+  const target = all.find((c) => c.id === id);
+  if (!target) throw new Error('找不到該活動');
+
+  if (!nextActive) {
+    const otherActiveCount = all.filter((c) => c.id !== id && c.isActive).length;
+    if (otherActiveCount === 0) {
+      throw new Error('櫃檯平板至少需保留 1 檔上架中的活動');
+    }
+  }
+
   const mode = getStorageMode();
   if (mode === 'local-file') {
     await withLocalLock(async () => {
       const store = await readLocalStore();
-      const exists = store.campaigns.some((c) => c.id === id);
-      if (!exists) throw new Error('找不到該活動');
+      store.campaigns = store.campaigns.map((c) =>
+        c.id === id ? { ...c, isActive: nextActive } : c
+      );
+      await writeLocalStore(store);
+    });
+    return;
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  await sql`UPDATE campaigns SET is_active = ${nextActive} WHERE id = ${id}`;
+}
+
+export async function moveCampaignOrder(
+  id: string,
+  direction: -1 | 1
+): Promise<void> {
+  const all = await listAllCampaigns();
+  const idx = all.findIndex((c) => c.id === id);
+  const swapIdx = idx + direction;
+  if (idx === -1 || swapIdx < 0 || swapIdx >= all.length) return;
+
+  const reordered = [...all];
+  const temp = reordered[idx];
+  reordered[idx] = reordered[swapIdx];
+  reordered[swapIdx] = temp;
+
+  const mode = getStorageMode();
+  if (mode === 'local-file') {
+    await withLocalLock(async () => {
+      const store = await readLocalStore();
+      const orderMap = new Map(reordered.map((c, i) => [c.id, i]));
       store.campaigns = store.campaigns.map((c) => ({
         ...c,
-        isActive: c.id === id,
+        sortOrder: orderMap.get(c.id) ?? c.sortOrder,
       }));
       await writeLocalStore(store);
     });
@@ -593,7 +737,9 @@ export async function setActiveCampaign(id: string): Promise<void> {
 
   await ensurePostgresReady();
   const sql = getSql();
-  await sql`UPDATE campaigns SET is_active = (id = ${id})`;
+  for (let i = 0; i < reordered.length; i++) {
+    await sql`UPDATE campaigns SET sort_order = ${i} WHERE id = ${reordered[i].id}`;
+  }
 }
 
 export async function deleteCampaign(id: string): Promise<void> {
@@ -620,11 +766,9 @@ export async function deleteCampaign(id: string): Promise<void> {
   await ensurePostgresReady();
   const sql = getSql();
   await sql`DELETE FROM campaigns WHERE id = ${id}`;
-  if (target.isActive) {
-    const remaining = all.filter((c) => c.id !== id);
-    if (remaining[0]) {
-      await sql`UPDATE campaigns SET is_active = TRUE WHERE id = ${remaining[0].id}`;
-    }
+  const remaining = all.filter((c) => c.id !== id);
+  if (!remaining.some((c) => c.isActive) && remaining[0]) {
+    await sql`UPDATE campaigns SET is_active = TRUE WHERE id = ${remaining[0].id}`;
   }
 }
 
@@ -752,7 +896,7 @@ export async function executeSpin(campaignId: string): Promise<{
     `;
 
     if (updatedRows.length === 0) {
-      continue; // Concurrent spin took last stock; redraw cleanly
+      continue;
     }
 
     const updatedPrize = mapRowToPrize(updatedRows[0]);
