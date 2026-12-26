@@ -119,6 +119,7 @@ export interface PublicCampaignPayload {
   requireDeviceAuth: boolean;
   deviceAuthorized: boolean;
   historySync?: KioskHistorySyncState;
+  appVersion?: string;
 }
 
 export interface PrizeInput {

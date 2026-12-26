@@ -24,6 +24,10 @@ import { RidersityLogo } from './RidersityLogo';
 import { WinnerTicker } from './WinnerTicker';
 import { WinningModal, type WinningModalData } from './WinningModal';
 import { soundEngine } from '@/lib/sound';
+import {
+  KIOSK_SYNC_CHANNEL,
+  KIOSK_SYNC_STORAGE_KEY,
+} from '@/lib/version';
 import type {
   KioskHistorySyncState,
   PrizeIconKey,
@@ -110,21 +114,40 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
   const [recentLocalWins, setRecentLocalWins] = useState<LocalRecentWinItem[]>([]);
   const [showRecentHistory, setShowRecentHistory] = useState(false);
 
+  // Track initial app build/deployment version for zero-touch background auto-update
+  const loadedVersionRef = useRef<string | undefined>(
+    initialData.appVersion || process.env.NEXT_PUBLIC_APP_BUILD_ID
+  );
+  const [pendingVersionUpdate, setPendingVersionUpdate] = useState<string | null>(
+    null
+  );
+
   const refreshCampaign = useCallback(
     async (overrideToken?: string) => {
       try {
-        const qs = previewSlug ? `?slug=${encodeURIComponent(previewSlug)}` : '';
+        const params = new URLSearchParams();
+        if (previewSlug) params.set('slug', previewSlug);
+        params.set('_t', String(Date.now()));
         const token = overrideToken ?? deviceTokenRef.current;
         const headers: Record<string, string> = {};
         if (token) {
           headers['x-kiosk-token'] = token;
         }
-        const res = await fetch(`/api/public/campaign${qs}`, {
+        const res = await fetch(`/api/public/campaign?${params.toString()}`, {
           cache: 'no-store',
           headers,
         });
         if (!res.ok) return;
         const next = (await res.json()) as PublicCampaignPayload;
+
+        if (next.appVersion) {
+          if (!loadedVersionRef.current) {
+            loadedVersionRef.current = next.appVersion;
+          } else if (next.appVersion !== loadedVersionRef.current) {
+            setPendingVersionUpdate(next.appVersion);
+          }
+        }
+
         setData(next);
       } catch {
         // Keep existing state on transient network hiccup
@@ -271,13 +294,118 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     };
   }, []);
 
+  const isKioskIdle =
+    !isSpinning &&
+    !isRequesting &&
+    !activeWinModal &&
+    !showDeviceAuthModal &&
+    !showRecentHistory &&
+    !showRules;
+
+  // Safe zero-touch reload when a new deployment version is detected and the Kiosk is idle
   useEffect(() => {
-    const id = setInterval(() => {
+    if (!pendingVersionUpdate || !isKioskIdle) return;
+    try {
+      const lastReloadedVer = window.sessionStorage.getItem(
+        'rs_auto_reloaded_version'
+      );
+      if (lastReloadedVer === pendingVersionUpdate) {
+        // Already reloaded once for this target version; update ref to prevent loops
+        loadedVersionRef.current = pendingVersionUpdate;
+        setPendingVersionUpdate(null);
+        return;
+      }
+      window.sessionStorage.setItem(
+        'rs_auto_reloaded_version',
+        pendingVersionUpdate
+      );
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
+    window.location.reload();
+  }, [pendingVersionUpdate, isKioskIdle]);
+
+  // Recover automatically from stale dynamic chunk errors after a new Vercel deployment
+  useEffect(() => {
+    const isChunkError = (msg: string) =>
+      /ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module/i.test(
+        msg
+      );
+
+    const onWindowError = (e: ErrorEvent) => {
+      if (isChunkError(String(e.message || ''))) {
+        setPendingVersionUpdate(`chunk-recovery-${Date.now()}`);
+      }
+    };
+    const onUnhandledRejection = (e: PromiseRejectionEvent) => {
+      const reasonMsg =
+        e.reason instanceof Error
+          ? e.reason.message
+          : String(e.reason ?? '');
+      if (isChunkError(reasonMsg)) {
+        setPendingVersionUpdate(`chunk-recovery-${Date.now()}`);
+      }
+    };
+
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, []);
+
+  // Fast 8s visible-only polling + instant sync on tab focus, network reconnect, or local admin broadcast
+  useEffect(() => {
+    const triggerIfIdle = () => {
       if (!isSpinning && !isRequesting && !activeWinModal) {
         refreshCampaign();
       }
-    }, 30000);
-    return () => clearInterval(id);
+    };
+
+    const intervalId = setInterval(() => {
+      if (
+        typeof document === 'undefined' ||
+        document.visibilityState === 'visible'
+      ) {
+        triggerIfIdle();
+      }
+    }, 8000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerIfIdle();
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === KIOSK_SYNC_STORAGE_KEY) {
+        triggerIfIdle();
+      }
+    };
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        bc = new BroadcastChannel(KIOSK_SYNC_CHANNEL);
+        bc.onmessage = () => triggerIfIdle();
+      }
+    } catch {
+      bc = null;
+    }
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', triggerIfIdle);
+    window.addEventListener('online', triggerIfIdle);
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', triggerIfIdle);
+      window.removeEventListener('online', triggerIfIdle);
+      window.removeEventListener('storage', onStorage);
+      bc?.close();
+    };
   }, [isSpinning, isRequesting, activeWinModal, refreshCampaign]);
 
   const handleSelectTier = (campId: string) => {

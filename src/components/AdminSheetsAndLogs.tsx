@@ -20,6 +20,7 @@ import { CustomSelect } from './CustomSelect';
 import { isLightHex } from './PartialArcWheel';
 import { PrizeIcon } from './PrizeIcon';
 import { GOOGLE_APPS_SCRIPT_CODE } from '@/lib/sheets-sync';
+import { broadcastKioskSync } from '@/lib/version';
 import type { Campaign, SpinLog } from '@/lib/types';
 
 interface AdminLogItem extends SpinLog {
@@ -532,6 +533,7 @@ export function AdminLogsSection({
       setConfirmRowId(null);
       await fetchLogs();
       await onLogsChanged?.();
+      broadcastKioskSync();
       onNotify?.(
         data.stockRestored ? '已刪除此筆紀錄並回補 1 件庫存' : '已刪除此筆抽獎紀錄'
       );
@@ -560,6 +562,7 @@ export function AdminLogsSection({
       setBatchConfirmMode(null);
       await fetchLogs();
       await onLogsChanged?.();
+      broadcastKioskSync();
       onNotify?.(
         restoreStock && (data.restoredUnits ?? 0) > 0
           ? `已批量刪除 ${data.deletedCount ?? ids.length} 筆紀錄，並回補 ${data.restoredUnits} 件庫存`
@@ -614,6 +617,7 @@ export function AdminLogsSection({
       setShowClearConfirm(false);
       await fetchLogs();
       await onLogsChanged?.();
+      broadcastKioskSync();
       onNotify?.(
         refillStock
           ? `已清空 ${data.deletedCount ?? 0} 筆紀錄並補滿庫存`

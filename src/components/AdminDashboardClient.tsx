@@ -34,6 +34,7 @@ import { PRIZE_ICON_OPTIONS, PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
 import { WHEEL_COLOR_PRESETS } from '@/lib/default-data';
 import { computePrizeProbabilities } from '@/lib/probability';
+import { broadcastKioskSync } from '@/lib/version';
 import type {
   Campaign,
   CampaignStatus,
@@ -344,6 +345,7 @@ export function AdminDashboardClient({
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2600);
+    broadcastKioskSync();
   };
 
   const loadCampaignIntoDraft = (camp: Campaign | null) => {
@@ -862,6 +864,7 @@ export function AdminDashboardClient({
       });
       if (res.ok) {
         await reloadCampaigns(selectedCampaign?.id);
+        broadcastKioskSync();
       }
     } finally {
       setBusyAction(false);

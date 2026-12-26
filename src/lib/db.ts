@@ -6,6 +6,7 @@ import { isKioskDeviceAuthorized } from './auth';
 import { buildDefaultSeedCampaigns } from './default-data';
 import { computePrizeProbabilities, drawPrizeWithJackpotLock } from './probability';
 import { formatKnightSeq, formatTaipeiTimeShort, getTaipeiDateKey } from './time';
+import { getAppBuildVersion } from './version';
 import type {
   Campaign,
   CampaignStatus,
@@ -653,6 +654,7 @@ export async function getPublicKioskPayload(
   headerDeviceToken?: string | null
 ): Promise<PublicCampaignPayload> {
   const storageMode = getStorageMode();
+  const appVersion = getAppBuildVersion();
   if (storageMode === 'unconfigured-vercel') {
     return {
       campaign: null,
@@ -661,6 +663,7 @@ export async function getPublicKioskPayload(
       storageMode,
       requireDeviceAuth: false,
       deviceAuthorized: false,
+      appVersion,
     };
   }
 
@@ -680,6 +683,7 @@ export async function getPublicKioskPayload(
       requireDeviceAuth,
       deviceAuthorized,
       historySync,
+      appVersion,
     };
   }
 
@@ -694,6 +698,7 @@ export async function getPublicKioskPayload(
         requireDeviceAuth,
         deviceAuthorized,
         historySync,
+        appVersion,
       };
     }
     const logs = await listRecentPublicWins(target.id, 25);
@@ -706,6 +711,7 @@ export async function getPublicKioskPayload(
       requireDeviceAuth,
       deviceAuthorized,
       historySync,
+      appVersion,
     };
   }
 
@@ -728,6 +734,7 @@ export async function getPublicKioskPayload(
     requireDeviceAuth,
     deviceAuthorized,
     historySync,
+    appVersion,
   };
 }
 
