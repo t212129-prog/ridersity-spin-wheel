@@ -476,9 +476,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                             </span>
                           </div>
 
-                          {/* Slot 1: Fixed-Height Title Block — Top-Left Aligned */}
-                          <div className="h-[52px] lg:h-[56px] flex items-start justify-start text-left overflow-hidden mb-2 shrink-0">
-                            <h3 className="text-base lg:text-[19px] font-black text-white -skew-x-3 group-hover:text-[#ffd8db] transition leading-[1.35] line-clamp-2 [overflow-wrap:anywhere]">
+                          {/* Slot 1: Single-Line Fixed-Height Title Block — Top-Left Aligned */}
+                          <div className="h-7 w-full flex items-center justify-start text-left overflow-hidden mb-1.5 shrink-0">
+                            <h3
+                              title={tier.name}
+                              className="w-full truncate pr-1 text-[15px] lg:text-[18px] font-black tracking-tight text-white -skew-x-3 group-hover:text-[#ffd8db] transition leading-7"
+                            >
                               <MixedMotorsportText text={tier.name} />
                             </h3>
                           </div>
