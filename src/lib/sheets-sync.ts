@@ -7,7 +7,10 @@ export interface SheetSyncResult {
   error?: string;
   spreadsheetName?: string;
   tabName?: string;
+  scriptVersion?: number;
 }
+
+const scriptVersionCache = new Map<string, number>();
 
 export async function pushSpinToGoogleSheet(
   webhookUrl: string,
@@ -134,16 +137,22 @@ export async function testGoogleSheetWebhook(
       error?: string;
       spreadsheetName?: string;
       tabName?: string;
+      scriptVersion?: number;
     };
 
     if (!parsed.ok) {
       return { ok: false, error: parsed.error || '腳本回傳失敗' };
     }
 
+    if (typeof parsed.scriptVersion === 'number') {
+      scriptVersionCache.set(trimmed, parsed.scriptVersion);
+    }
+
     return {
       ok: true,
       spreadsheetName: parsed.spreadsheetName,
       tabName: parsed.tabName,
+      scriptVersion: parsed.scriptVersion,
     };
   } catch (err) {
     return {
@@ -153,8 +162,47 @@ export async function testGoogleSheetWebhook(
   }
 }
 
+export async function pushVoidToGoogleSheet(
+  webhookUrl: string,
+  campaignName: string,
+  spinIds: string[]
+): Promise<void> {
+  const trimmed = webhookUrl.trim();
+  if (!trimmed || spinIds.length === 0) return;
+
+  try {
+    let version = scriptVersionCache.get(trimmed);
+    if (version === undefined) {
+      const ping = await testGoogleSheetWebhook(trimmed, campaignName);
+      version = ping.scriptVersion ?? 1;
+      scriptVersionCache.set(trimmed, version);
+    }
+    // Guard: v1 scripts lacked `void_spins` branching and would append an empty row
+    if (version < 2) return;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    await fetch(trimmed, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify({
+        action: 'void_spins',
+        campaignName,
+        spinIds,
+      }),
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+  } catch {
+    // Best-effort background annotation
+  }
+}
+
 export const GOOGLE_APPS_SCRIPT_CODE = `/**
- * RiderSity 騎域幸運轉盤 — Google 雲端試算表即時自動同步腳本
+ * RiderSity 騎域幸運轉盤 — Google 雲端試算表即時自動同步腳本 (v2 支援防重複寫入與作廢標註)
  * 使用方式：
  * 1. 開啟一份 Google 試算表 → 點選上方選單「擴充功能」>「Apps Script」
  * 2. 清空原本程式碼，完整貼上本段程式碼並按 Ctrl+S / Cmd+S 儲存
@@ -188,6 +236,19 @@ function ensureCampaignSheet(ss, campaignName) {
   return { sheet: sheet, tabName: tabName };
 }
 
+function findRowBySpinId(sheet, spinId) {
+  if (!spinId) return -1;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+  var ids = sheet.getRange(2, 7, lastRow - 1, 1).getValues();
+  for (var i = ids.length - 1; i >= 0; i--) {
+    if (String(ids[i][0]) === String(spinId)) {
+      return i + 2;
+    }
+  }
+  return -1;
+}
+
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -200,6 +261,54 @@ function doPost(e) {
       return ContentService
         .createTextOutput(JSON.stringify({
           ok: true,
+          scriptVersion: 2,
+          spreadsheetName: ss.getName(),
+          tabName: target.tabName
+        }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (payload.action === 'void_spins' && Array.isArray(payload.spinIds)) {
+      var lastRow = target.sheet.getLastRow();
+      var marked = 0;
+      if (lastRow >= 2) {
+        var idSet = {};
+        for (var k = 0; k < payload.spinIds.length; k++) {
+          idSet[String(payload.spinIds[k])] = true;
+        }
+        var dataRange = target.sheet.getRange(2, 1, lastRow - 1, 7);
+        var rows = dataRange.getValues();
+        for (var r = 0; r < rows.length; r++) {
+          var rowSpinId = String(rows[r][6] || '');
+          if (idSet[rowSpinId]) {
+            var rowNum = r + 2;
+            var curLabel = String(rows[r][3] || '');
+            if (curLabel.indexOf('[已作廢]') !== 0) {
+              target.sheet.getRange(rowNum, 4).setValue('[已作廢] ' + curLabel);
+            }
+            var rowRange = target.sheet.getRange(rowNum, 1, 1, 7);
+            rowRange.setFontColor('#888888');
+            rowRange.setFontLine('line-through');
+            marked++;
+          }
+        }
+      }
+      return ContentService
+        .createTextOutput(JSON.stringify({
+          ok: true,
+          scriptVersion: 2,
+          markedCount: marked
+        }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Prevent duplicate rows on network retry
+    if (payload.spinId && findRowBySpinId(target.sheet, payload.spinId) !== -1) {
+      return ContentService
+        .createTextOutput(JSON.stringify({
+          ok: true,
+          scriptVersion: 2,
+          deduplicated: true,
           spreadsheetName: ss.getName(),
           tabName: target.tabName
         }))
@@ -219,6 +328,7 @@ function doPost(e) {
     return ContentService
       .createTextOutput(JSON.stringify({
         ok: true,
+        scriptVersion: 2,
         spreadsheetName: ss.getName(),
         tabName: target.tabName
       }))

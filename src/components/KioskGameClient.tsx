@@ -236,6 +236,41 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     });
   }, [data.historySync]);
 
+  // Keep Kiosk tablet display awake on the store counter via Screen Wake Lock API (#4)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('wakeLock' in navigator)) return;
+    type WakeLockSentinelLike = { release: () => Promise<void> };
+    const navWithWakeLock = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
+    };
+
+    let sentinel: WakeLockSentinelLike | null = null;
+    let cancelled = false;
+
+    const acquireWakeLock = async () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      try {
+        sentinel = (await navWithWakeLock.wakeLock?.request('screen')) ?? null;
+      } catch {
+        // Ignore if battery saver / browser policy blocks wake lock
+      }
+    };
+
+    acquireWakeLock();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        acquireWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      sentinel?.release().catch(() => undefined);
+    };
+  }, []);
+
   useEffect(() => {
     const id = setInterval(() => {
       if (!isSpinning && !isRequesting && !activeWinModal) {

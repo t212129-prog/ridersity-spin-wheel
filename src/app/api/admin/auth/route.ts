@@ -20,12 +20,14 @@ export async function POST(request: Request) {
     const body = (await request.json()) as { password?: string };
     const password = String(body.password ?? '');
 
-    if (!verifyAdminPassword(password)) {
+    if (!(await verifyAdminPassword(password))) {
       return NextResponse.json({ error: '管理員密碼錯誤' }, { status: 401 });
     }
 
-    const adminToken = createAdminSessionToken();
-    const deviceToken = createKioskDeviceToken();
+    const [adminToken, deviceToken] = await Promise.all([
+      createAdminSessionToken(),
+      createKioskDeviceToken(),
+    ]);
     const res = NextResponse.json({ ok: true, deviceToken });
 
     res.cookies.set(ADMIN_COOKIE_NAME, adminToken, {

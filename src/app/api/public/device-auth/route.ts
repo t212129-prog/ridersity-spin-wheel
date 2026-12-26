@@ -13,12 +13,12 @@ export async function POST(request: Request) {
     const body = (await request.json()) as { password?: string };
     const password = String(body.password ?? '');
 
-    if (!verifyAdminPassword(password)) {
+    if (!(await verifyAdminPassword(password))) {
       metric('kiosk.device_auth', 1, { outcome: 'invalid_password' });
       return NextResponse.json({ error: '授權密碼錯誤' }, { status: 401 });
     }
 
-    const deviceToken = createKioskDeviceToken();
+    const deviceToken = await createKioskDeviceToken();
     metric('kiosk.device_auth', 1, { outcome: 'success' });
     const res = NextResponse.json({ ok: true, deviceToken });
 

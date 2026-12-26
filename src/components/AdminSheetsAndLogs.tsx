@@ -8,6 +8,7 @@ import {
   ClipboardCopy,
   Download,
   FileSpreadsheet,
+  Layers,
   Loader2,
   Minus,
   RefreshCw,
@@ -27,21 +28,26 @@ interface AdminLogItem extends SpinLog {
 
 interface AdminSheetsSectionProps {
   campaign: Campaign;
+  totalCampaignsCount?: number;
   webhookUrl: string;
   onWebhookUrlChange: (val: string) => void;
   onSaveCampaign: () => Promise<void>;
+  onAppliedToAll?: () => Promise<void> | void;
   isSaving: boolean;
 }
 
 export function AdminSheetsSection({
   campaign,
+  totalCampaignsCount = 1,
   webhookUrl,
   onWebhookUrlChange,
   onSaveCampaign,
+  onAppliedToAll,
   isSaving,
 }: AdminSheetsSectionProps) {
   const [copied, setCopied] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [applyingAll, setApplyingAll] = useState(false);
   const [retryingAll, setRetryingAll] = useState(false);
   const [testFeedback, setTestFeedback] = useState<{
     ok: boolean;
@@ -103,6 +109,43 @@ export function AdminSheetsSection({
     }
   };
 
+  const handleApplyToAllCampaigns = async () => {
+    setApplyingAll(true);
+    setTestFeedback(null);
+    try {
+      const res = await fetch('/api/admin/sheets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'apply_all_campaigns',
+          webhookUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setTestFeedback({
+          ok: false,
+          text: data.error || '套用至全部檔期失敗',
+        });
+        return;
+      }
+      await onAppliedToAll?.();
+      setTestFeedback({
+        ok: true,
+        text: webhookUrl.trim()
+          ? `已將此同步網址一鍵綁定至全部 ${data.updatedCount ?? totalCampaignsCount} 檔活動`
+          : `已清除全部 ${data.updatedCount ?? totalCampaignsCount} 檔活動的試算表綁定`,
+      });
+    } catch {
+      setTestFeedback({
+        ok: false,
+        text: '網路連線異常，請重試',
+      });
+    } finally {
+      setApplyingAll(false);
+    }
+  };
+
   const handleRetryCampaignLogs = async () => {
     setRetryingAll(true);
     setTestFeedback(null);
@@ -159,12 +202,12 @@ export function AdminSheetsSection({
             placeholder="https://script.google.com/macros/s/AKfycb.../exec"
             className="h-10 flex-1 min-w-0 rounded-lg border border-[#343330] bg-black/60 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:border-[#e60012] focus:outline-none font-mono"
           />
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <button
               type="button"
               disabled={testing || !webhookUrl.trim()}
               onClick={handleTestWebhook}
-              className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 disabled:opacity-40 px-4 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+              className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 disabled:opacity-40 px-3.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
             >
               {testing ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -178,11 +221,27 @@ export function AdminSheetsSection({
               type="button"
               disabled={isSaving}
               onClick={onSaveCampaign}
-              className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-50 px-4 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+              className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-50 px-3.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
             >
               {isSaving && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-              <span className="whitespace-nowrap">儲存綁定</span>
+              <span className="whitespace-nowrap">儲存本檔</span>
             </button>
+
+            {totalCampaignsCount > 1 && (
+              <button
+                type="button"
+                disabled={applyingAll}
+                onClick={handleApplyToAllCampaigns}
+                className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 px-3.5 text-xs font-bold text-emerald-200 transition cursor-pointer whitespace-nowrap"
+              >
+                {applyingAll ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                ) : (
+                  <Layers className="w-4 h-4 shrink-0" />
+                )}
+                <span className="whitespace-nowrap">套用至全部檔期</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -229,9 +288,9 @@ export function AdminSheetsSection({
       <div className="rounded-xl border border-[#282825] bg-[#0e0e0d] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h4 className="text-sm font-bold text-white">首次綁定步驟</h4>
+            <h4 className="text-sm font-bold text-white">首次綁定步驟（v2 支援防重複寫入與作廢標註）</h4>
             <p className="text-xs text-[#9c9a92] mt-0.5">
-              只需設定 1 次，同一份試算表即可自動分頁接收所有滿額活動的明細。
+              只需設定 1 次，同一份試算表即可自動分頁接收所有滿額活動明細，後台刪除紀錄時亦會同步於試算表標註「[已作廢]」。
             </p>
           </div>
           <button

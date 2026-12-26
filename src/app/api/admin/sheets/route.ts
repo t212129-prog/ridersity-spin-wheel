@@ -4,6 +4,7 @@ import {
   getCampaignById,
   getSpinLogById,
   listAdminSpinLogs,
+  setAllCampaignsWebhookUrl,
   updateSpinSheetStatus,
 } from '@/lib/db';
 import {
@@ -20,13 +21,23 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as {
-      action?: 'test' | 'retry_one' | 'retry_batch' | 'retry_campaign';
+      action?:
+        | 'test'
+        | 'retry_one'
+        | 'retry_batch'
+        | 'retry_campaign'
+        | 'apply_all_campaigns';
       webhookUrl?: string;
       campaignName?: string;
       logId?: string;
       logIds?: string[];
       campaignId?: string;
     };
+
+    if (body.action === 'apply_all_campaigns') {
+      const updatedCount = await setAllCampaignsWebhookUrl(body.webhookUrl ?? '');
+      return NextResponse.json({ ok: true, updatedCount });
+    }
 
     if (body.action === 'test') {
       const result = await testGoogleSheetWebhook(

@@ -77,6 +77,7 @@ interface LocalStoreData {
   spinLogs: Array<SpinLog & { taipeiDate: string }>;
   settings?: {
     requireDeviceAuth?: boolean;
+    adminPasswordHash?: string | null;
     historySync?: KioskHistorySyncState;
   };
 }
@@ -108,6 +109,7 @@ async function readLocalStoreInner(): Promise<LocalStoreData> {
       spinLogs: Array.isArray(parsed.spinLogs) ? parsed.spinLogs : [],
       settings: {
         requireDeviceAuth: parsed.settings?.requireDeviceAuth ?? true,
+        adminPasswordHash: parsed.settings?.adminPasswordHash ?? null,
         historySync: parsed.settings?.historySync ?? {
           clearedAt: null,
           clearedCampaigns: {},
@@ -425,6 +427,80 @@ export async function setRequireDeviceAuth(enabled: boolean): Promise<void> {
     VALUES ('require_device_auth', ${enabled ? 'true' : 'false'})
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
   `;
+}
+
+export async function getStoredAdminPasswordHash(): Promise<string | null> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return null;
+
+  if (mode === 'local-file') {
+    const store = await readLocalStore();
+    return store.settings?.adminPasswordHash ?? null;
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT value FROM app_settings WHERE key = 'admin_password_hash' LIMIT 1
+  `;
+  if (rows.length === 0 || !rows[0].value) return null;
+  return String(rows[0].value);
+}
+
+export async function setStoredAdminPasswordHash(hash: string): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return;
+
+  if (mode === 'local-file') {
+    await withLocalLock(async () => {
+      const store = await readLocalStore();
+      store.settings = {
+        ...store.settings,
+        adminPasswordHash: hash,
+      };
+      await writeLocalStore(store);
+    });
+    return;
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  await sql`
+    INSERT INTO app_settings (key, value)
+    VALUES ('admin_password_hash', ${hash})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+}
+
+export async function setAllCampaignsWebhookUrl(
+  webhookUrl: string
+): Promise<number> {
+  const trimmed = webhookUrl.trim();
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return 0;
+  const now = new Date().toISOString();
+
+  if (mode === 'local-file') {
+    return withLocalLock(async () => {
+      const store = await readLocalStore();
+      store.campaigns = store.campaigns.map((c) => ({
+        ...c,
+        sheetWebhookUrl: trimmed,
+        updatedAt: now,
+      }));
+      await writeLocalStore(store);
+      return store.campaigns.length;
+    });
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  const updated = await sql`
+    UPDATE campaigns
+    SET sheet_webhook_url = ${trimmed}, updated_at = ${now}
+    RETURNING id
+  `;
+  return updated.length;
 }
 
 const DEFAULT_HISTORY_SYNC: KioskHistorySyncState = {
@@ -1206,7 +1282,11 @@ export async function executeSpin(campaignId: string): Promise<{
 export async function voidSpinLog(
   logId: string,
   restoreStock = true
-): Promise<{ stockRestored: boolean }> {
+): Promise<{
+  stockRestored: boolean;
+  webhookUrl?: string;
+  campaignName?: string;
+}> {
   const mode = getStorageMode();
   if (mode === 'unconfigured-vercel') return { stockRestored: false };
 
@@ -1219,9 +1299,9 @@ export async function voidSpinLog(
       const target = store.spinLogs[idx];
       store.spinLogs.splice(idx, 1);
 
+      const camp = store.campaigns.find((c) => c.id === target.campaignId);
       let stockRestored = false;
       if (restoreStock && target.remainingAfterSpin !== null) {
-        const camp = store.campaigns.find((c) => c.id === target.campaignId);
         const prize = camp?.prizes.find((p) => p.id === target.prizeId);
         if (prize && !prize.isUnlimited) {
           prize.remainingQty = Math.min(prize.totalQty, prize.remainingQty + 1);
@@ -1242,7 +1322,11 @@ export async function voidSpinLog(
       };
 
       await writeLocalStore(store);
-      return { stockRestored };
+      return {
+        stockRestored,
+        webhookUrl: camp?.sheetWebhookUrl.trim() || undefined,
+        campaignName: target.campaignName,
+      };
     });
   }
 
@@ -1269,28 +1353,43 @@ export async function voidSpinLog(
     stockRestored = updated.length > 0;
   }
 
+  const campRows = await sql`
+    SELECT sheet_webhook_url FROM campaigns WHERE id = ${String(row.campaign_id)} LIMIT 1
+  `;
+  const webhookUrl = campRows[0]?.sheet_webhook_url
+    ? String(campRows[0].sheet_webhook_url).trim()
+    : '';
+
   await updatePgHistorySync((prev) => ({
     ...prev,
     voidedIds: [logId, ...prev.voidedIds.filter((id) => id !== logId)].slice(0, 30),
   }));
 
-  return { stockRestored };
+  return {
+    stockRestored,
+    webhookUrl: webhookUrl || undefined,
+    campaignName: String(row.campaign_name ?? ''),
+  };
 }
 
 export async function voidMultipleSpinLogs(
   logIds: string[],
   restoreStock = true
-): Promise<{ deletedCount: number; restoredUnits: number }> {
+): Promise<{
+  deletedCount: number;
+  restoredUnits: number;
+  sheetTargets: Array<{ webhookUrl: string; campaignName: string; spinIds: string[] }>;
+}> {
   const cleanIds = Array.from(
     new Set(logIds.map((id) => String(id).trim()).filter(Boolean))
   );
   if (cleanIds.length === 0) {
-    return { deletedCount: 0, restoredUnits: 0 };
+    return { deletedCount: 0, restoredUnits: 0, sheetTargets: [] };
   }
 
   const mode = getStorageMode();
   if (mode === 'unconfigured-vercel') {
-    return { deletedCount: 0, restoredUnits: 0 };
+    return { deletedCount: 0, restoredUnits: 0, sheetTargets: [] };
   }
 
   if (mode === 'local-file') {
@@ -1299,16 +1398,20 @@ export async function voidMultipleSpinLogs(
       const idSet = new Set(cleanIds);
       const removedLogs = store.spinLogs.filter((l) => idSet.has(l.id));
       if (removedLogs.length === 0) {
-        return { deletedCount: 0, restoredUnits: 0 };
+        return { deletedCount: 0, restoredUnits: 0, sheetTargets: [] };
       }
 
       store.spinLogs = store.spinLogs.filter((l) => !idSet.has(l.id));
 
       let restoredUnits = 0;
-      if (restoreStock) {
-        for (const target of removedLogs) {
-          if (target.remainingAfterSpin === null) continue;
-          const camp = store.campaigns.find((c) => c.id === target.campaignId);
+      const byCamp = new Map<
+        string,
+        { webhookUrl: string; campaignName: string; spinIds: string[] }
+      >();
+
+      for (const target of removedLogs) {
+        const camp = store.campaigns.find((c) => c.id === target.campaignId);
+        if (restoreStock && target.remainingAfterSpin !== null) {
           const prize = camp?.prizes.find((p) => p.id === target.prizeId);
           if (prize && !prize.isUnlimited) {
             const before = prize.remainingQty;
@@ -1317,6 +1420,17 @@ export async function voidMultipleSpinLogs(
               restoredUnits += prize.remainingQty - before;
             }
           }
+        }
+        const wh = camp?.sheetWebhookUrl.trim();
+        if (wh) {
+          const key = `${wh}::${target.campaignName}`;
+          const cur = byCamp.get(key) ?? {
+            webhookUrl: wh,
+            campaignName: target.campaignName,
+            spinIds: [],
+          };
+          cur.spinIds.push(target.id);
+          byCamp.set(key, cur);
         }
       }
 
@@ -1334,7 +1448,11 @@ export async function voidMultipleSpinLogs(
       };
 
       await writeLocalStore(store);
-      return { deletedCount: removedLogs.length, restoredUnits };
+      return {
+        deletedCount: removedLogs.length,
+        restoredUnits,
+        sheetTargets: Array.from(byCamp.values()),
+      };
     });
   }
 
@@ -1347,7 +1465,7 @@ export async function voidMultipleSpinLogs(
     RETURNING *
   `;
   if (deletedRows.length === 0) {
-    return { deletedCount: 0, restoredUnits: 0 };
+    return { deletedCount: 0, restoredUnits: 0, sheetTargets: [] };
   }
 
   let restoredUnits = 0;
@@ -1374,6 +1492,31 @@ export async function voidMultipleSpinLogs(
     }
   }
 
+  const campRows = await sql`SELECT id, sheet_webhook_url FROM campaigns`;
+  const webhookByCampId = new Map<string, string>();
+  for (const r of campRows) {
+    const wh = String(r.sheet_webhook_url ?? '').trim();
+    if (wh) webhookByCampId.set(String(r.id), wh);
+  }
+
+  const byCamp = new Map<
+    string,
+    { webhookUrl: string; campaignName: string; spinIds: string[] }
+  >();
+  for (const row of deletedRows) {
+    const wh = webhookByCampId.get(String(row.campaign_id));
+    if (!wh) continue;
+    const cName = String(row.campaign_name ?? '');
+    const key = `${wh}::${cName}`;
+    const cur = byCamp.get(key) ?? {
+      webhookUrl: wh,
+      campaignName: cName,
+      spinIds: [],
+    };
+    cur.spinIds.push(String(row.id));
+    byCamp.set(key, cur);
+  }
+
   const deletedIds = deletedRows.map((r) => String(r.id));
   const deletedSet = new Set(deletedIds);
   await updatePgHistorySync((prev) => ({
@@ -1384,21 +1527,31 @@ export async function voidMultipleSpinLogs(
     ].slice(0, 50),
   }));
 
-  return { deletedCount: deletedRows.length, restoredUnits };
+  return {
+    deletedCount: deletedRows.length,
+    restoredUnits,
+    sheetTargets: Array.from(byCamp.values()),
+  };
 }
 
 export async function clearCampaignSpinLogs(
   campaignId: string,
   refillStock = false
-): Promise<{ deletedCount: number }> {
+): Promise<{
+  deletedCount: number;
+  sheetTargets: Array<{ webhookUrl: string; campaignName: string; spinIds: string[] }>;
+}> {
   const mode = getStorageMode();
-  if (mode === 'unconfigured-vercel') return { deletedCount: 0 };
+  if (mode === 'unconfigured-vercel') return { deletedCount: 0, sheetTargets: [] };
   const nowIso = new Date().toISOString();
 
   if (mode === 'local-file') {
     return withLocalLock(async () => {
       const store = await readLocalStore();
-      const before = store.spinLogs.length;
+      const removedLogs =
+        campaignId === 'ALL'
+          ? [...store.spinLogs]
+          : store.spinLogs.filter((l) => l.campaignId === campaignId);
       const prevSync = store.settings?.historySync ?? { ...DEFAULT_HISTORY_SYNC };
 
       if (campaignId === 'ALL') {
@@ -1437,18 +1590,45 @@ export async function clearCampaignSpinLogs(
           },
         };
       }
+
+      const byCamp = new Map<
+        string,
+        { webhookUrl: string; campaignName: string; spinIds: string[] }
+      >();
+      for (const l of removedLogs) {
+        const camp = store.campaigns.find((c) => c.id === l.campaignId);
+        const wh = camp?.sheetWebhookUrl.trim();
+        if (!wh) continue;
+        const key = `${wh}::${l.campaignName}`;
+        const cur = byCamp.get(key) ?? {
+          webhookUrl: wh,
+          campaignName: l.campaignName,
+          spinIds: [],
+        };
+        cur.spinIds.push(l.id);
+        byCamp.set(key, cur);
+      }
+
       await writeLocalStore(store);
-      return { deletedCount: before - store.spinLogs.length };
+      return {
+        deletedCount: removedLogs.length,
+        sheetTargets: Array.from(byCamp.values()),
+      };
     });
   }
 
   await ensurePostgresReady();
   const sql = getSql();
-  let deletedCount = 0;
+  const deletedRows =
+    campaignId === 'ALL'
+      ? await sql`DELETE FROM spin_logs RETURNING id, campaign_id, campaign_name`
+      : await sql`
+          DELETE FROM spin_logs
+          WHERE campaign_id = ${campaignId}
+          RETURNING id, campaign_id, campaign_name
+        `;
 
   if (campaignId === 'ALL') {
-    const res = await sql`DELETE FROM spin_logs RETURNING id`;
-    deletedCount = res.length;
     if (refillStock) {
       await sql`UPDATE prizes SET remaining_qty = total_qty WHERE is_unlimited = FALSE`;
     }
@@ -1458,10 +1638,6 @@ export async function clearCampaignSpinLogs(
       voidedIds: [],
     }));
   } else {
-    const res = await sql`
-      DELETE FROM spin_logs WHERE campaign_id = ${campaignId} RETURNING id
-    `;
-    deletedCount = res.length;
     if (refillStock) {
       await sql`
         UPDATE prizes
@@ -1478,7 +1654,35 @@ export async function clearCampaignSpinLogs(
     }));
   }
 
-  return { deletedCount };
+  const campRows = await sql`SELECT id, sheet_webhook_url FROM campaigns`;
+  const webhookByCampId = new Map<string, string>();
+  for (const r of campRows) {
+    const wh = String(r.sheet_webhook_url ?? '').trim();
+    if (wh) webhookByCampId.set(String(r.id), wh);
+  }
+
+  const byCamp = new Map<
+    string,
+    { webhookUrl: string; campaignName: string; spinIds: string[] }
+  >();
+  for (const row of deletedRows) {
+    const wh = webhookByCampId.get(String(row.campaign_id));
+    if (!wh) continue;
+    const cName = String(row.campaign_name ?? '');
+    const key = `${wh}::${cName}`;
+    const cur = byCamp.get(key) ?? {
+      webhookUrl: wh,
+      campaignName: cName,
+      spinIds: [],
+    };
+    cur.spinIds.push(String(row.id));
+    byCamp.set(key, cur);
+  }
+
+  return {
+    deletedCount: deletedRows.length,
+    sheetTargets: Array.from(byCamp.values()),
+  };
 }
 
 export async function updateSpinSheetStatus(

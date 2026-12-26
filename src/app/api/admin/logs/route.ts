@@ -1,4 +1,4 @@
-import { metric } from '@vercel/functions';
+import { metric, waitUntil } from '@vercel/functions';
 import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '@/lib/auth';
 import {
@@ -7,6 +7,7 @@ import {
   voidMultipleSpinLogs,
   voidSpinLog,
 } from '@/lib/db';
+import { pushVoidToGoogleSheet } from '@/lib/sheets-sync';
 import { formatTaipeiDateTime } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -104,15 +105,29 @@ export async function DELETE(request: Request) {
     if (logId) {
       const restoreStock = searchParams.get('restoreStock') !== 'false';
       const result = await voidSpinLog(logId, restoreStock);
+      if (result.webhookUrl && result.campaignName) {
+        waitUntil(
+          pushVoidToGoogleSheet(result.webhookUrl, result.campaignName, [logId])
+        );
+      }
       metric('spin.voided', 1, { action: 'single_void', outcome: 'success' });
-      return NextResponse.json({ ok: true, ...result });
+      return NextResponse.json({ ok: true, stockRestored: result.stockRestored });
     }
 
     if (clearCampaignId) {
       const refillStock = searchParams.get('refillStock') === 'true';
       const result = await clearCampaignSpinLogs(clearCampaignId, refillStock);
+      if (result.sheetTargets.length > 0) {
+        waitUntil(
+          Promise.all(
+            result.sheetTargets.map((t) =>
+              pushVoidToGoogleSheet(t.webhookUrl, t.campaignName, t.spinIds)
+            )
+          )
+        );
+      }
       metric('spin.voided', 1, { action: 'bulk_clear', outcome: 'success' });
-      return NextResponse.json({ ok: true, ...result });
+      return NextResponse.json({ ok: true, deletedCount: result.deletedCount });
     }
 
     const body = (await request.json().catch(() => null)) as {
@@ -123,11 +138,24 @@ export async function DELETE(request: Request) {
     if (body && Array.isArray(body.logIds) && body.logIds.length > 0) {
       const restoreStock = body.restoreStock !== false;
       const result = await voidMultipleSpinLogs(body.logIds, restoreStock);
+      if (result.sheetTargets.length > 0) {
+        waitUntil(
+          Promise.all(
+            result.sheetTargets.map((t) =>
+              pushVoidToGoogleSheet(t.webhookUrl, t.campaignName, t.spinIds)
+            )
+          )
+        );
+      }
       metric('spin.voided', result.deletedCount || 1, {
         action: 'batch_void',
         outcome: 'success',
       });
-      return NextResponse.json({ ok: true, ...result });
+      return NextResponse.json({
+        ok: true,
+        deletedCount: result.deletedCount,
+        restoredUnits: result.restoredUnits,
+      });
     }
 
     return NextResponse.json({ error: '缺少欲作廢的紀錄或活動編號' }, { status: 400 });

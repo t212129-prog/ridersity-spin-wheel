@@ -13,6 +13,7 @@ import {
   Eye,
   FileSpreadsheet,
   FileText,
+  KeyRound,
   ListOrdered,
   Loader2,
   Lock,
@@ -272,6 +273,13 @@ export function AdminDashboardClient({
   );
   const [deviceSettingBusy, setDeviceSettingBusy] = useState(false);
 
+  const [showPasswordDrawer, setShowPasswordDrawer] = useState(false);
+  const [currentPwdInput, setCurrentPwdInput] = useState('');
+  const [newPwdInput, setNewPwdInput] = useState('');
+  const [confirmPwdInput, setConfirmPwdInput] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
+  const [pwdError, setPwdError] = useState<string | null>(null);
+
   const [storageMode, setStorageMode] = useState(initialStorageMode);
   const [campaigns, setCampaigns] = useState<Campaign[]>(initialCampaigns);
   const [selectedId, setSelectedId] = useState<string>(
@@ -321,6 +329,17 @@ export function AdminDashboardClient({
       // Ignore storage access errors
     }
   }, []);
+
+  // Warn before closing/reloading browser tab when there are unsaved changes (#7)
+  useEffect(() => {
+    if (!dirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [dirty]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -461,8 +480,63 @@ export function AdminDashboardClient({
   };
 
   const handleLogout = async () => {
+    if (dirty && !confirm('目前尚有未儲存的變更，確定要直接登出嗎？')) {
+      return;
+    }
     await fetch('/api/admin/auth', { method: 'DELETE' });
     setAuthenticated(false);
+  };
+
+  const handleChangeAdminPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError(null);
+    const trimmedNew = newPwdInput.trim();
+    if (!currentPwdInput) {
+      setPwdError('請輸入目前管理員密碼');
+      return;
+    }
+    if (trimmedNew.length < 4) {
+      setPwdError('新密碼長度至少需 4 個字元');
+      return;
+    }
+    if (trimmedNew !== confirmPwdInput.trim()) {
+      setPwdError('兩次輸入的新密碼不一致');
+      return;
+    }
+
+    setPwdSaving(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: currentPwdInput,
+          newPassword: trimmedNew,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setPwdError(data.error || '更新密碼失敗');
+        return;
+      }
+      if (data.deviceToken) {
+        try {
+          window.localStorage.setItem('rs_device_token', data.deviceToken);
+        } catch {
+          // Ignore storage errors
+        }
+        setDeviceAuthorized(true);
+      }
+      setCurrentPwdInput('');
+      setNewPwdInput('');
+      setConfirmPwdInput('');
+      setShowPasswordDrawer(false);
+      showToast('管理員密碼已更新生效');
+    } catch {
+      setPwdError('連線異常，請重試');
+    } finally {
+      setPwdSaving(false);
+    }
   };
 
   if (!authenticated) {
@@ -732,6 +806,12 @@ export function AdminDashboardClient({
 
   const handleDuplicateCampaign = async () => {
     if (!selectedCampaign) return;
+    if (
+      dirty &&
+      !confirm('目前有尚未儲存的變更，複製將以「上次已儲存」的內容為準，確定繼續嗎？')
+    ) {
+      return;
+    }
     setBusyAction(true);
     try {
       const res = await fetch('/api/admin/campaigns', {
@@ -863,63 +943,158 @@ export function AdminDashboardClient({
         </div>
       ) : (
         <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-5 space-y-4">
-          {/* Global Kiosk Device Authorization Lock Bar */}
-          <div className="rounded-xl border border-[#262624] bg-[#141413] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <ShieldCheck
-                className={`w-4 h-4 shrink-0 ${
-                  requireDeviceAuth ? 'text-emerald-400' : 'text-[#8f8d86]'
-                }`}
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-white flex items-center gap-2 flex-wrap">
-                  <span className="whitespace-nowrap">門市櫃檯設備鎖</span>
-                  <span className="text-[11px] font-normal text-[#8f8d86]">
-                    {requireDeviceAuth
-                      ? '僅完成授權的門市平板可啟動轉盤，防止外部訪客遠端偷抽庫存'
-                      : '目前已開放所有連線裝置直接抽獎'}
-                  </span>
+          {/* Global Kiosk Device Authorization Lock & Password Management Bar */}
+          <div className="rounded-xl border border-[#262624] bg-[#141413] overflow-hidden">
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck
+                  className={`w-4 h-4 shrink-0 ${
+                    requireDeviceAuth ? 'text-emerald-400' : 'text-[#8f8d86]'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white flex items-center gap-2 flex-wrap">
+                    <span className="whitespace-nowrap">門市櫃檯設備鎖</span>
+                    <span className="text-[11px] font-normal text-[#8f8d86]">
+                      {requireDeviceAuth
+                        ? '僅完成授權的門市平板可啟動轉盤，防止外部訪客遠端偷抽庫存'
+                        : '目前已開放所有連線裝置直接抽獎'}
+                    </span>
+                  </div>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPasswordDrawer((v) => !v);
+                    setPwdError(null);
+                  }}
+                  className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                    showPasswordDrawer
+                      ? 'border-[#e60012] bg-[#e60012]/15 text-white'
+                      : 'border-[#343330] bg-[#0b0b0a] text-[#d4d0c8] hover:bg-white/5'
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span>修改密碼</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={deviceSettingBusy}
+                  onClick={handleToggleThisDeviceAuth}
+                  className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                    deviceAuthorized
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                      : 'border-[#343330] bg-[#0b0b0a] text-[#d4d0c8] hover:bg-white/5'
+                  }`}
+                >
+                  <Tablet className="w-3.5 h-3.5 shrink-0" />
+                  <span>{deviceAuthorized ? '本機已設為櫃檯機' : '授權本機為櫃檯機'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={requireDeviceAuth}
+                  disabled={deviceSettingBusy}
+                  onClick={handleToggleRequireDeviceAuth}
+                  className="inline-flex items-center gap-2 text-xs font-bold text-[#d4d0c8] cursor-pointer select-none whitespace-nowrap"
+                >
+                  <span
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      requireDeviceAuth ? 'bg-emerald-500' : 'bg-[#343330]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                        requireDeviceAuth ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                      }`}
+                    />
+                  </span>
+                  <span>{requireDeviceAuth ? '設備鎖開啟' : '設備鎖關閉'}</span>
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                disabled={deviceSettingBusy}
-                onClick={handleToggleThisDeviceAuth}
-                className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                  deviceAuthorized
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                    : 'border-[#343330] bg-[#0b0b0a] text-[#d4d0c8] hover:bg-white/5'
-                }`}
+            {showPasswordDrawer && (
+              <form
+                onSubmit={handleChangeAdminPassword}
+                className="px-4 py-3.5 bg-[#10100f] border-t border-[#242422] space-y-3"
               >
-                <Tablet className="w-3.5 h-3.5 shrink-0" />
-                <span>{deviceAuthorized ? '本機已設為櫃檯機' : '授權本機為櫃檯機'}</span>
-              </button>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#9c9a92] mb-1">
+                      目前管理密碼
+                    </label>
+                    <input
+                      type="password"
+                      value={currentPwdInput}
+                      onChange={(e) => setCurrentPwdInput(e.target.value)}
+                      placeholder="輸入目前密碼"
+                      className="h-9 w-full rounded-lg border border-[#343330] bg-[#090908] px-3 text-xs text-white focus:border-[#e60012] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#9c9a92] mb-1">
+                      新管理密碼（至少 4 碼）
+                    </label>
+                    <input
+                      type="password"
+                      value={newPwdInput}
+                      onChange={(e) => setNewPwdInput(e.target.value)}
+                      placeholder="輸入新密碼"
+                      className="h-9 w-full rounded-lg border border-[#343330] bg-[#090908] px-3 text-xs text-white focus:border-[#e60012] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#9c9a92] mb-1">
+                      再次確認新密碼
+                    </label>
+                    <input
+                      type="password"
+                      value={confirmPwdInput}
+                      onChange={(e) => setConfirmPwdInput(e.target.value)}
+                      placeholder="再次輸入新密碼"
+                      className="h-9 w-full rounded-lg border border-[#343330] bg-[#090908] px-3 text-xs text-white focus:border-[#e60012] focus:outline-none"
+                    />
+                  </div>
+                </div>
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={requireDeviceAuth}
-                disabled={deviceSettingBusy}
-                onClick={handleToggleRequireDeviceAuth}
-                className="inline-flex items-center gap-2 text-xs font-bold text-[#d4d0c8] cursor-pointer select-none whitespace-nowrap"
-              >
-                <span
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                    requireDeviceAuth ? 'bg-emerald-500' : 'bg-[#343330]'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                      requireDeviceAuth ? 'translate-x-[18px]' : 'translate-x-[3px]'
-                    }`}
-                  />
-                </span>
-                <span>{requireDeviceAuth ? '設備鎖開啟' : '設備鎖關閉'}</span>
-              </button>
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] text-[#8f8d86]">
+                    {pwdError ? (
+                      <span className="text-red-400 font-bold">{pwdError}</span>
+                    ) : (
+                      <span>更新密碼後本機會自動保持授權，其他未重新授權裝置將立即失效。</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 ml-auto">
+                    <button
+                      type="button"
+                      disabled={pwdSaving}
+                      onClick={() => {
+                        setShowPasswordDrawer(false);
+                        setPwdError(null);
+                      }}
+                      className="h-8 inline-flex items-center rounded-lg border border-white/15 bg-black/40 hover:bg-white/10 px-3 text-xs text-zinc-300 transition cursor-pointer whitespace-nowrap"
+                    >
+                      <span>取消</span>
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={pwdSaving}
+                      className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-40 px-3.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+                    >
+                      {pwdSaving && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                      <span>確認更新密碼</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
           </div>
 
           {/* 2. Clean Horizontal Campaign Pill Bar (Replaces bulky sidebar cards) */}
@@ -1690,12 +1865,17 @@ export function AdminDashboardClient({
                 <div className="p-4 sm:p-6">
                   <AdminSheetsSection
                     campaign={selectedCampaign}
+                    totalCampaignsCount={campaigns.length}
                     webhookUrl={draftWebhookUrl}
                     onWebhookUrlChange={(val) => {
                       setDraftWebhookUrl(val);
                       setDirty(true);
                     }}
                     onSaveCampaign={handleSaveCampaign}
+                    onAppliedToAll={async () => {
+                      await reloadCampaigns(selectedCampaign.id);
+                      showToast('已將試算表網址套用至全部活動檔期');
+                    }}
                     isSaving={saving}
                   />
                 </div>

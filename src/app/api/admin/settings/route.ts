@@ -1,11 +1,20 @@
+import { metric } from '@vercel/functions';
 import { NextResponse } from 'next/server';
 import {
+  ADMIN_COOKIE_NAME,
   KIOSK_DEVICE_COOKIE_NAME,
+  createAdminSessionToken,
   createKioskDeviceToken,
+  hashAdminPassword,
   isAdminAuthenticated,
   isKioskDeviceAuthorized,
+  verifyAdminPassword,
 } from '@/lib/auth';
-import { getRequireDeviceAuth, setRequireDeviceAuth } from '@/lib/db';
+import {
+  getRequireDeviceAuth,
+  setRequireDeviceAuth,
+  setStoredAdminPasswordHash,
+} from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +38,67 @@ export async function PUT(request: Request) {
       requireDeviceAuth?: boolean;
       authorizeCurrentDevice?: boolean;
       revokeCurrentDevice?: boolean;
+      currentPassword?: string;
+      newPassword?: string;
     };
+
+    // Handle Admin Password Change
+    if (typeof body.newPassword === 'string') {
+      const currentPwd = String(body.currentPassword ?? '');
+      const nextPwd = body.newPassword.trim();
+
+      if (!(await verifyAdminPassword(currentPwd))) {
+        metric('admin.password_changed', 1, { outcome: 'invalid_current' });
+        return NextResponse.json(
+          { error: '目前密碼輸入錯誤，請重新確認' },
+          { status: 401 }
+        );
+      }
+
+      if (nextPwd.length < 4) {
+        return NextResponse.json(
+          { error: '新管理密碼長度至少需 4 個字元' },
+          { status: 400 }
+        );
+      }
+
+      const newHash = hashAdminPassword(nextPwd);
+      await setStoredAdminPasswordHash(newHash);
+
+      const [adminToken, deviceToken, requireDeviceAuth] = await Promise.all([
+        createAdminSessionToken(newHash),
+        createKioskDeviceToken(newHash),
+        getRequireDeviceAuth(),
+      ]);
+
+      metric('admin.password_changed', 1, { outcome: 'success' });
+
+      const res = NextResponse.json({
+        ok: true,
+        passwordUpdated: true,
+        requireDeviceAuth,
+        deviceAuthorized: true,
+        deviceToken,
+      });
+
+      res.cookies.set(ADMIN_COOKIE_NAME, adminToken, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 7,
+      });
+
+      res.cookies.set(KIOSK_DEVICE_COOKIE_NAME, deviceToken, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 365,
+      });
+
+      return res;
+    }
 
     if (typeof body.requireDeviceAuth === 'boolean') {
       await setRequireDeviceAuth(body.requireDeviceAuth);
@@ -38,7 +107,7 @@ export async function PUT(request: Request) {
     const requireDeviceAuth = await getRequireDeviceAuth();
 
     if (body.authorizeCurrentDevice) {
-      const deviceToken = createKioskDeviceToken();
+      const deviceToken = await createKioskDeviceToken();
       const res = NextResponse.json({
         ok: true,
         requireDeviceAuth,
