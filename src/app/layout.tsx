@@ -2,8 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import {
   Barlow_Condensed,
   Chakra_Petch,
+  Dancing_Script,
   JetBrains_Mono,
   Noto_Sans_TC,
+  Noto_Serif_TC,
 } from 'next/font/google';
 import './globals.css';
 
@@ -37,6 +39,20 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+const dancingScript = Dancing_Script({
+  subsets: ['latin'],
+  weight: ['700'],
+  variable: '--font-script',
+  display: 'swap',
+});
+
+const notoSerifTc = Noto_Serif_TC({
+  subsets: ['latin'],
+  weight: ['700', '900'],
+  variable: '--font-serif-tc',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
   title: 'RiderSity 騎域 — 門市幸運轉盤',
   description: 'RiderSity 騎域人身部品／安全帽專賣店 門市幸運抽獎轉盤系統',
@@ -63,7 +79,7 @@ export default function RootLayout({
   return (
     <html
       lang="zh-Hant"
-      className={`${notoSansTc.variable} ${barlowCondensed.variable} ${chakraPetch.variable} ${jetbrainsMono.variable}`}
+      className={`${notoSansTc.variable} ${barlowCondensed.variable} ${chakraPetch.variable} ${jetbrainsMono.variable} ${dancingScript.variable} ${notoSerifTc.variable}`}
     >
       <body className="min-h-dvh antialiased selection:bg-[#e60012] selection:text-white">
         {children}

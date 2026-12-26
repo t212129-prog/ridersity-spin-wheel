@@ -15,6 +15,10 @@ export function ThemePanelCorners({
   color,
   size = 'sm',
 }: ThemePanelCornersProps) {
+  if (styleType === 'none-flat') {
+    return null;
+  }
+
   if (styleType === 'rivets') {
     const dotCls =
       size === 'md' ? 'w-2.5 h-2.5 top-3.5' : 'w-1.5 h-1.5 top-1.5';
@@ -54,18 +58,14 @@ export function ThemePanelCorners({
             <path
               d="M1 17 V1 H17 M5 13 V5 H13 M5 9 H9 V5"
               stroke={color}
-              strokeWidth="1.6"
+              strokeWidth="1.7"
             />
           </svg>
         );
       case 'cyber-hud':
         return (
           <svg width={dim} height={dim} viewBox="0 0 18 18" fill="none">
-            <path
-              d="M1 15 V4 L4 1 H15"
-              stroke={color}
-              strokeWidth="2"
-            />
+            <path d="M1 15 V4 L4 1 H15" stroke={color} strokeWidth="2.2" />
             <rect x="4" y="4" width="3" height="3" fill={color} />
           </svg>
         );
@@ -75,20 +75,10 @@ export function ThemePanelCorners({
             <polygon points="1,1 15,1 11,4 4,4 4,11 1,15" fill={color} />
           </svg>
         );
-      case 'star-brass':
-        return (
-          <svg width={dim} height={dim} viewBox="0 0 18 18" fill="none">
-            <path d="M1 14 V1 H14" stroke={color} strokeWidth="1.5" />
-            <polygon
-              points="6,2 7.2,4.8 10,6 7.2,7.2 6,10 4.8,7.2 2,6 4.8,4.8"
-              fill={color}
-            />
-          </svg>
-        );
       case 'gothic-spike':
         return (
           <svg width={dim} height={dim} viewBox="0 0 18 18" fill="none">
-            <path d="M1 16 V1 H16" stroke={color} strokeWidth="1.6" />
+            <path d="M1 16 V1 H16" stroke={color} strokeWidth="1.8" />
             <polygon points="1,1 8,3 5,5 3,8" fill={color} />
           </svg>
         );
@@ -98,10 +88,10 @@ export function ThemePanelCorners({
             <path
               d="M1 15 V5 C1 2.5 2.5 1 5 1 H15 M5 9 C5 6.5 6.5 5 9 5"
               stroke={color}
-              strokeWidth="1.6"
+              strokeWidth="1.7"
               strokeLinecap="round"
             />
-            <circle cx="5" cy="5" r="1.5" fill={color} />
+            <circle cx="5" cy="5" r="1.6" fill={color} />
           </svg>
         );
       case 'rose-filigree':
@@ -111,7 +101,7 @@ export function ThemePanelCorners({
             <path
               d="M1 14 V4 C1 2 2 1 4 1 H14"
               stroke={color}
-              strokeWidth="1.5"
+              strokeWidth="1.6"
               strokeLinecap="round"
             />
             <path
@@ -141,9 +131,6 @@ export function ThemePanelCorners({
   );
 }
 
-/**
- * Miniature SVG Scene + Wheel Sculpture Preview Banner for Admin 8-Theme Selector Cards
- */
 export function ThemeArtPreviewBanner({
   theme,
   selected,
@@ -153,120 +140,103 @@ export function ThemeArtPreviewBanner({
 }) {
   return (
     <div
-      className="relative h-14 w-full rounded-md border px-2.5 flex items-center justify-between mb-2.5 overflow-hidden"
+      className="relative h-15 w-full rounded-md border px-2.5 flex items-center justify-between mb-2.5 overflow-hidden"
       style={{
         borderColor: theme.panel.borderColor,
-        background: `radial-gradient(ellipse 85% 90% at 30% 25%, ${theme.stage.spotPrimary} 0%, transparent 75%), linear-gradient(135deg, ${theme.stage.bgTop} 0%, ${theme.stage.bgMid} 100%)`,
+        background: theme.stage.pageBg,
       }}
     >
-      {/* Mini Theme-Specific Scenic + Wheel Hub Emblem */}
-      <svg viewBox="0 0 130 48" className="h-11 w-28 shrink-0">
+      <svg viewBox="0 0 132 52" className="h-12 w-28 shrink-0">
         {theme.id === 'classic' && (
           <>
-            <circle cx="24" cy="24" r="19" fill="#171715" stroke="#e60012" strokeWidth="2.2" />
-            <circle cx="24" cy="24" r="11" fill="#b8b5ad" stroke="#111" strokeWidth="1.2" />
-            <circle cx="24" cy="24" r="6" fill="#111" stroke="#e6b43c" strokeWidth="1" />
-            <polygon points="24,41 20,47 28,47" fill="#ff3341" />
-            <rect x="52" y="13" width="62" height="9" rx="2" fill="#21211f" stroke="#45443f" strokeWidth="1" />
-            <rect x="52" y="26" width="62" height="10" rx="2" fill="#e60012" />
+            <circle cx="24" cy="26" r="19" fill="#171715" stroke="#e60012" strokeWidth="2.2" />
+            <circle cx="24" cy="26" r="11" fill="#b8b5ad" stroke="#111" strokeWidth="1.2" />
+            <circle cx="24" cy="26" r="6" fill="#111" stroke="#e6b43c" strokeWidth="1" />
+            <polygon points="24,43 20,49 28,49" fill="#ff3341" />
+            <rect x="52" y="15" width="62" height="9" rx="2" fill="#21211f" stroke="#45443f" strokeWidth="1" />
+            <rect x="52" y="28" width="62" height="10" rx="2" fill="#e60012" />
           </>
         )}
 
         {theme.id === 'lunar-gold' && (
           <>
-            {/* Mini Gold Coin Drum Wheel + Hanging Lantern */}
-            <circle cx="24" cy="24" r="19" fill="#7f1d1d" stroke="#fbbf24" strokeWidth="2.5" />
-            <circle cx="24" cy="24" r="10" fill="#f59e0b" stroke="#fef08a" strokeWidth="1.2" />
-            <rect x="20.5" y="20.5" width="7" height="7" fill="#450a0a" stroke="#fef08a" strokeWidth="0.9" />
-            <ellipse cx="104" cy="18" rx="9" ry="8" fill="#dc2626" stroke="#fbbf24" strokeWidth="1.2" />
-            <line x1="104" y1="26" x2="104" y2="36" stroke="#fde047" strokeWidth="1.4" />
-            <rect x="50" y="27" width="42" height="9" rx="2" fill="#f59e0b" />
+            {/* Pin 1 Style: Warm Peach Sky, Red Marquee Wheel on Gold Pedestal + Gift Box */}
+            <ellipse cx="26" cy="45" rx="18" ry="4" fill="#d97706" />
+            <circle cx="26" cy="24" r="18" fill="#fff6e5" stroke="#e02d1f" strokeWidth="3.2" />
+            <circle cx="26" cy="24" r="7" fill="#fbbf24" stroke="#e02d1f" strokeWidth="1.4" />
+            <rect x="8" y="37" width="8" height="8" rx="1" fill="#dc2626" stroke="#fde047" strokeWidth="0.9" />
+            <rect x="54" y="10" width="64" height="13" rx="6" fill="#e02d1f" stroke="#fff6e5" strokeWidth="1.4" />
+            <rect x="54" y="28" width="64" height="14" rx="3" fill="#fff8eb" stroke="#e02d1f" strokeWidth="1.3" />
           </>
         )}
 
         {theme.id === 'cyber-neon' && (
           <>
-            {/* Mini Holographic Reactor + Perspective Laser Grid */}
-            <line x1="46" y1="36" x2="126" y2="36" stroke="#22d3ee" strokeWidth="1" />
-            <line x1="86" y1="22" x2="54" y2="44" stroke="#e879f9" strokeWidth="0.9" />
-            <line x1="86" y1="22" x2="118" y2="44" stroke="#22d3ee" strokeWidth="0.9" />
-            <polygon
-              points="24,4 41,14 41,34 24,44 7,34 7,14"
-              fill="#090d24"
-              stroke="#22d3ee"
-              strokeWidth="2"
-            />
-            <circle cx="24" cy="24" r="9" fill="none" stroke="#e879f9" strokeWidth="1.6" strokeDasharray="4 2" />
-            <circle cx="24" cy="24" r="4" fill="#67e8f9" />
+            <line x1="46" y1="40" x2="126" y2="40" stroke="#00f5d4" strokeWidth="1" />
+            <line x1="86" y1="24" x2="54" y2="48" stroke="#ff007f" strokeWidth="1" />
+            <line x1="86" y1="24" x2="118" y2="48" stroke="#00f5d4" strokeWidth="1" />
+            <circle cx="25" cy="25" r="18" fill="#160a38" stroke="#00f5d4" strokeWidth="2.4" />
+            <circle cx="25" cy="25" r="7" fill="#ff007f" stroke="#ffffff" strokeWidth="1" />
           </>
         )}
 
         {theme.id === 'summer-apex' && (
           <>
-            {/* Mini Sunburst Compass Wheel + Mountain Ridge */}
-            <circle cx="102" cy="14" r="9" fill="#fde047" fillOpacity="0.85" />
-            <polygon points="48,42 72,24 94,35 114,20 128,42" fill="#0c263e" stroke="#38bdf8" strokeWidth="1.1" />
-            <circle cx="24" cy="24" r="19" fill="#0284c7" stroke="#f8fafc" strokeWidth="2.4" />
-            <polygon points="24,8 27,21 40,24 27,27 24,40 21,27 8,24 21,21" fill="#ff5500" stroke="#fff" strokeWidth="0.8" />
+            <circle cx="108" cy="13" r="8" fill="#fde047" />
+            <path d="M0,44 Q66,36 132,44 L132,52 L0,52 Z" fill="#38bdf8" fillOpacity="0.6" />
+            <circle cx="26" cy="25" r="18" fill="#38bdf8" stroke="#ffffff" strokeWidth="3.2" />
+            <circle cx="26" cy="25" r="18" fill="none" stroke="#ff5e1a" strokeWidth="3.2" strokeDasharray="8 8" />
+            <circle cx="26" cy="25" r="7" fill="#fde047" stroke="#0284c7" strokeWidth="1.3" />
           </>
         )}
 
         {theme.id === 'winter-alpine' && (
           <>
-            {/* Mini Snowflake Wreath Wheel + Holly */}
-            <circle cx="24" cy="24" r="19" fill="#0f5c3e" stroke="#fde68a" strokeWidth="2.4" />
-            <circle cx="24" cy="24" r="15" fill="none" stroke="#dc2626" strokeWidth="1.6" strokeDasharray="4 3" />
-            <g stroke="#ffffff" strokeWidth="1.6">
-              <line x1="24" y1="13" x2="24" y2="35" />
-              <line x1="14.5" y1="18.5" x2="33.5" y2="29.5" />
-              <line x1="14.5" y1="29.5" x2="33.5" y2="18.5" />
-            </g>
-            <rect x="52" y="25" width="58" height="10" rx="2" fill="#c81e32" stroke="#fde68a" strokeWidth="1" />
+            {/* Pin 2 Style: Flat Mulled-Wine Poster, Cream Rim Wheel, Pine/Wine Wedges, Flat Baubles */}
+            <circle cx="112" cy="14" r="11" fill="#285263" fillOpacity="0.7" />
+            <circle cx="96" cy="44" r="12" fill="#1f4e3d" fillOpacity="0.75" />
+            <circle cx="26" cy="26" r="18" fill="#1f4e3d" stroke="#ebe1cf" strokeWidth="3.2" />
+            <path d="M26,26 L42,18 A18,18 0 0,1 42,34 Z" fill="#9e2b2c" />
+            <path d="M26,26 L10,18 A18,18 0 0,0 10,34 Z" fill="#9e2b2c" />
+            <circle cx="26" cy="26" r="7" fill="#ebe1cf" />
+            <polygon points="26,15 23,20 29,20" fill="#ebe1cf" />
           </>
         )}
 
         {theme.id === 'phantom-halloween' && (
           <>
-            {/* Mini Gothic Pumpkin Wheel + Harvest Moon & Bat */}
-            <circle cx="104" cy="17" r="10" fill="#fb923c" />
-            <path d="M94,17 Q100,12 104,16 Q108,12 114,17 Q107,19 104,22 Q101,19 94,17 Z" fill="#1e0b36" />
-            <circle cx="24" cy="24" r="19" fill="#2e1065" stroke="#ff6b00" strokeWidth="2.3" />
-            <circle cx="24" cy="24" r="9" fill="#ff6b00" />
-            <polygon points="20,22 22,19 23,22" fill="#160626" />
-            <polygon points="25,22 26,19 28,22" fill="#160626" />
-            <path d="M19,26 Q24,30 29,26" stroke="#160626" strokeWidth="1.6" fill="none" />
+            <circle cx="106" cy="16" r="10" fill="#fde047" />
+            <circle cx="26" cy="26" r="18" fill="#5b21b6" stroke="#ff7518" strokeWidth="2.8" />
+            <circle cx="26" cy="26" r="8" fill="#ff7518" stroke="#a3e635" strokeWidth="1.2" />
+            <rect x="54" y="27" width="60" height="12" rx="6" fill="#ff7518" />
           </>
         )}
 
         {theme.id === 'mid-autumn' && (
           <>
-            {/* Mini Full-Moon Astrolabe Wheel + Clouds */}
-            <circle cx="104" cy="16" r="10" fill="#fef08a" />
-            <path d="M78,25 C84,19 96,20 100,25 H118 C122,25 122,31 116,31 H78 Z" fill="#1e3f7a" stroke="#fcd34d" strokeWidth="1" />
-            <circle cx="24" cy="24" r="19" fill="#152c59" stroke="#fcd34d" strokeWidth="2.4" />
-            <circle cx="24" cy="24" r="10" fill="#fef3c7" />
-            <ellipse cx="25" cy="25" rx="4.5" ry="3" fill="#d97706" />
-            <ellipse cx="22" cy="20" rx="1.4" ry="3.2" transform="rotate(-20 22 20)" fill="#d97706" />
+            <circle cx="108" cy="15" r="10" fill="#fffbeb" />
+            <circle cx="26" cy="25" r="18" fill="#fff8e7" stroke="#f59e0b" strokeWidth="2.8" />
+            <circle cx="26" cy="25" r="7.5" fill="#fde047" />
+            <circle cx="10" cy="43" r="4.5" fill="#ffffff" />
+            <circle cx="42" cy="43" r="4.5" fill="#ffffff" />
+            <rect x="54" y="27" width="62" height="13" rx="3" fill="#fff9eb" stroke="#f59e0b" strokeWidth="1.2" />
           </>
         )}
 
         {theme.id === 'valentine-rose' && (
           <>
-            {/* Mini Rose-Gold Pearl Jewelry Wheel + Ruby Heart */}
-            <circle cx="24" cy="24" r="19" fill="#4c0519" stroke="#fecdd3" strokeWidth="2.4" />
-            <circle cx="24" cy="24" r="15" fill="none" stroke="#fff1f2" strokeWidth="1.2" strokeDasharray="2 3" />
+            <circle cx="26" cy="25" r="18" fill="#fbcfe8" stroke="#ffffff" strokeWidth="3" />
             <path
-              d="M24 31 C24 31 16 25.5 16 20.5 C16 18 18 16.5 20.2 16.5 C22 16.5 23.3 17.6 24 19 C24.7 17.6 26 16.5 27.8 16.5 C30 16.5 32 18 32 20.5 C32 25.5 24 31 24 31 Z"
-              fill="#fb7185"
-              stroke="#fff1f2"
+              d="M26 31 C26 31 19 26 19 21.5 C19 19.2 21 18 22.8 18 C24.3 18 25.4 19 26 20.2 C26.6 19 27.7 18 29.2 18 C31 18 33 19.2 33 21.5 C33 26 26 31 26 31 Z"
+              fill="#e11d48"
+              stroke="#ffffff"
               strokeWidth="1"
             />
-            <rect x="52" y="25" width="58" height="10" rx="5" fill="#e11d48" stroke="#fecdd3" strokeWidth="1" />
+            <rect x="54" y="26" width="62" height="14" rx="5" fill="#ffffff" stroke="#f43f5e" strokeWidth="1.2" />
           </>
         )}
       </svg>
 
-      {/* Right Swatch Triad & Selected Check */}
       <div className="flex flex-col items-end justify-between h-full py-1 shrink-0">
         {selected ? (
           <span
@@ -283,7 +253,7 @@ export function ThemeArtPreviewBanner({
           {theme.previewSwatches.map((hex, sIdx) => (
             <span
               key={sIdx}
-              className="w-3.5 h-3.5 rounded-full border border-white/50 shadow"
+              className="w-3.5 h-3.5 rounded-full border border-black/25 shadow"
               style={{ backgroundColor: hex }}
             />
           ))}

@@ -660,9 +660,14 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
   return (
     <div
       className="RS-paddock-bg min-h-dvh flex flex-col justify-between overflow-x-hidden relative"
-      style={themeCssVars as React.CSSProperties}
+      style={{
+        ...(themeCssVars as React.CSSProperties),
+        ...(activeTheme.id !== 'classic'
+          ? { background: activeTheme.stage.pageBg }
+          : {}),
+      }}
     >
-      {/* Full-Stage Theme Scenic Backdrop & Ambient Particles */}
+      {/* Full-Stage Theme Scenic Backdrop & Ambient Illustrations */}
       <ThemeStageBackdrop themeId={activeTheme.id} />
 
       {/* Architectural / Themed Header Bar */}
@@ -671,23 +676,31 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         style={{
           background: activeTheme.stage.headerBg,
           borderColor: activeTheme.stage.headerBorder,
-          boxShadow: '0 10px 28px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.1)',
+          color: activeTheme.stage.headerText,
+          boxShadow: activeTheme.isFlatPoster
+            ? 'none'
+            : '0 8px 24px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.14)',
         }}
       >
         <div className="flex items-stretch min-w-0">
           <div
             className="px-4 sm:px-5 flex items-center border-r shrink-0"
-            style={{ borderColor: `${activeTheme.stage.headerBorder}99` }}
+            style={{ borderColor: `${activeTheme.stage.headerBorder}66` }}
           >
             <RidersityLogo height={26} />
           </div>
 
-          <div className="hidden md:flex items-center gap-3 px-4 font-tech text-[11px] tracking-widest text-white/65">
+          <div
+            className="hidden md:flex items-center gap-3 px-4 font-tech text-[11px] tracking-widest opacity-85"
+            style={{ color: activeTheme.stage.headerText }}
+          >
             <span
-              className="inline-block w-2 h-2 rounded-[1px]"
+              className="inline-block w-2 h-2 rounded-full"
               style={{
-                backgroundColor: activeTheme.accent.hi,
-                boxShadow: `0 0 8px ${activeTheme.accent.main}`,
+                backgroundColor:
+                  activeTheme.id === 'lunar-gold' || activeTheme.id === 'valentine-rose'
+                    ? '#fde047'
+                    : activeTheme.accent.hi,
               }}
             />
             <span>{activeTheme.copy.headerTagline}</span>
@@ -781,7 +794,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           style={{
             backgroundColor: activeTheme.stage.switcherBarBg,
             borderColor: activeTheme.stage.headerBorder,
-            boxShadow: '0 8px 20px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06)',
+            boxShadow: activeTheme.isFlatPoster
+              ? 'none'
+              : activeTheme.isLightPage
+                ? '0 4px 14px rgba(0,0,0,0.06)'
+                : '0 8px 20px rgba(0,0,0,0.45)',
           }}
         >
           <div className="max-w-2xl mx-auto overflow-x-auto">
@@ -795,22 +812,32 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     type="button"
                     disabled={isSpinning || isRequesting}
                     onClick={() => handleSelectTier(tier.id)}
-                    className={`relative flex-1 min-w-[105px] max-w-[210px] rounded-[4px] px-3 py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap ${
-                      active
-                        ? 'border border-white/35'
-                        : 'text-white/75 border hover:text-white hover:brightness-110'
-                    }`}
+                    className={`relative flex-1 min-w-[105px] max-w-[210px] ${
+                      activeTheme.button.pillRadius ? 'rounded-xl' : 'rounded-[4px]'
+                    } px-3 py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap border`}
                     style={
                       active
                         ? {
                             background: tierTheme.button.gradient,
                             color: tierTheme.button.textColor,
-                            boxShadow: `0 3px 0 ${tierTheme.button.ledge}, 0 6px 16px ${tierTheme.button.glow}`,
+                            borderColor: activeTheme.isFlatPoster
+                              ? '#ebe1cf'
+                              : 'rgba(255,255,255,0.55)',
+                            boxShadow: activeTheme.isFlatPoster
+                              ? 'none'
+                              : `0 3px 0 ${tierTheme.button.ledge}, 0 6px 14px ${tierTheme.button.glow}`,
                           }
-                        : {
-                            background: activeTheme.panel.bgGradient,
-                            borderColor: activeTheme.panel.borderColor,
-                          }
+                        : activeTheme.isLightPage
+                          ? {
+                              background: '#ffffff',
+                              color: activeTheme.stage.textPrimary,
+                              borderColor: `${activeTheme.accent.main}44`,
+                            }
+                          : {
+                              background: activeTheme.panel.bgGradient,
+                              color: activeTheme.stage.textPrimary,
+                              borderColor: activeTheme.panel.borderColor,
+                            }
                     }
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -834,13 +861,15 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
       {/* Editorial Body Shell */}
       <div className="flex-1 flex items-stretch relative">
-        <aside className="hidden 2xl:flex w-10 border-r border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
-          <span className="font-tech text-[10px]">+</span>
-          <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl] rotate-180">
-            RIDERSITY MOTORCYCLE SELECT SHOP
-          </span>
-          <span className="font-tech text-[10px]">+</span>
-        </aside>
+        {activeTheme.id === 'classic' && (
+          <aside className="hidden 2xl:flex w-10 border-r border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
+            <span className="font-tech text-[10px]">+</span>
+            <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl] rotate-180">
+              RIDERSITY MOTORCYCLE SELECT SHOP
+            </span>
+            <span className="font-tech text-[10px]">+</span>
+          </aside>
+        )}
 
         {data.storageMode === 'unconfigured-vercel' ? (
           <main className="flex-1 flex items-center justify-center p-6">
@@ -886,22 +915,36 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               <div
                 className="absolute inset-0 z-20 backdrop-blur-md flex flex-col items-center p-4 sm:p-6 overflow-y-auto animate-fadeIn"
                 style={{
-                  backgroundColor: activeTheme.stage.lobbyOverlayBg,
-                  backgroundImage: `radial-gradient(ellipse 75% 45% at 50% 10%, ${activeTheme.stage.spotPrimary} 0%, transparent 72%)`,
+                  background:
+                    activeTheme.id === 'classic'
+                      ? activeTheme.stage.lobbyOverlayBg
+                      : activeTheme.stage.pageBg,
                 }}
               >
                 <ThemeStageBackdrop themeId={activeTheme.id} />
 
                 <div className="relative z-10 w-full max-w-4xl mx-auto my-auto">
                   <div className="relative flex flex-col items-center text-center pt-3 sm:pt-4 mb-7">
+                    {activeTheme.copy.scriptKicker ? (
+                      <span
+                        className="font-script -rotate-2 text-3xl sm:text-5xl mb-1"
+                        style={{ color: activeTheme.stage.textPrimary }}
+                      >
+                        {activeTheme.copy.scriptKicker}
+                      </span>
+                    ) : activeTheme.id === 'classic' ? (
+                      <div
+                        aria-hidden="true"
+                        className="RS-ghost-stroke pointer-events-none absolute -top-1 sm:-top-2 left-1/2 -translate-x-1/2 select-none font-mecha italic font-bold text-5xl sm:text-7xl leading-none tracking-widest whitespace-nowrap"
+                      >
+                        {activeTheme.copy.lobbyGhost}
+                      </div>
+                    ) : null}
+
                     <div
-                      aria-hidden="true"
-                      className="RS-ghost-stroke pointer-events-none absolute -top-1 sm:-top-2 left-1/2 -translate-x-1/2 select-none font-mecha italic font-bold text-5xl sm:text-7xl leading-none tracking-widest whitespace-nowrap"
-                    >
-                      {activeTheme.copy.lobbyGhost}
-                    </div>
-                    <div
-                      className="relative z-10 inline-flex items-center gap-2 rounded-[3px] px-3 py-0.5 font-mecha italic font-bold text-xs tracking-[0.2em] shadow mb-2.5"
+                      className={`relative z-10 inline-flex items-center gap-2 ${
+                        activeTheme.button.pillRadius ? 'rounded-full px-4 py-1' : 'rounded-[3px] px-3 py-0.5 font-mecha italic'
+                      } font-bold text-xs tracking-[0.16em] shadow-sm mb-2.5`}
                       style={{
                         background: activeTheme.button.gradient,
                         color: activeTheme.button.textColor,
@@ -909,10 +952,26 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     >
                       {activeTheme.copy.lobbyBadge}
                     </div>
-                    <h2 className="RS-silver-3d relative z-10 -skew-x-6 text-2xl sm:text-4xl font-black tracking-wide px-2">
+                    <h2
+                      className={`relative z-10 text-2xl sm:text-4xl font-black tracking-wide px-2 ${
+                        activeTheme.id === 'classic'
+                          ? 'RS-silver-3d -skew-x-6'
+                          : activeTheme.id === 'lunar-gold'
+                            ? 'RS-lunar-3d-title'
+                            : ''
+                      }`}
+                      style={
+                        activeTheme.id !== 'classic' && activeTheme.id !== 'lunar-gold'
+                          ? { color: activeTheme.stage.textPrimary }
+                          : undefined
+                      }
+                    >
                       請選擇本次消費滿額轉盤
                     </h2>
-                    <p className="relative z-10 text-xs sm:text-sm text-white/65 mt-2">
+                    <p
+                      className="relative z-10 text-xs sm:text-sm mt-2 font-medium"
+                      style={{ color: activeTheme.stage.textSecondary }}
+                    >
                       點選對應滿額門檻進入抽獎，進入後亦可隨時由上方切換列快速切換
                     </p>
                   </div>
@@ -926,6 +985,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   >
                     {kioskList.map((tier, idx) => {
                       const tierTheme = getThemeConfig(tier.themeId);
+                      const cardLight = tierTheme.isLightCard;
+                      const cardFlat = tierTheme.isFlatPoster;
                       const displayPrizes = tier.prizes.filter(
                         (p) => p.iconKey !== 'retry' && !p.label.includes('再轉')
                       );
@@ -934,27 +995,44 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           key={tier.id}
                           type="button"
                           onClick={() => handleSelectTier(tier.id)}
-                          className="RS-metal-panel relative group w-full h-full text-left rounded-lg border hover:brightness-110 p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all hover:-translate-y-1 cursor-pointer min-w-0 overflow-hidden"
+                          className={`relative group w-full h-full text-left ${
+                            cardFlat
+                              ? 'rounded-2xl border-2'
+                              : tierTheme.id === 'classic'
+                                ? 'RS-metal-panel rounded-lg border'
+                                : 'rounded-2xl border-2 shadow-lg'
+                          } p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all hover:-translate-y-1 cursor-pointer min-w-0 overflow-hidden`}
                           style={{
-                            background: tierTheme.panel.bgGradient,
+                            background: cardLight
+                              ? tierTheme.panel.screenBg
+                              : tierTheme.panel.bgGradient,
                             borderColor: tierTheme.panel.borderColor,
                           }}
                         >
-                          {tierTheme.id !== 'classic' && (
+                          {tierTheme.id !== 'classic' && !cardFlat && (
                             <ThemePanelCorners
                               styleType={tierTheme.panel.cornerStyle}
-                              color={tierTheme.panel.cornerColor}
+                              color={
+                                cardLight
+                                  ? tierTheme.accent.main
+                                  : tierTheme.panel.cornerColor
+                              }
                               size="sm"
                             />
                           )}
 
                           {/* Slot 0: Fixed-Height Tier Badge Header (28px) */}
                           <div className="h-7 flex items-center justify-between gap-2 mb-3 shrink-0">
-                            <span className="font-mecha italic text-[11px] font-bold tracking-widest text-white/60 whitespace-nowrap">
+                            <span
+                              className="font-tech text-[11px] font-bold tracking-widest whitespace-nowrap"
+                              style={{ color: tierTheme.panel.cardTextMuted }}
+                            >
                               {`TIER 0${idx + 1}`}
                             </span>
                             <span
-                              className="rounded-[3px] px-2 lg:px-2.5 py-0.5 text-[11px] lg:text-xs font-black shadow whitespace-nowrap -skew-x-3"
+                              className={`${
+                                tierTheme.button.pillRadius ? 'rounded-full' : 'rounded-[3px] -skew-x-3'
+                              } px-2.5 py-0.5 text-[11px] lg:text-xs font-black shadow-sm whitespace-nowrap`}
                               style={{
                                 background: tierTheme.button.gradient,
                                 color: tierTheme.button.textColor,
@@ -968,7 +1046,14 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           <div className="h-7 w-full flex items-center justify-start text-left overflow-hidden mb-1.5 shrink-0">
                             <h3
                               title={tier.name}
-                              className="w-full truncate pr-1 text-[15px] lg:text-[18px] font-black tracking-tight text-white -skew-x-3 transition leading-7"
+                              className={`w-full truncate pr-1 text-[15px] lg:text-[18px] font-black tracking-tight ${
+                                tierTheme.id === 'classic' ? '-skew-x-3 text-white' : ''
+                              } transition leading-7`}
+                              style={
+                                tierTheme.id !== 'classic'
+                                  ? { color: tierTheme.panel.cardTextPrimary }
+                                  : undefined
+                              }
                             >
                               <MixedMotorsportText text={tier.name} />
                             </h3>
@@ -976,14 +1061,24 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
                           {/* Slot 2: Fixed-Height Description Block — Top-Left Aligned */}
                           <div className="h-[38px] flex items-start justify-start text-left overflow-hidden mb-3.5 shrink-0">
-                            <p className="text-xs text-[#9c9a92] leading-[18px] line-clamp-2 [overflow-wrap:anywhere]">
+                            <p
+                              className="text-xs leading-[18px] line-clamp-2 [overflow-wrap:anywhere]"
+                              style={{ color: tierTheme.panel.cardTextMuted }}
+                            >
                               {tier.subtitle || ''}
                             </p>
                           </div>
 
-                          {/* Slot 3: Uniform Expandable Rewards Block — Top-Left Aligned (Sold-out items visibly tagged) */}
-                          <div className="flex-1 min-h-[96px] w-full pt-3 pb-4 border-t border-white/[0.08] flex flex-col items-start justify-start text-left">
-                            <div className="font-tech text-[10px] tracking-wider text-[#7c7a72] mb-2 shrink-0">
+                          {/* Slot 3: Uniform Expandable Rewards Block — Top-Left Aligned */}
+                          <div
+                            className={`flex-1 min-h-[96px] w-full pt-3 pb-4 border-t flex flex-col items-start justify-start text-left ${
+                              cardLight ? 'border-black/10' : 'border-white/10'
+                            }`}
+                          >
+                            <div
+                              className="font-tech text-[10px] tracking-wider mb-2 shrink-0"
+                              style={{ color: tierTheme.panel.cardTextMuted }}
+                            >
                               FEATURED REWARDS
                             </div>
                             <div className="w-full flex flex-wrap content-start items-start justify-start gap-1.5">
@@ -993,22 +1088,30 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                                 return (
                                   <span
                                     key={p.id}
-                                    className={`max-w-full inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-bold ${
+                                    className={`max-w-full inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold ${
                                       soldOut
-                                        ? 'bg-black/30 border-white/[0.06] text-[#787670]'
-                                        : 'bg-black/55 border-white/10 text-[#f2efe9]'
+                                        ? cardLight
+                                          ? 'bg-black/[0.04] border-black/10 text-black/40'
+                                          : 'bg-black/30 border-white/[0.06] text-[#787670]'
+                                        : cardLight
+                                          ? 'bg-white border-black/12 text-zinc-800 shadow-2xs'
+                                          : 'bg-black/45 border-white/15 text-[#f2efe9]'
                                     }`}
                                   >
                                     <span
-                                      className={`w-3.5 h-3.5 rounded-[2px] flex items-center justify-center shrink-0 ${
+                                      className={`w-3.5 h-3.5 rounded-[3px] flex items-center justify-center shrink-0 ${
                                         soldOut ? 'opacity-40 grayscale' : ''
                                       }`}
-                                      style={{ backgroundColor: p.color }}
+                                      style={{
+                                        backgroundColor: lightChip
+                                          ? tierTheme.accent.main
+                                          : p.color,
+                                      }}
                                     >
                                       <PrizeIcon
                                         iconKey={p.iconKey}
                                         size={10}
-                                        color={lightChip ? '#111110' : '#ffffff'}
+                                        color="#ffffff"
                                       />
                                     </span>
                                     <span
@@ -1019,7 +1122,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                                       {p.label}
                                     </span>
                                     {soldOut && (
-                                      <span className="rounded bg-red-500/20 border border-red-500/35 px-1 py-0.2 text-[9px] font-black text-[#ff6b75] shrink-0 whitespace-nowrap">
+                                      <span className="rounded bg-red-500/15 border border-red-500/35 px-1 py-0.2 text-[9px] font-black text-red-500 shrink-0 whitespace-nowrap">
                                         已完售
                                       </span>
                                     )}
@@ -1031,8 +1134,14 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
                           {/* Slot 4: Aligned Bottom Action Footer */}
                           <div
-                            className="w-full pt-3 border-t border-white/10 flex items-center justify-between text-xs font-black group-hover:!text-white transition shrink-0"
-                            style={{ color: tierTheme.accent.badgeText }}
+                            className={`w-full pt-3 border-t flex items-center justify-between text-xs font-black transition shrink-0 ${
+                              cardLight ? 'border-black/10' : 'border-white/10'
+                            }`}
+                            style={{
+                              color: cardLight
+                                ? tierTheme.accent.main
+                                : tierTheme.accent.badgeText,
+                            }}
                           >
                             <span className="whitespace-nowrap">
                               {!tier.canDraw
@@ -1091,75 +1200,147 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </div>
             )}
 
-            {/* PANE 1 (Top in Portrait / Left Full-Height Cockpit in Landscape): 3D CNC Rotor Wheel */}
-            <div className="RS-kiosk-wheel-pane w-full flex flex-col items-center">
+            {/* PANE 1: Wheel Stage (Classic CNC Rotor vs 7 Upright Illustrated/Poster Wheels) */}
+            <div className="RS-kiosk-wheel-pane relative z-10 w-full flex flex-col items-center justify-center">
               <PartialArcWheel
                 prizes={currentCampaign.prizes}
                 spinning={isSpinning}
                 targetPrizeIndex={targetPrizeIndex}
                 spinTriggerId={spinTriggerId}
                 onSpinFinish={handleWheelStop}
+                onRequestSpin={handleStartSpin}
+                canSpin={isButtonInteractive}
                 viewMode="partial-arc"
                 compactStage={hasMultiTiers}
                 themeId={activeTheme.id}
               />
             </div>
 
-            {/* PANE 2 (Bottom in Portrait / Right Arcade Console in Landscape): Title + Pit-Board + Ignition Switch */}
+            {/* PANE 2: Theme-Tailored Campaign Title Plaque + Leaderboard + Trigger Button */}
             <div className="RS-kiosk-control-pane relative z-10 w-full flex-1 flex flex-col items-center justify-between min-w-0">
-              {/* Sculpted Campaign Title Lockup */}
-              <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-3 sm:px-4 pt-3 pb-1.5 flex flex-col items-center text-center shrink-0">
-                <div
-                  aria-hidden="true"
-                  className="RS-ghost-stroke pointer-events-none absolute inset-x-0 top-0 font-mecha italic font-bold text-4xl sm:text-5xl tracking-[0.18em] leading-none overflow-hidden whitespace-nowrap"
-                >
-                  {activeTheme.copy.stageGhost}
+              {/* Theme-Tailored Campaign Title Header */}
+              {activeTheme.id === 'lunar-gold' ? (
+                /* Pin 220676450479228532 Style: Wavy Coral-Red Cloud Plaque + Thick Cream Border + 3D Outlined Title + Overlapping Gold Pill */
+                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-3 sm:px-4 pt-2 pb-3 flex flex-col items-center text-center shrink-0">
+                  <div className="relative w-full rounded-[28px] border-[4px] border-[#fff6e5] bg-gradient-to-b from-[#f04432] to-[#cc2316] px-5 pt-3 pb-5 shadow-[0_10px_24px_rgba(185,28,28,0.28)]">
+                    <h1 className="RS-lunar-3d-title RS-kiosk-title text-xl sm:text-[30px] font-black tracking-wider leading-tight text-balance [overflow-wrap:anywhere]">
+                      <MixedMotorsportText text={currentCampaign.name} />
+                    </h1>
+                    <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#fff8dc] bg-gradient-to-b from-[#ffe285] to-[#efa019] px-4 py-0.5 text-xs font-black text-[#7c1108] shadow whitespace-nowrap">
+                      {currentCampaign.tierLabel
+                        ? `${currentCampaign.tierLabel} · ${activeTheme.copy.ribbonSuffix}`
+                        : activeTheme.copy.ribbonSuffix}
+                    </div>
+                  </div>
+                  {currentCampaign.subtitle && (
+                    <p className="text-xs font-bold text-[#8c1d11] mt-4 max-w-full [overflow-wrap:anywhere] line-clamp-2">
+                      {currentCampaign.subtitle}
+                    </p>
+                  )}
                 </div>
-
-                <div className="relative flex items-center justify-center gap-3 mb-1">
-                  <span className="h-px w-10 bg-gradient-to-r from-transparent to-white/30" />
-                  <span
-                    className="rounded-[3px] font-mecha italic font-bold text-[11px] tracking-[0.16em] px-2.5 py-0.5 border border-white/25 whitespace-nowrap"
-                    style={{
-                      background: activeTheme.button.gradient,
-                      color: activeTheme.button.textColor,
-                      boxShadow: `0 4px 14px ${activeTheme.button.glow}, inset 0 1px 0 rgba(255,255,255,0.45)`,
-                    }}
-                  >
-                    {currentCampaign.tierLabel
-                      ? `${currentCampaign.tierLabel} // ${activeTheme.copy.ribbonSuffix}`
-                      : activeTheme.copy.ribbonSuffix}
+              ) : activeTheme.isFlatPoster ? (
+                /* Pin 461407924333959245 Style: Cursive "Merry Christmas" + Mustard Subtitle + Bold Flat Cream Headline */
+                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 pb-1 flex flex-col items-center text-center shrink-0">
+                  <span className="font-script -rotate-3 text-3xl sm:text-4xl text-[#ebe1cf] leading-none mb-1">
+                    {activeTheme.copy.scriptKicker}
                   </span>
-                  <span className="h-px w-10 bg-gradient-to-l from-transparent to-white/30" />
+                  <span className="text-xs font-bold tracking-[0.22em] text-[#d6a85a] mb-1">
+                    {currentCampaign.tierLabel || '12.20 - 12.31 · HOLIDAY SPECIAL'}
+                  </span>
+                  <h1 className="RS-kiosk-title text-2xl sm:text-[32px] font-black tracking-wider text-[#ebe1cf] leading-tight px-2 text-balance [overflow-wrap:anywhere]">
+                    {currentCampaign.name}
+                  </h1>
+                  {currentCampaign.subtitle && (
+                    <p className="text-xs text-[#cfa59f] mt-1 max-w-full [overflow-wrap:anywhere] line-clamp-2">
+                      {currentCampaign.subtitle}
+                    </p>
+                  )}
                 </div>
+              ) : (
+                /* Classic Motorsport vs Pastel Valentine / Sunny Summer / Guochao Mid-Autumn / Spooky Halloween / Neon Cyber */
+                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-3 sm:px-4 pt-2 pb-1.5 flex flex-col items-center text-center shrink-0">
+                  {activeTheme.id === 'classic' && (
+                    <div
+                      aria-hidden="true"
+                      className="RS-ghost-stroke pointer-events-none absolute inset-x-0 top-0 font-mecha italic font-bold text-4xl sm:text-5xl tracking-[0.18em] leading-none overflow-hidden whitespace-nowrap"
+                    >
+                      {activeTheme.copy.stageGhost}
+                    </div>
+                  )}
 
-                <h1
-                  className={`${
-                    activeTheme.id === 'lunar-gold' || activeTheme.id === 'mid-autumn'
-                      ? 'RS-jackpot-text'
-                      : 'RS-silver-3d'
-                  } RS-kiosk-title relative max-w-full ${
-                    activeTheme.id === 'lunar-gold' ||
-                    activeTheme.id === 'mid-autumn' ||
-                    activeTheme.id === 'valentine-rose'
-                      ? ''
-                      : '-skew-x-6'
-                  } text-xl sm:text-[29px] font-black tracking-wide leading-tight px-2 text-balance [overflow-wrap:anywhere]`}
-                >
-                  <MixedMotorsportText text={currentCampaign.name} />
-                </h1>
+                  {activeTheme.copy.scriptKicker && (
+                    <span
+                      className="font-script -rotate-2 text-2xl sm:text-3xl leading-none mb-1"
+                      style={{ color: activeTheme.accent.main }}
+                    >
+                      {activeTheme.copy.scriptKicker}
+                    </span>
+                  )}
 
-                {currentCampaign.subtitle && (
-                  <p className="relative text-center text-xs text-white/70 mt-0.5 font-medium tracking-wide max-w-full [overflow-wrap:anywhere] line-clamp-2">
-                    <MixedMotorsportText
-                      text={currentCampaign.subtitle}
-                      numClassName="font-mecha italic font-bold text-[#fef3c7]"
+                  <div className="relative flex items-center justify-center gap-3 mb-1">
+                    <span
+                      className="h-px w-8"
+                      style={{
+                        backgroundColor: activeTheme.isLightPage
+                          ? `${activeTheme.accent.main}44`
+                          : 'rgba(255,255,255,0.25)',
+                      }}
                     />
-                  </p>
-                )}
-              </div>
+                    <span
+                      className={`${
+                        activeTheme.button.pillRadius
+                          ? 'rounded-full px-3.5 py-0.5'
+                          : 'rounded-[3px] px-2.5 py-0.5 font-mecha italic'
+                      } font-bold text-[11px] tracking-[0.14em] whitespace-nowrap`}
+                      style={{
+                        background: activeTheme.button.gradient,
+                        color: activeTheme.button.textColor,
+                        boxShadow: `0 3px 10px ${activeTheme.button.glow}`,
+                      }}
+                    >
+                      {currentCampaign.tierLabel
+                        ? `${currentCampaign.tierLabel} · ${activeTheme.copy.ribbonSuffix}`
+                        : activeTheme.copy.ribbonSuffix}
+                    </span>
+                    <span
+                      className="h-px w-8"
+                      style={{
+                        backgroundColor: activeTheme.isLightPage
+                          ? `${activeTheme.accent.main}44`
+                          : 'rgba(255,255,255,0.25)',
+                      }}
+                    />
+                  </div>
 
-              {/* 3D Themed Winner Ticker */}
+                  <h1
+                    className={`RS-kiosk-title relative max-w-full ${
+                      activeTheme.id === 'classic'
+                        ? 'RS-silver-3d -skew-x-6'
+                        : activeTheme.id === 'mid-autumn'
+                          ? 'font-serif-tc text-[#fff8dc] drop-shadow-[0_3px_12px_rgba(180,83,9,0.5)]'
+                          : ''
+                    } text-xl sm:text-[29px] font-black tracking-wide leading-tight px-2 text-balance [overflow-wrap:anywhere]`}
+                    style={
+                      activeTheme.id !== 'classic' && activeTheme.id !== 'mid-autumn'
+                        ? { color: activeTheme.stage.textPrimary }
+                        : undefined
+                    }
+                  >
+                    <MixedMotorsportText text={currentCampaign.name} />
+                  </h1>
+
+                  {currentCampaign.subtitle && (
+                    <p
+                      className="relative text-center text-xs mt-0.5 font-bold tracking-wide max-w-full [overflow-wrap:anywhere] line-clamp-2"
+                      style={{ color: activeTheme.stage.textSecondary }}
+                    >
+                      {currentCampaign.subtitle}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Leaderboard / Prize Cabinet */}
               <div className="RS-ticker-slot w-full my-1.5">
                 <WinnerTicker
                   items={currentCampaign.recentWins}
@@ -1169,52 +1350,70 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 />
               </div>
 
-              {/* 3D Tactile Ignition / Festival Trigger Housing & Raised Keycap */}
-              <div className="RS-spin-lockup w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 flex flex-col items-center gap-2 shrink-0">
+              {/* Action Trigger Button (Classic Industrial Switch Housing vs Festive Pill / Flat Poster Button) */}
+              <div className="RS-spin-lockup w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 flex flex-col items-center gap-1.5 shrink-0">
                 {errorMsg && (
-                  <div className="w-full flex items-center justify-center gap-2 rounded border border-[#ff3341]/60 bg-gradient-to-b from-[#33080c] to-[#1f0407] px-3.5 py-2 text-xs font-bold text-[#ffd6d9] shadow-lg">
+                  <div className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#ff3341]/60 bg-[#33080c] px-3.5 py-2 text-xs font-bold text-[#ffd6d9] shadow-lg">
                     <AlertCircle className="w-4 h-4 text-[#ff4d4d] shrink-0" />
                     <span>{errorMsg}</span>
                   </div>
                 )}
 
                 <div
-                  className="relative w-full rounded-md border p-2 pb-3"
-                  style={{
-                    borderColor: activeTheme.panel.borderColor,
-                    background: activeTheme.panel.screenBg,
-                    boxShadow:
-                      'inset 0 6px 14px rgba(0,0,0,0.88), 0 1px 0 rgba(255,255,255,0.1)',
-                  }}
+                  className={
+                    activeTheme.id === 'classic'
+                      ? 'relative w-full rounded-md border p-2 pb-3'
+                      : 'relative w-full'
+                  }
+                  style={
+                    activeTheme.id === 'classic'
+                      ? {
+                          borderColor: activeTheme.panel.borderColor,
+                          background: activeTheme.panel.screenBg,
+                          boxShadow:
+                            'inset 0 6px 14px rgba(0,0,0,0.88), 0 1px 0 rgba(255,255,255,0.1)',
+                        }
+                      : undefined
+                  }
                 >
-                  <ThemePanelCorners
-                    styleType={activeTheme.panel.cornerStyle}
-                    color={activeTheme.panel.cornerColor}
-                    size="sm"
-                  />
+                  {activeTheme.id === 'classic' && (
+                    <ThemePanelCorners
+                      styleType="rivets"
+                      color="#8c8a82"
+                      size="sm"
+                    />
+                  )}
 
                   <button
                     type="button"
                     disabled={!isButtonInteractive}
                     onClick={handleStartSpin}
-                    className={`group relative w-full rounded-[5px] px-3 py-3.5 overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
+                    className={`group relative w-full ${
+                      activeTheme.button.pillRadius
+                        ? 'rounded-full py-3.5 px-6'
+                        : 'rounded-[5px] px-3 py-3.5'
+                    } overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
                       isDeviceLocked
-                        ? 'bg-gradient-to-b from-[#332919] to-[#1e180e] text-[#f3cf7a] cursor-pointer border-t border-[#e6b43c]/45 shadow-[0_5px_0_#0f0c06,0_10px_24px_rgba(0,0,0,0.65)] hover:brightness-110 active:translate-y-[3px]'
+                        ? 'bg-gradient-to-b from-[#332919] to-[#1e180e] text-[#f3cf7a] cursor-pointer border border-[#e6b43c]/50 shadow-lg hover:brightness-110'
                         : canSpin
-                          ? 'cursor-pointer border-t border-white/45 hover:brightness-108 active:translate-y-[4px]'
-                          : 'bg-gradient-to-b from-[#2c2c29] to-[#1e1e1c] text-[#787670] border-t border-white/10 shadow-[0_4px_0_#0d0d0c] cursor-not-allowed'
+                          ? activeTheme.isFlatPoster
+                            ? 'cursor-pointer border-2 border-[#ebe1cf] hover:brightness-110 active:translate-y-[2px]'
+                            : 'cursor-pointer border-t-2 border-white/60 hover:brightness-105 active:translate-y-[4px]'
+                          : 'bg-black/30 text-white/50 border border-white/10 cursor-not-allowed'
                     }`}
                     style={
                       !isDeviceLocked && canSpin
                         ? {
                             background: activeTheme.button.gradient,
                             color: activeTheme.button.textColor,
-                            boxShadow: `0 6px 0 ${activeTheme.button.ledge}, 0 14px 30px ${activeTheme.button.glow}, inset 0 1px 1px rgba(255,255,255,0.5)`,
+                            boxShadow: activeTheme.isFlatPoster
+                              ? 'none'
+                              : `0 6px 0 ${activeTheme.button.ledge}, 0 12px 26px ${activeTheme.button.glow}`,
                           }
                         : undefined
                     }
                   >
-                    {canSpin && (
+                    {canSpin && !activeTheme.isFlatPoster && (
                       <span
                         aria-hidden="true"
                         className="RS-sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-transparent via-white/30 to-transparent"
@@ -1222,11 +1421,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     )}
 
                     <div className="relative flex items-center justify-between gap-4">
-                      <span className="RS-spin-side-deco hidden sm:inline-block font-tech text-[10px] tracking-[0.2em] opacity-85 whitespace-nowrap">
+                      <span className="RS-spin-side-deco hidden sm:inline-block font-tech text-[10px] tracking-[0.18em] opacity-85 whitespace-nowrap">
                         {isDeviceLocked
                           ? 'KIOSK // LOCKED'
                           : isSpinning
-                            ? 'WHEEL // SPINNING'
+                            ? 'SPINNING...'
                             : activeTheme.copy.spinLeftDeco}
                       </span>
 
@@ -1262,34 +1461,48 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           </span>
                         ) : (
                           <>
-                            <span className="font-mecha italic font-black text-2xl sm:text-3xl tracking-[0.08em]">
+                            <span
+                              className={`${
+                                activeTheme.id === 'classic'
+                                  ? 'font-mecha italic'
+                                  : ''
+                              } font-black text-xl sm:text-2xl tracking-[0.06em]`}
+                            >
                               {activeTheme.copy.spinVerb}
                             </span>
-                            <span className="inline-block text-lg sm:text-xl font-black tracking-widest whitespace-nowrap">
+                            <span className="inline-block text-base sm:text-xl font-black tracking-widest whitespace-nowrap">
                               {activeTheme.copy.spinLabel}
                             </span>
                           </>
                         )}
                       </div>
 
-                      <span className="RS-spin-side-deco hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest -mr-[0.1em] opacity-90 whitespace-nowrap">
-                        {isDeviceLocked ? '/// AUTH' : activeTheme.copy.spinRightDeco}
+                      <span className="RS-spin-side-deco hidden sm:inline-block font-bold text-xs tracking-widest opacity-85 whitespace-nowrap">
+                        {isDeviceLocked ? 'AUTH' : activeTheme.copy.spinRightDeco}
                       </span>
                     </div>
                   </button>
                 </div>
+
+                {activeTheme.copy.footerQuote && (
+                  <div className="text-[10px] font-bold tracking-[0.22em] text-[#ebe1cf]/75 uppercase pt-0.5 text-center">
+                    {activeTheme.copy.footerQuote}
+                  </div>
+                )}
               </div>
             </div>
           </main>
         )}
 
-        <aside className="hidden 2xl:flex w-10 border-l border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
-          <span className="font-tech text-[10px]">+</span>
-          <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl]">
-            SAFETY GEAR // CASUAL RIDING LIFE
-          </span>
-          <span className="font-tech text-[10px]">+</span>
-        </aside>
+        {activeTheme.id === 'classic' && (
+          <aside className="hidden 2xl:flex w-10 border-l border-white/[0.06] bg-black/25 flex-col items-center justify-between py-6 select-none shrink-0 text-[#66645d]">
+            <span className="font-tech text-[10px]">+</span>
+            <span className="font-tech text-[10px] tracking-[0.26em] [writing-mode:vertical-rl]">
+              SAFETY GEAR // CASUAL RIDING LIFE
+            </span>
+            <span className="font-tech text-[10px]">+</span>
+          </aside>
+        )}
       </div>
 
       <WinningModal
