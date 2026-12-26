@@ -260,35 +260,50 @@
 @media (orientation: landscape) and (min-width: 960px) {
   .RS-kiosk-stage {
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
     align-items: stretch;
     padding-bottom: 0;
   }
 
   .RS-kiosk-wheel-pane {
     height: 100%;
+    min-height: 0;
     display: flex;
+    flex-direction: column;
     align-items: stretch;
   }
 
   .RS-kiosk-wheel-pane .RS-wheel-well {
+    flex: 1 1 auto;
+    width: 100%;
     height: 100%;
     min-height: 430px;
     border-bottom-width: 0;
     border-right: 1px solid #383733;
+    display: flex;
     align-items: center;
+    justify-content: center;
+    padding: 1rem;
   }
 
   .RS-kiosk-wheel-pane .RS-wheel-stage {
-    width: 100%;
-    height: 100%;
+    position: relative;
+    width: auto;
+    height: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
+  /* Pure Flexbox centering in landscape avoids all Tailwind v4 translate/absolute cascade conflicts */
   .RS-kiosk-wheel-pane .RS-wheel-disc {
-    top: 50%;
+    position: relative;
+    left: auto;
+    top: auto;
     bottom: auto;
-    transform: translate(-50%, -50%);
-    width: min(46vw, 510px, 73dvh);
+    translate: none;
+    transform: none;
+    width: min(44vw, 485px, 68dvh);
   }
 
   .RS-kiosk-wheel-pane .RS-wheel-top-fade {
@@ -300,5 +315,20 @@
     justify-content: center;
     gap: 0.65rem;
     padding: 1rem 1.25rem;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 960px) and (max-width: 1279px) {
+  .RS-kiosk-title {
+    font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+  }
+
+  .RS-spin-side-deco {
+    display: none !important;
+  }
+
+  .RS-spin-main-label {
+    margin-left: auto;
+    margin-right: auto;
   }
 }

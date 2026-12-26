@@ -408,11 +408,13 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     }
   };
 
-  const hasStock = currentCampaign?.prizes.some((p) => p.isAvailable) ?? false;
+  const canDrawNow =
+    currentCampaign?.canDraw ??
+    Boolean(currentCampaign?.prizes.some((p) => p.isAvailable));
   const canSpin =
     Boolean(currentCampaign) &&
     currentCampaign?.status === 'active' &&
-    hasStock &&
+    canDrawNow &&
     !isSpinning &&
     !isRequesting &&
     !isDeviceLocked;
@@ -423,7 +425,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     (isDeviceLocked ||
       (Boolean(currentCampaign) &&
         currentCampaign?.status === 'active' &&
-        hasStock));
+        canDrawNow));
 
   const featuredPrizeNames =
     currentCampaign?.prizes.filter((p) => p.isAvailable).map((p) => p.label) ?? [];
@@ -645,8 +647,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     }`}
                   >
                     {kioskList.map((tier, idx) => {
-                      const availablePrizes = tier.prizes.filter(
-                        (p) => p.isAvailable && p.iconKey !== 'retry'
+                      const displayPrizes = tier.prizes.filter(
+                        (p) => p.iconKey !== 'retry' && !p.label.includes('再轉')
                       );
                       return (
                         <button
@@ -682,21 +684,28 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                             </p>
                           </div>
 
-                          {/* Slot 3: Uniform Expandable Rewards Block — Top-Left Aligned */}
+                          {/* Slot 3: Uniform Expandable Rewards Block — Top-Left Aligned (Sold-out items visibly tagged) */}
                           <div className="flex-1 min-h-[96px] w-full pt-3 pb-4 border-t border-white/[0.08] flex flex-col items-start justify-start text-left">
                             <div className="font-tech text-[10px] tracking-wider text-[#7c7a72] mb-2 shrink-0">
                               FEATURED REWARDS
                             </div>
                             <div className="w-full flex flex-wrap content-start items-start justify-start gap-1.5">
-                              {availablePrizes.map((p) => {
+                              {displayPrizes.map((p) => {
                                 const lightChip = isLightHex(p.color);
+                                const soldOut = !p.isAvailable;
                                 return (
                                   <span
                                     key={p.id}
-                                    className="max-w-full inline-flex items-center gap-1 rounded bg-black/55 border border-white/10 px-2 py-1 text-[11px] font-bold text-[#f2efe9]"
+                                    className={`max-w-full inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-bold ${
+                                      soldOut
+                                        ? 'bg-black/30 border-white/[0.06] text-[#787670]'
+                                        : 'bg-black/55 border-white/10 text-[#f2efe9]'
+                                    }`}
                                   >
                                     <span
-                                      className="w-3.5 h-3.5 rounded-[2px] flex items-center justify-center shrink-0"
+                                      className={`w-3.5 h-3.5 rounded-[2px] flex items-center justify-center shrink-0 ${
+                                        soldOut ? 'opacity-40 grayscale' : ''
+                                      }`}
                                       style={{ backgroundColor: p.color }}
                                     >
                                       <PrizeIcon
@@ -705,7 +714,18 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                                         color={lightChip ? '#111110' : '#ffffff'}
                                       />
                                     </span>
-                                    <span className="truncate max-w-[165px]">{p.label}</span>
+                                    <span
+                                      className={`truncate max-w-[135px] ${
+                                        soldOut ? 'line-through' : ''
+                                      }`}
+                                    >
+                                      {p.label}
+                                    </span>
+                                    {soldOut && (
+                                      <span className="rounded bg-red-500/20 border border-red-500/35 px-1 py-0.2 text-[9px] font-black text-[#ff6b75] shrink-0 whitespace-nowrap">
+                                        已完售
+                                      </span>
+                                    )}
                                   </span>
                                 );
                               })}
@@ -714,7 +734,13 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
                           {/* Slot 4: Aligned Bottom Action Footer */}
                           <div className="w-full pt-3 border-t border-white/10 flex items-center justify-between text-xs font-black text-[#ff4755] group-hover:text-white transition shrink-0">
-                            <span className="whitespace-nowrap">進入此級距轉盤</span>
+                            <span className="whitespace-nowrap">
+                              {!tier.canDraw
+                                ? tier.haltReason === 'NORMAL_DEPLETED'
+                                  ? '一般獎已抽完 · 待補貨'
+                                  : '本級距獎項已全數抽完'
+                                : '進入此級距轉盤'}
+                            </span>
                             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform shrink-0" />
                           </div>
                         </button>
@@ -797,7 +823,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#4a4842]" />
                 </div>
 
-                <h1 className="RS-silver-3d relative max-w-full -skew-x-6 text-xl sm:text-[29px] font-black tracking-wide leading-tight px-2 [overflow-wrap:anywhere]">
+                <h1 className="RS-silver-3d RS-kiosk-title relative max-w-full -skew-x-6 text-xl sm:text-[29px] font-black tracking-wide leading-tight px-2 text-balance [overflow-wrap:anywhere]">
                   <MixedMotorsportText text={currentCampaign.name} />
                 </h1>
 
@@ -861,7 +887,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     )}
 
                     <div className="relative flex items-center justify-between gap-4">
-                      <span className="hidden sm:inline-block font-tech text-[10px] tracking-[0.22em] opacity-85 drop-shadow whitespace-nowrap">
+                      <span className="RS-spin-side-deco hidden sm:inline-block font-tech text-[10px] tracking-[0.22em] opacity-85 drop-shadow whitespace-nowrap">
                         {isDeviceLocked
                           ? 'KIOSK // LOCKED'
                           : isSpinning
@@ -869,7 +895,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                             : 'IGNITION // READY'}
                       </span>
 
-                      <div className="mx-auto sm:mx-0 flex items-baseline gap-2.5 drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)] whitespace-nowrap">
+                      <div className="RS-spin-main-label mx-auto sm:mx-0 flex items-baseline gap-2.5 drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)] whitespace-nowrap">
                         {isDeviceLocked ? (
                           <span className="inline-flex items-center gap-2 text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
                             <Lock className="w-4 h-4 shrink-0" />
@@ -893,9 +919,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           <span className="text-lg font-black tracking-wider whitespace-nowrap">
                             本檔活動已結束
                           </span>
-                        ) : !hasStock ? (
-                          <span className="text-lg font-black tracking-wider whitespace-nowrap">
-                            本檔獎項已全數抽完
+                        ) : !canDrawNow ? (
+                          <span className="text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
+                            {currentCampaign.haltReason === 'NORMAL_DEPLETED'
+                              ? '一般獎項已抽完 · 請店員補貨'
+                              : '本檔獎項已全數抽完'}
                           </span>
                         ) : (
                           <>
@@ -909,7 +937,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         )}
                       </div>
 
-                      <span className="hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest opacity-90 drop-shadow whitespace-nowrap">
+                      <span className="RS-spin-side-deco hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest opacity-90 drop-shadow whitespace-nowrap">
                         {isDeviceLocked ? '/// AUTH' : '/// GO'}
                       </span>
                     </div>
@@ -934,6 +962,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       {/* Counter Local Recent Spins Lookup Modal (#5) */}
       {showRecentHistory && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="本機近期開獎回看"
           className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
           onClick={() => setShowRecentHistory(false)}
         >
@@ -1035,6 +1066,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       {/* One-Time Store Counter Tablet Authorization Modal (#1) */}
       {showDeviceAuthModal && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="店員授權此櫃檯平板"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
           onClick={() => setShowDeviceAuthModal(false)}
         >
@@ -1093,6 +1127,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
       {showRules && currentCampaign && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="活動規則說明"
           className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
           onClick={() => setShowRules(false)}
         >

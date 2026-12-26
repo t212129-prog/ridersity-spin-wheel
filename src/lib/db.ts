@@ -4,6 +4,7 @@ import path from 'node:path';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { isKioskDeviceAuthorized } from './auth';
 import { buildDefaultSeedCampaigns } from './default-data';
+import { computePrizeProbabilities, drawPrizeWithJackpotLock } from './probability';
 import { formatKnightSeq, formatTaipeiTimeShort, getTaipeiDateKey } from './time';
 import type {
   Campaign,
@@ -66,22 +67,6 @@ function slugify(input: string): string {
   return ascii ? `${ascii}-${suffix}` : `campaign-${suffix}`;
 }
 
-function drawWeightedPrize(eligible: Prize[]): Prize {
-  const totalWeight = eligible.reduce((sum, p) => sum + Math.max(0, Number(p.weight) || 0), 0);
-  if (eligible.length === 0 || totalWeight <= 0) {
-    throw new Error('目前所有獎項皆已抽完或機率權重為 0，請通知門市人員補充庫存');
-  }
-  const rand = crypto.randomBytes(6).readUIntBE(0, 6) / 281474976710656;
-  let cursor = rand * totalWeight;
-  for (const prize of eligible) {
-    cursor -= Math.max(0, Number(prize.weight) || 0);
-    if (cursor < 0) {
-      return prize;
-    }
-  }
-  return eligible[eligible.length - 1];
-}
-
 // ============================================================================
 // Local JSON Store (for zero-config local development before Vercel deployment)
 // ============================================================================
@@ -98,7 +83,7 @@ const LOCAL_STORE_PATH = path.join(process.cwd(), '.data', 'local-store.json');
 
 let localWriteQueue: Promise<void> = Promise.resolve();
 
-async function readLocalStore(): Promise<LocalStoreData> {
+async function readLocalStoreInner(): Promise<LocalStoreData> {
   try {
     const raw = await fs.readFile(LOCAL_STORE_PATH, 'utf8');
     const parsed = JSON.parse(raw) as LocalStoreData;
@@ -137,9 +122,24 @@ async function readLocalStore(): Promise<LocalStoreData> {
   }
 }
 
+let localInitPromise: Promise<LocalStoreData> | null = null;
+async function readLocalStore(): Promise<LocalStoreData> {
+  try {
+    await fs.access(LOCAL_STORE_PATH);
+    return await readLocalStoreInner();
+  } catch {
+    if (!localInitPromise) {
+      localInitPromise = readLocalStoreInner().finally(() => {
+        localInitPromise = null;
+      });
+    }
+    return localInitPromise;
+  }
+}
+
 async function writeLocalStore(data: LocalStoreData): Promise<void> {
   await fs.mkdir(path.dirname(LOCAL_STORE_PATH), { recursive: true });
-  const tmpPath = `${LOCAL_STORE_PATH}.tmp`;
+  const tmpPath = `${LOCAL_STORE_PATH}.${crypto.randomUUID()}.tmp`;
   await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
   await fs.rename(tmpPath, LOCAL_STORE_PATH);
 }
@@ -473,6 +473,7 @@ export async function getCampaignById(id: string): Promise<Campaign | null> {
 }
 
 function toPublicCampaignItem(camp: Campaign, logs: SpinLog[]): PublicCampaignItem {
+  const prob = computePrizeProbabilities(camp.prizes);
   return {
     id: camp.id,
     slug: camp.slug,
@@ -482,6 +483,8 @@ function toPublicCampaignItem(camp: Campaign, logs: SpinLog[]): PublicCampaignIt
     subtitle: camp.subtitle,
     rulesText: camp.rulesText,
     status: camp.status,
+    canDraw: prob.canDraw,
+    haltReason: prob.haltReason,
     prizes: camp.prizes.map((p) => ({
       id: p.id,
       sortOrder: p.sortOrder,
@@ -585,6 +588,9 @@ export async function getPublicKioskPayload(
 }
 
 export async function createCampaign(input: CampaignUpsertInput): Promise<Campaign> {
+  if (!Array.isArray(input.prizes) || input.prizes.length < 2) {
+    throw new Error('轉盤至少需保留 2 個獎項');
+  }
   const mode = getStorageMode();
   const now = new Date().toISOString();
   const id = `camp_${crypto.randomUUID().slice(0, 12)}`;
@@ -595,22 +601,36 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
       ? input.sortOrder
       : all.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
 
-  const prizes: Prize[] = input.prizes.map((p, index) => ({
-    id: `prize_${crypto.randomUUID().slice(0, 10)}`,
-    campaignId: id,
-    sortOrder: index,
-    label: p.label.trim() || `獎項 ${index + 1}`,
-    description: p.description.trim() || p.label.trim() || `獎項 ${index + 1}`,
-    iconKey: p.iconKey || 'gift',
-    color: p.color || '#e60012',
-    textColor: p.textColor || '#ffffff',
-    weight: Math.max(0, Number(p.weight) || 0),
-    isUnlimited: Boolean(p.isUnlimited),
-    totalQty: Math.max(0, Math.floor(Number(p.totalQty) || 0)),
-    remainingQty: Math.max(0, Math.floor(Number(p.remainingQty) || 0)),
-    showInTicker: Boolean(p.showInTicker),
-    isJackpot: Boolean(p.isJackpot),
-  }));
+  const prizes: Prize[] = input.prizes.map((p, index) => {
+    const rawWeight = Number(p.weight);
+    const weight = Number.isFinite(rawWeight) ? Math.max(0, rawWeight) : 0;
+    const rawRem = Number(p.remainingQty);
+    const remainingQty = Number.isFinite(rawRem)
+      ? Math.max(0, Math.floor(rawRem))
+      : 0;
+    const rawTot = Number(p.totalQty);
+    const totalQty = Number.isFinite(rawTot)
+      ? Math.max(remainingQty, Math.floor(rawTot))
+      : Math.max(1, remainingQty);
+
+    return {
+      id: `prize_${crypto.randomUUID().slice(0, 10)}`,
+      campaignId: id,
+      sortOrder: index,
+      label: (p.label ?? '').trim() || `獎項 ${index + 1}`,
+      description:
+        (p.description ?? '').trim() || (p.label ?? '').trim() || `獎項 ${index + 1}`,
+      iconKey: p.iconKey || 'gift',
+      color: p.color || '#e60012',
+      textColor: p.textColor || '#ffffff',
+      weight,
+      isUnlimited: Boolean(p.isUnlimited),
+      totalQty,
+      remainingQty,
+      showInTicker: Boolean(p.showInTicker),
+      isJackpot: Boolean(p.isJackpot),
+    };
+  });
 
   const makeActive = input.isActive !== undefined ? Boolean(input.isActive) : true;
   const tierLabel = (input.tierLabel ?? '').trim();
@@ -676,24 +696,39 @@ export async function updateCampaign(
   id: string,
   input: CampaignUpsertInput
 ): Promise<Campaign> {
+  if (!Array.isArray(input.prizes) || input.prizes.length < 2) {
+    throw new Error('轉盤至少需保留 2 個獎項');
+  }
   const mode = getStorageMode();
   const now = new Date().toISOString();
 
   const normalizedPrizes = input.prizes.map((p, index) => {
     const isNewPrize = !p.id || p.id.startsWith('temp_');
+    const rawWeight = Number(p.weight);
+    const weight = Number.isFinite(rawWeight) ? Math.max(0, rawWeight) : 0;
+    const rawRem = Number(p.remainingQty);
+    const remainingQty = Number.isFinite(rawRem)
+      ? Math.max(0, Math.floor(rawRem))
+      : 0;
+    const rawTot = Number(p.totalQty);
+    const totalQty = Number.isFinite(rawTot)
+      ? Math.max(remainingQty, Math.floor(rawTot))
+      : Math.max(1, remainingQty);
+
     return {
       id: isNewPrize ? `prize_${crypto.randomUUID().slice(0, 10)}` : p.id!,
       campaignId: id,
       sortOrder: index,
-      label: p.label.trim() || `獎項 ${index + 1}`,
-      description: p.description.trim() || p.label.trim() || `獎項 ${index + 1}`,
+      label: (p.label ?? '').trim() || `獎項 ${index + 1}`,
+      description:
+        (p.description ?? '').trim() || (p.label ?? '').trim() || `獎項 ${index + 1}`,
       iconKey: p.iconKey || 'gift',
       color: p.color || '#e60012',
       textColor: p.textColor || '#ffffff',
-      weight: Math.max(0, Number(p.weight) || 0),
+      weight,
       isUnlimited: Boolean(p.isUnlimited),
-      totalQty: Math.max(0, Math.floor(Number(p.totalQty) || 0)),
-      remainingQty: Math.max(0, Math.floor(Number(p.remainingQty) || 0)),
+      totalQty,
+      remainingQty,
       showInTicker: Boolean(p.showInTicker),
       isJackpot: Boolean(p.isJackpot),
       // Only overwrite stock in DB when this prize is brand new OR manager explicitly modified its stock fields
@@ -956,10 +991,8 @@ export async function executeSpin(campaignId: string): Promise<{
         throw new Error('轉盤至少需要設定 2 個獎項才能抽獎');
       }
 
-      const eligible = sortedPrizes.filter(
-        (p) => p.weight > 0 && (p.isUnlimited || p.remainingQty > 0)
-      );
-      const chosen = drawWeightedPrize(eligible);
+      const rand01 = crypto.randomBytes(6).readUIntBE(0, 6) / 281474976710656;
+      const chosen = drawPrizeWithJackpotLock(sortedPrizes, rand01);
       const prizeIndex = sortedPrizes.findIndex((p) => p.id === chosen.id);
 
       let remainingAfterSpin: number | null = null;
@@ -1028,7 +1061,7 @@ export async function executeSpin(campaignId: string): Promise<{
   const webhookUrl = String(campRow.sheet_webhook_url ?? '').trim();
   const campaignName = String(campRow.name);
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     const prizeRows = await sql`
       SELECT * FROM prizes
       WHERE campaign_id = ${campaignId}
@@ -1039,10 +1072,8 @@ export async function executeSpin(campaignId: string): Promise<{
       throw new Error('轉盤至少需要設定 2 個獎項才能抽獎');
     }
 
-    const eligible = sortedPrizes.filter(
-      (p) => p.weight > 0 && (p.isUnlimited || p.remainingQty > 0)
-    );
-    const chosen = drawWeightedPrize(eligible);
+    const rand01 = crypto.randomBytes(6).readUIntBE(0, 6) / 281474976710656;
+    const chosen = drawPrizeWithJackpotLock(sortedPrizes, rand01);
     const prizeIndex = sortedPrizes.findIndex((p) => p.id === chosen.id);
 
     const updatedRows = await sql`
@@ -1151,7 +1182,7 @@ export async function voidSpinLog(
   if (restoreStock && row.remaining_after_spin !== null) {
     const updated = await sql`
       UPDATE prizes
-      SET remaining_qty = LEAST(GREATEST(total_qty, remaining_qty + 1), total_qty)
+      SET remaining_qty = LEAST(total_qty, GREATEST(0, remaining_qty + 1))
       WHERE id = ${String(row.prize_id)} AND is_unlimited = FALSE
       RETURNING id
     `;

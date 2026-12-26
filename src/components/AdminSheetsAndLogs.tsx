@@ -362,7 +362,7 @@ export function AdminLogsSection({
       await fetchLogs();
       await onLogsChanged?.();
       onNotify?.(
-        data.restoredPrize ? '已作廢紀錄並回補 1 件庫存' : '已作廢該筆抽獎紀錄'
+        data.stockRestored ? '已作廢紀錄並回補 1 件庫存' : '已作廢該筆抽獎紀錄'
       );
     } finally {
       setVoidingId(null);

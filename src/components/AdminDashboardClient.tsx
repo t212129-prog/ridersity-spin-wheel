@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -31,6 +32,7 @@ import { isLightHex, PartialArcWheel } from './PartialArcWheel';
 import { PRIZE_ICON_OPTIONS, PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
 import { WHEEL_COLOR_PRESETS } from '@/lib/default-data';
+import { computePrizeProbabilities } from '@/lib/probability';
 import type {
   Campaign,
   CampaignStatus,
@@ -406,14 +408,8 @@ export function AdminDashboardClient({
     );
   }
 
-  const totalConfiguredWeight = draftPrizes.reduce(
-    (sum, p) => sum + Math.max(0, Number(p.weight) || 0),
-    0
-  );
-  const activeStockWeight = draftPrizes.reduce((sum, p) => {
-    const inStock = p.isUnlimited || Number(p.remainingQty) > 0;
-    return inStock ? sum + Math.max(0, Number(p.weight) || 0) : sum;
-  }, 0);
+  const probBreakdown = computePrizeProbabilities(draftPrizes);
+  const totalConfiguredWeight = probBreakdown.totalConfiguredWeight;
   const selectedCampIdx = campaigns.findIndex((c) => c.id === selectedCampaign?.id);
 
   const updatePrizeField = <K extends keyof PrizeInput>(
@@ -424,15 +420,21 @@ export function AdminDashboardClient({
     const touchesStock =
       key === 'remainingQty' || key === 'totalQty' || key === 'isUnlimited';
     setDraftPrizes((prev) =>
-      prev.map((item, idx) =>
-        idx === index
-          ? {
-              ...item,
-              [key]: value,
-              ...(touchesStock ? { stockModified: true } : {}),
-            }
-          : item
-      )
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        const nextItem: PrizeInput = {
+          ...item,
+          [key]: value,
+          ...(touchesStock ? { stockModified: true } : {}),
+        };
+        if (key === 'remainingQty') {
+          const nextRem = Math.max(0, Math.floor(Number(value) || 0));
+          if (nextRem > nextItem.totalQty) {
+            nextItem.totalQty = nextRem;
+          }
+        }
+        return nextItem;
+      })
     );
     setDirty(true);
   };
@@ -998,15 +1000,21 @@ export function AdminDashboardClient({
                     </div>
                   )}
 
+                  {!probBreakdown.canDraw &&
+                    probBreakdown.haltReason === 'NORMAL_DEPLETED' && (
+                      <div className="rounded-xl border border-amber-500/40 bg-amber-950/35 px-4 py-3 flex items-start gap-2.5 text-xs text-amber-100">
+                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        <span>
+                          目前一般獎項庫存皆為 0：系統已自動暫停開抽以保護頭獎固定機率不被放大，請補充一般獎項庫存或將保底獎設為無限量。
+                        </span>
+                      </div>
+                    )}
+
                   {/* Clean Table-Style Accordion Rows */}
                   <div className="rounded-xl border border-[#282825] bg-[#0e0e0d] divide-y divide-[#222220] overflow-hidden">
                     {draftPrizes.map((prize, idx) => {
                       const isExpanded = expandedPrizeIdx === idx;
-                      const inStock = prize.isUnlimited || Number(prize.remainingQty) > 0;
-                      const actualProb =
-                        !inStock || activeStockWeight <= 0
-                          ? 0
-                          : (Math.max(0, Number(prize.weight) || 0) / activeStockWeight) * 100;
+                      const actualProb = probBreakdown.percentages[idx] ?? 0;
                       const lightTile = isLightHex(prize.color);
 
                       return (
@@ -1045,7 +1053,12 @@ export function AdminDashboardClient({
                                   {prize.isJackpot && (
                                     <span className="inline-flex items-center gap-1 rounded bg-[#e6b43c]/15 border border-[#e6b43c]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#f3cf7a] shrink-0 whitespace-nowrap">
                                       <Crown className="w-2.5 h-2.5 shrink-0" />
-                                      <span>頭獎</span>
+                                      <span>頭獎鎖定</span>
+                                    </span>
+                                  )}
+                                  {!prize.isUnlimited && Number(prize.remainingQty) <= 0 && (
+                                    <span className="inline-flex items-center rounded bg-red-500/15 border border-red-500/35 px-1.5 py-0.5 text-[10px] font-bold text-red-300 shrink-0 whitespace-nowrap">
+                                      已完售
                                     </span>
                                   )}
                                 </div>
@@ -1078,7 +1091,11 @@ export function AdminDashboardClient({
                                 />
                                 <span
                                   className={`w-13 text-right font-mono text-xs font-bold whitespace-nowrap ${
-                                    actualProb > 0 ? 'text-emerald-400' : 'text-red-400'
+                                    actualProb <= 0
+                                      ? 'text-red-400'
+                                      : prize.isJackpot
+                                        ? 'text-[#f3cf7a]'
+                                        : 'text-emerald-400'
                                   }`}
                                 >
                                   {actualProb.toFixed(1)}%
@@ -1234,10 +1251,10 @@ export function AdminDashboardClient({
                                   )}
                                 </div>
 
-                                {/* Grand Jackpot Effect Switch */}
+                                {/* Grand Jackpot Lock & Effect Switch */}
                                 <div className="md:col-span-2">
                                   <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
-                                    中獎特效等級
+                                    等級與機率鎖定
                                   </label>
                                   <button
                                     type="button"
@@ -1252,7 +1269,7 @@ export function AdminDashboardClient({
                                   >
                                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
                                       <Crown className="w-3.5 h-3.5 shrink-0" />
-                                      <span>{prize.isJackpot ? '頭獎金光' : '一般特效'}</span>
+                                      <span>{prize.isJackpot ? '頭獎鎖定' : '一般補位'}</span>
                                     </span>
                                     <span
                                       className={`w-2 h-2 rounded-full shrink-0 ${

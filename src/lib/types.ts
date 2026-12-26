@@ -16,6 +16,8 @@ export type CampaignStatus = 'active' | 'paused' | 'ended';
 
 export type SheetSyncStatus = 'synced' | 'pending' | 'failed' | 'skipped';
 
+export type DrawHaltReason = 'NONE' | 'ALL_DEPLETED' | 'NORMAL_DEPLETED';
+
 export interface Prize {
   id: string;
   campaignId: string;
@@ -87,6 +89,8 @@ export interface PublicCampaignItem {
   subtitle: string;
   rulesText: string;
   status: CampaignStatus;
+  canDraw: boolean;
+  haltReason: DrawHaltReason;
   prizes: Array<{
     id: string;
     sortOrder: number;
