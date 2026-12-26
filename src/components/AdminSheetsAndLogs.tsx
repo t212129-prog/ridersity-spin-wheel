@@ -289,12 +289,14 @@ interface AdminLogsSectionProps {
 
 export function AdminLogsSection({
   campaigns,
+  selectedCampaignId,
   onLogsChanged,
   onNotify,
 }: AdminLogsSectionProps) {
-  // Default to 'ALL' so test records across EVERY spend tier are immediately visible & deletable!
-  const [filterCampId, setFilterCampId] = useState<string>('ALL');
+  // Always follow the currently selected campaign tab so clearing on 6000 NEVER touches 1000/3000!
+  const [filterCampId, setFilterCampId] = useState<string>(selectedCampaignId);
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
+  const [otherCampaignsCount, setOtherCampaignsCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [voidingId, setVoidingId] = useState<string | null>(null);
@@ -310,6 +312,14 @@ export function AdminLogsSection({
   const [batchBusy, setBatchBusy] = useState(false);
   const lastClickedIdxRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    setFilterCampId(selectedCampaignId);
+    setSelectedIds(new Set());
+    setBatchConfirmMode(null);
+    setShowClearConfirm(false);
+    setConfirmRowId(null);
+  }, [selectedCampaignId]);
+
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
@@ -319,6 +329,7 @@ export function AdminLogsSection({
       const data = await res.json();
       const nextLogs = (data.logs ?? []) as AdminLogItem[];
       setLogs(nextLogs);
+      setOtherCampaignsCount(Number(data.otherCampaignsCount ?? 0));
       const validSet = new Set(nextLogs.map((l) => l.id));
       setSelectedIds((prev) => {
         const filtered = new Set<string>();
@@ -554,10 +565,15 @@ export function AdminLogsSection({
     }
   };
 
+  const selectedCampObj = campaigns.find((c) => c.id === filterCampId) ?? null;
   const selectedFilterName =
     filterCampId === 'ALL'
-      ? '全部活動'
-      : campaigns.find((c) => c.id === filterCampId)?.name || '本檔活動';
+      ? '全部活動（所有滿額轉盤）'
+      : selectedCampObj
+        ? selectedCampObj.tierLabel
+          ? `[${selectedCampObj.tierLabel}] ${selectedCampObj.name}`
+          : selectedCampObj.name
+        : '本檔活動';
 
   const csvHref =
     filterCampId === 'ALL'
@@ -620,7 +636,9 @@ export function AdminLogsSection({
               className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/15 hover:bg-red-500/25 px-3.5 text-xs font-bold text-red-200 transition cursor-pointer whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span className="whitespace-nowrap">清空全部</span>
+              <span className="whitespace-nowrap">
+                {filterCampId === 'ALL' ? '清空所有活動紀錄' : '清空本檔紀錄'}
+              </span>
             </button>
           )}
         </div>
@@ -730,7 +748,15 @@ export function AdminLogsSection({
       {showClearConfirm && logs.length > 0 && (
         <div className="mb-4 rounded-xl border border-red-500/40 bg-red-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-red-100">
-            確定刪除「<strong className="text-white">{selectedFilterName}</strong>」的全部抽獎紀錄？（前台得獎榜單與平板近期紀錄也會同步清除）
+            {filterCampId === 'ALL' ? (
+              <span>
+                注意：目前篩選為「<strong className="text-white">全部活動</strong>」，執行後將一次清空<strong>所有滿額轉盤</strong>共 {logs.length} 筆紀錄！
+              </span>
+            ) : (
+              <span>
+                確定清空「<strong className="text-white">{selectedFilterName}</strong>」共 {logs.length} 筆紀錄？（其他滿額轉盤的紀錄與庫存不會受影響）
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -744,7 +770,9 @@ export function AdminLogsSection({
               ) : (
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span>清空並補滿庫存</span>
+              <span>
+                {filterCampId === 'ALL' ? '清空全部並補滿所有庫存' : '清空本檔並補滿本檔庫存'}
+              </span>
             </button>
             <button
               type="button"
@@ -752,7 +780,7 @@ export function AdminLogsSection({
               onClick={() => handleClearLogs(false)}
               className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-3 text-xs font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
             >
-              <span>僅清空紀錄</span>
+              <span>{filterCampId === 'ALL' ? '僅清空全部紀錄' : '僅清空本檔紀錄'}</span>
             </button>
             <button
               type="button"
@@ -772,8 +800,21 @@ export function AdminLogsSection({
           <span>載入紀錄中...</span>
         </div>
       ) : logs.length === 0 ? (
-        <div className="py-14 text-center text-sm text-zinc-400">
-          目前尚無任何抽獎明細紀錄
+        <div className="py-14 text-center space-y-3">
+          <p className="text-sm text-zinc-400">
+            {filterCampId === 'ALL'
+              ? '目前所有活動皆尚無抽獎明細紀錄'
+              : `「${selectedFilterName}」目前尚無抽獎明細紀錄`}
+          </p>
+          {filterCampId !== 'ALL' && otherCampaignsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setFilterCampId('ALL')}
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3.5 text-xs font-bold text-[#ffd88a] transition cursor-pointer whitespace-nowrap"
+            >
+              <span>檢視跨檔期全部紀錄（其他轉盤共 {otherCampaignsCount} 筆）</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="overflow-x-auto -mx-2 px-2">

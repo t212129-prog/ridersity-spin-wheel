@@ -71,11 +71,17 @@ export async function GET(request: Request) {
       });
     }
 
+    const otherCampaignsCount =
+      campaignId && logs.length === 0
+        ? (await listAdminSpinLogs(undefined, 200)).length
+        : 0;
+
     return NextResponse.json({
       logs: logs.map((l) => ({
         ...l,
         formattedTime: formatTaipeiDateTime(l.createdAt),
       })),
+      otherCampaignsCount,
     });
   } catch (err) {
     return NextResponse.json(
