@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { splitMotorsportTokens } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
 import { soundEngine } from '@/lib/sound';
 import type { PrizeIconKey } from '@/lib/types';
@@ -484,45 +485,77 @@ export function PartialArcWheel({
               <g transform={`rotate(${round3(idx * sliceAngle)})`}>
                 <text
                   x="0"
-                  y="108"
+                  y="107"
                   textAnchor="middle"
                   dominantBaseline="middle"
                   fill={indexTagColor}
-                  fontSize="9"
-                  fontWeight="800"
-                  letterSpacing="1.6"
-                  style={{ fontFamily: 'var(--font-jetbrains-mono), monospace' }}
+                  fontSize="9.5"
+                  fontWeight="700"
+                  fontStyle="italic"
+                  letterSpacing="1.8"
+                  style={{ fontFamily: 'var(--font-chakra-petch), monospace' }}
                 >
                   {`NO.${String(idx + 1).padStart(2, '0')}`}
                 </text>
 
-                {!lightSlice && (
+                {/* Forward-Slanted (-6deg) Mixed Motorsport Typography with 3D Relief */}
+                <g transform="translate(0, 131.5) skewX(-6)">
                   <text
-                    x="0"
-                    y="133"
+                    x="0.8"
+                    y="1.8"
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    fill="rgba(0,0,0,0.55)"
+                    fill={lightSlice ? 'rgba(0,0,0,0.14)' : 'rgba(0,0,0,0.68)'}
                     fontSize={fontSize}
                     fontWeight="900"
-                    letterSpacing="0.6"
+                    letterSpacing="0.5"
                   >
-                    {slice.label.length > 6 ? slice.label.slice(0, 6) : slice.label}
+                    {splitMotorsportTokens(
+                      slice.label.length > 6 ? slice.label.slice(0, 6) : slice.label
+                    ).map((tok, tIdx) => (
+                      <tspan
+                        key={tIdx}
+                        fontSize={tok.isAsciiNum ? round3(fontSize * 1.2) : fontSize}
+                        fontStyle={tok.isAsciiNum ? 'italic' : 'normal'}
+                        style={
+                          tok.isAsciiNum
+                            ? { fontFamily: 'var(--font-chakra-petch), sans-serif' }
+                            : undefined
+                        }
+                      >
+                        {tok.text}
+                      </tspan>
+                    ))}
                   </text>
-                )}
 
-                <text
-                  x="0"
-                  y="131.5"
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fill={inkColor}
-                  fontSize={fontSize}
-                  fontWeight="900"
-                  letterSpacing="0.6"
-                >
-                  {slice.label.length > 6 ? slice.label.slice(0, 6) : slice.label}
-                </text>
+                  <text
+                    x="0"
+                    y="0"
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fill={inkColor}
+                    fontSize={fontSize}
+                    fontWeight="900"
+                    letterSpacing="0.5"
+                  >
+                    {splitMotorsportTokens(
+                      slice.label.length > 6 ? slice.label.slice(0, 6) : slice.label
+                    ).map((tok, tIdx) => (
+                      <tspan
+                        key={tIdx}
+                        fontSize={tok.isAsciiNum ? round3(fontSize * 1.2) : fontSize}
+                        fontStyle={tok.isAsciiNum ? 'italic' : 'normal'}
+                        style={
+                          tok.isAsciiNum
+                            ? { fontFamily: 'var(--font-chakra-petch), sans-serif' }
+                            : undefined
+                        }
+                      >
+                        {tok.text}
+                      </tspan>
+                    ))}
+                  </text>
+                </g>
 
                 <line
                   x1="-15"

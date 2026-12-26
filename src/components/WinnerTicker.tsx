@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { MixedMotorsportText } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
 import type { PublicTickerItem } from '@/lib/types';
 
@@ -107,7 +108,10 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
                       </span>
 
                       <span className="rounded-[2px] bg-gradient-to-b from-[#faf8f3] to-[#dcd8ce] text-[#0e0e0d] px-1.5 py-0.5 text-[11px] font-black tracking-wide shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap shrink-0">
-                        {item.displayTitle}
+                        <MixedMotorsportText
+                          text={item.displayTitle}
+                          numClassName="font-mecha italic font-bold"
+                        />
                       </span>
 
                       <span
@@ -135,8 +139,8 @@ export function WinnerTicker({ items, featuredPrizes = [] }: WinnerTickerProps) 
                       </span>
                     </div>
 
-                    <span className="font-display italic font-bold text-xs tracking-wider text-[#f0c050] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap shrink-0">
-                      {item.prizeLabel}
+                    <span className="font-mecha italic font-bold text-xs tracking-wider text-[#f0c050] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] whitespace-nowrap shrink-0">
+                      <MixedMotorsportText text={item.prizeLabel} />
                     </span>
                   </div>
                 ))}

@@ -3,6 +3,8 @@
 import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { ArrowRight, RotateCw } from 'lucide-react';
+import { isLightHex } from './PartialArcWheel';
+import { MixedMotorsportText } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
 import type { PrizeIconKey } from '@/lib/types';
 
@@ -31,16 +33,36 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
   useEffect(() => {
     if (!winData) return;
 
-    const colors = ['#e60012', '#f2efe9', '#ff4d00', '#e6b43c'];
+    const colors = ['#e60012', '#ffd166', '#ff4d00', '#ffffff'];
     confetti({
-      particleCount: 90,
-      spread: 75,
-      origin: { y: 0.54 },
+      particleCount: 95,
+      spread: 80,
+      origin: { y: 0.52 },
       colors,
-      shapes: ['square'],
-      scalar: 1.08,
+      scalar: 1.12,
       zIndex: 9999,
     });
+
+    const sideBurst = setTimeout(() => {
+      confetti({
+        particleCount: 45,
+        angle: 60,
+        spread: 55,
+        origin: { x: 0.08, y: 0.62 },
+        colors,
+        zIndex: 9999,
+      });
+      confetti({
+        particleCount: 45,
+        angle: 120,
+        spread: 55,
+        origin: { x: 0.92, y: 0.62 },
+        colors,
+        zIndex: 9999,
+      });
+    }, 200);
+
+    return () => clearTimeout(sideBurst);
   }, [winData]);
 
   if (!winData) return null;
@@ -48,166 +70,246 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
   const isRetry =
     winData.prize.iconKey === 'retry' || winData.prize.label.includes('再轉');
 
-  const stampBg =
-    winData.prize.color.toLowerCase() === '#f2efe9'
-      ? '#e60012'
-      : winData.prize.color;
+  const rawColor = winData.prize.color;
+  const jewelColor = isLightHex(rawColor) ? '#e60012' : rawColor;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/88 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md overflow-y-auto"
       role="dialog"
       aria-modal="true"
     >
-      {/* Volumetric Spotlight + Rotating Radial God-Rays Behind Ticket */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+      {/* 1. Multi-Layer Volumetric Stage God-Rays & Crimson-Gold Backlight Aura */}
+      <div className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden">
+        {/* Core Warm Volumetric Spotlight */}
         <div
-          className="w-[560px] h-[560px] rounded-full blur-3xl opacity-45"
+          className="w-[620px] h-[620px] rounded-full blur-3xl opacity-65"
           style={{
             background:
-              'radial-gradient(circle, rgba(230,0,18,0.6) 0%, rgba(230,180,60,0.28) 45%, transparent 72%)',
+              'radial-gradient(circle, rgba(230,0,18,0.62) 0%, rgba(255,165,30,0.32) 38%, rgba(230,0,18,0.08) 65%, transparent 78%)',
           }}
         />
+
+        {/* Outer Clockwise Crimson-Gold Conic Light Beams */}
         <div
-          className="absolute w-[720px] h-[720px] rounded-full opacity-25 RS-spin-slow"
+          className="absolute w-[880px] h-[880px] rounded-full opacity-35 RS-spin-slow"
           style={{
             background:
-              'repeating-conic-gradient(from 0deg, rgba(255,77,0,0.5) 0deg 10deg, transparent 10deg 24deg, rgba(242,239,233,0.35) 24deg 32deg, transparent 32deg 48deg)',
-            maskImage: 'radial-gradient(circle, black 18%, transparent 66%)',
-            WebkitMaskImage: 'radial-gradient(circle, black 18%, transparent 66%)',
+              'repeating-conic-gradient(from 0deg, rgba(255,60,40,0.55) 0deg 9deg, transparent 9deg 24deg, rgba(255,212,110,0.45) 24deg 31deg, transparent 31deg 45deg)',
+            maskImage: 'radial-gradient(circle, black 12%, transparent 66%)',
+            WebkitMaskImage: 'radial-gradient(circle, black 12%, transparent 66%)',
+          }}
+        />
+
+        {/* Inner Counter-Clockwise Fine Starlight Beams */}
+        <div
+          className="absolute w-[640px] h-[640px] rounded-full opacity-28 RS-spin-reverse-slow"
+          style={{
+            background:
+              'repeating-conic-gradient(from 15deg, rgba(255,245,215,0.5) 0deg 4deg, transparent 4deg 30deg)',
+            maskImage: 'radial-gradient(circle, black 16%, transparent 62%)',
+            WebkitMaskImage: 'radial-gradient(circle, black 16%, transparent 62%)',
           }}
         />
       </div>
 
-      {/* Tactile Embossed Paper Stock Perforated Winner Pass */}
-      <div
-        className="relative w-full max-w-[436px] text-[#111110] border-2 border-[#111110] animate-ticketDrop"
-        style={{
-          background: 'linear-gradient(165deg, #fbf9f4 0%, #f1ede3 55%, #e5dfd2 100%)',
-          boxShadow:
-            '0 32px 80px rgba(0,0,0,0.92), 0 0 50px rgba(230,0,18,0.28), inset 0 1px 0 rgba(255,255,255,0.9)',
-        }}
-      >
-        {/* Top Hazard Racing Strip */}
-        <div className="h-2.5 w-full RS-hazard-strip border-b-2 border-[#111110]" />
-
-        {/* Ticket Top Metadata Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-[#111110]/20 bg-gradient-to-b from-[#ece8de] to-[#e2ddd1]">
-          <div className="flex items-center gap-2">
-            <span className="bg-gradient-to-b from-[#ff2938] to-[#c4000f] text-white font-display italic font-extrabold text-xs tracking-[0.18em] px-2 py-0.5 shadow-[0_2px_4px_rgba(230,0,18,0.35)] whitespace-nowrap">
-              WINNER PASS
-            </span>
-            <span className="font-tech text-xs font-bold text-[#111110] whitespace-nowrap">
-              {winData.record.displayTitle}
-            </span>
-          </div>
-          <span className="font-tech text-[11px] text-[#57554f] whitespace-nowrap">
-            {winData.record.spinTimeFormatted}
-          </span>
-        </div>
-
-        {/* Main Ticket Body */}
-        <div className="px-6 pt-6 pb-5 flex items-stretch gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="font-tech text-[10px] tracking-[0.22em] text-[#6e6b64] uppercase mb-1">
-              RIDERSITY IN-STORE REWARD
-            </div>
-
-            {/* 3D Embossed Prize Icon Stamp + Huge Headline */}
-            <div className="flex items-center gap-3.5 my-3">
-              <div
-                className="w-16 h-16 shrink-0 border-2 border-[#111110] flex items-center justify-center relative"
-                style={{
-                  background: `linear-gradient(145deg, ${stampBg}, ${stampBg}dd)`,
-                  boxShadow:
-                    '4px 4px 0 #111110, inset 0 2px 1px rgba(255,255,255,0.35)',
-                }}
-              >
-                <PrizeIcon
-                  iconKey={winData.prize.iconKey}
-                  size={34}
-                  color={
-                    winData.prize.color.toLowerCase() === '#e6b43c'
-                      ? '#111110'
-                      : '#ffffff'
-                  }
-                />
-              </div>
-
-              <div className="min-w-0">
-                <div className="text-3xl sm:text-4xl font-black tracking-tight text-[#111110] leading-none drop-shadow-[0_1px_0_rgba(255,255,255,0.8)]">
-                  {winData.prize.label}
-                </div>
-                <div className="mt-1.5 inline-block bg-[#111110] text-[#f4f1ea] font-tech text-[10px] tracking-widest px-1.5 py-0.5 shadow-sm">
-                  VERIFIED // 現場即兌
-                </div>
-              </div>
-            </div>
-
-            {/* Debossed Letterpress Spec Box */}
+      {/* 2. 3D Sculpted Forged-Metal & Gold-Beveled Trophy Slab Card */}
+      <div className="relative w-full max-w-[460px] my-auto pt-10 animate-trophyReveal">
+        {/* Metallic Gradient Outer Armor Rim (2px Bevel) */}
+        <div
+          className="relative rounded-2xl p-[2px]"
+          style={{
+            background:
+              'linear-gradient(145deg, #ffe59e 0%, #ff3341 28%, #3a3833 58%, #e6b43c 85%, #fff2c6 100%)',
+            boxShadow:
+              '0 38px 95px rgba(0,0,0,0.96), 0 0 75px rgba(230,0,18,0.42), 0 0 28px rgba(230,180,60,0.25)',
+          }}
+        >
+          {/* Main Forged Carbon & Anodized Dark Chassis */}
+          <div
+            className="relative rounded-[14px] px-6 pt-16 pb-6 overflow-hidden"
+            style={{
+              background:
+                'radial-gradient(ellipse 90% 55% at 50% 0%, rgba(230,0,18,0.34) 0%, rgba(255,170,40,0.1) 42%, transparent 75%), linear-gradient(175deg, #232120 0%, #131211 46%, #090908 100%)',
+              boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.35), inset 0 -12px 28px rgba(0,0,0,0.85)',
+            }}
+          >
+            {/* Animated Diagonal Holographic / Brushed Foil Light Sweep */}
             <div
-              className="mt-4 border-[1.5px] border-[#111110] bg-[#fcfbf8] px-3.5 py-3"
+              aria-hidden="true"
+              className="RS-sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-36 bg-gradient-to-r from-transparent via-white/[0.11] to-transparent"
+            />
+
+            {/* Inner Architectural Gold-Tinted Hairline Frame */}
+            <div className="pointer-events-none absolute inset-2.5 rounded-[10px] border border-[#ffd88a]/15" />
+
+            {/* 4 Machined 3D Chrome Corner Bolts */}
+            <span className="pointer-events-none absolute top-4 left-4 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#ffffff] via-[#8f8d85] to-[#1a1a18] shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
+            <span className="pointer-events-none absolute top-4 right-4 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#ffffff] via-[#8f8d85] to-[#1a1a18] shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
+            <span className="pointer-events-none absolute bottom-4 left-4 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#ffffff] via-[#8f8d85] to-[#1a1a18] shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
+            <span className="pointer-events-none absolute bottom-4 right-4 w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#ffffff] via-[#8f8d85] to-[#1a1a18] shadow-[0_2px_4px_rgba(0,0,0,0.9)]" />
+
+            {/* Giant Outlined Ghost Watermark Typography in Background */}
+            <div
+              aria-hidden="true"
+              className="RS-ghost-stroke-gold pointer-events-none absolute top-11 inset-x-0 text-center font-mecha italic font-bold text-[74px] sm:text-[86px] leading-none tracking-wider"
+            >
+              JACKPOT
+            </div>
+
+            {/* Top Serial & Timestamp Telemetry Ribbon */}
+            <div className="relative flex items-center justify-center mb-4">
+              <div
+                className="inline-flex items-center gap-2.5 rounded-full border border-[#ffd88a]/30 bg-black/65 px-3.5 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_6px_16px_rgba(0,0,0,0.6)]"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#ff3341] shadow-[0_0_8px_#ff3341]" />
+                <MixedMotorsportText
+                  text={winData.record.displayTitle}
+                  className="text-xs font-black text-[#ffd88a] whitespace-nowrap"
+                />
+                <span className="text-white/20">|</span>
+                <span className="font-tech text-[11px] text-[#a3a097] whitespace-nowrap">
+                  {winData.record.spinTimeFormatted}
+                </span>
+              </div>
+            </div>
+
+            {/* Expressive Kicker Label */}
+            <div className="relative text-center mb-1.5">
+              <span className="font-mecha italic font-bold text-xs tracking-[0.28em] text-[#ff5964] drop-shadow-[0_0_10px_rgba(230,0,18,0.65)]">
+                /// WINNER REWARD UNLOCKED ///
+              </span>
+            </div>
+
+            {/* HERO 3D EXTRUDED METALLIC PRIZE HEADLINE (Slanted + Mixed Chakra Petch Numerals) */}
+            <div className="relative text-center my-2 px-2">
+              <h2 className="RS-jackpot-text inline-block -skew-x-6 text-4xl sm:text-[52px] font-black tracking-wide leading-[1.12] py-1">
+                <MixedMotorsportText
+                  text={winData.prize.label}
+                  numClassName="font-mecha italic font-bold text-[1.18em] tracking-tight mr-[0.04em]"
+                />
+              </h2>
+            </div>
+
+            {/* 3D Recessed Dark-Glass Specification Plaque */}
+            <div
+              className="relative mt-4 mb-6 rounded-xl border border-white/15 px-4 py-4 text-center overflow-hidden"
               style={{
-                boxShadow: 'inset 0 2px 5px rgba(0,0,0,0.08), 0 1px 0 rgba(255,255,255,0.9)',
+                background:
+                  'linear-gradient(180deg, rgba(6,6,5,0.92) 0%, rgba(16,15,14,0.95) 100%)',
+                boxShadow:
+                  'inset 0 6px 18px rgba(0,0,0,0.95), 0 1px 0 rgba(255,255,255,0.14)',
               }}
             >
-              <div className="font-tech text-[10px] text-[#7a7770] tracking-wider mb-0.5">
-                PRIZE SPECIFICATION
+              {/* Left & Right Illuminated Edge Bars */}
+              <span className="pointer-events-none absolute inset-y-2.5 left-1.5 w-1 rounded-full bg-gradient-to-b from-[#ffd88a] via-[#e60012] to-[#780008] shadow-[0_0_10px_rgba(230,0,18,0.8)]" />
+              <span className="pointer-events-none absolute inset-y-2.5 right-1.5 w-1 rounded-full bg-gradient-to-b from-[#ffd88a] via-[#e60012] to-[#780008] shadow-[0_0_10px_rgba(230,0,18,0.8)]" />
+
+              <div className="font-mecha italic text-[10px] tracking-[0.24em] text-[#9e9a90] uppercase mb-1">
+                OFFICIAL STORE VOUCHER · 現場即刻兌換
               </div>
-              <div className="text-sm sm:text-base font-bold text-[#111110] leading-snug">
-                {winData.prize.description || winData.prize.label}
+              <div className="text-base sm:text-lg font-bold text-[#f7f4ed] tracking-wide leading-snug px-2">
+                <MixedMotorsportText text={winData.prize.description || winData.prize.label} />
               </div>
             </div>
-          </div>
 
-          {/* Decorative Vertical Vector Barcode Rail */}
-          <div className="hidden sm:flex flex-col items-center justify-between pl-3 border-l border-[#111110]/20 select-none shrink-0">
-            <svg width="26" height="118" viewBox="0 0 26 118" aria-hidden="true">
-              {[0, 5, 8, 14, 18, 24, 28, 35, 39, 43, 50, 55, 62, 66, 72, 78, 83, 90, 95, 102, 106, 112].map(
-                (y, i) => (
-                  <rect
-                    key={y}
-                    x="2"
-                    y={y}
-                    width="22"
-                    height={i % 3 === 0 ? 3 : 1.5}
-                    fill="#111110"
-                  />
-                )
-              )}
-            </svg>
-            <span className="font-tech text-[9px] tracking-widest text-[#6e6b64] [writing-mode:vertical-rl]">
-              {winData.record.id.slice(-8).toUpperCase()}
-            </span>
+            {/* 3D Extruded Mechanical Redemption Trigger Button */}
+            <button
+              type="button"
+              onClick={onClose}
+              className="group relative w-full rounded-xl px-6 py-4 overflow-hidden transition-all duration-100 cursor-pointer select-none bg-gradient-to-b from-[#ff424e] via-[#e60012] to-[#99000b] text-white border-t border-white/45 shadow-[0_6px_0_#4f0005,0_16px_32px_rgba(230,0,18,0.55),inset_0_1px_1px_rgba(255,255,255,0.5)] hover:brightness-110 active:translate-y-[4px] active:shadow-[0_2px_0_#4f0005,0_8px_16px_rgba(230,0,18,0.45)] whitespace-nowrap"
+            >
+              <span
+                aria-hidden="true"
+                className="RS-sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+              />
+              <span className="relative flex items-center justify-center gap-3 text-base sm:text-lg font-black tracking-widest drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)] whitespace-nowrap">
+                {isRetry ? (
+                  <>
+                    <RotateCw className="w-5 h-5 shrink-0" />
+                    <span className="-skew-x-6 inline-block whitespace-nowrap">
+                      好運加碼 · 立即免費再轉一次
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="-skew-x-6 inline-block whitespace-nowrap">
+                      現場核銷完成 · 下一位騎士
+                    </span>
+                    <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform shrink-0" />
+                  </>
+                )}
+              </span>
+            </button>
           </div>
         </div>
 
-        {/* Perforated Tear-Off Divider with Semicircular Ticket Punch Cutouts */}
-        <div className="relative flex items-center my-1">
-          <div className="-ml-[13px] w-6 h-6 rounded-full bg-[#070707] border-r-2 border-[#111110] shrink-0" />
-          <div className="flex-1 border-t-2 border-dashed border-[#111110]/35" />
-          <div className="-mr-[13px] w-6 h-6 rounded-full bg-[#070707] border-l-2 border-[#111110] shrink-0" />
-        </div>
-
-        {/* Bottom 3D Tactile Verification Button */}
-        <div className="p-5 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full flex items-center justify-between bg-gradient-to-b from-[#262624] to-[#0f0f0e] hover:from-[#ff2938] hover:to-[#c9000f] active:translate-y-[2px] text-[#f4f1ea] px-5 py-3.5 font-black text-base tracking-wider transition-all cursor-pointer shadow-[0_4px_0_#e60012,0_10px_20px_rgba(0,0,0,0.28)] active:shadow-[0_2px_0_#e60012] border-2 border-[#111110] whitespace-nowrap"
+        {/* 3. Floating 3D Winged Brake-Rotor Trophy Medallion Straddling the Top Crest */}
+        <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-64 h-28 flex items-center justify-center">
+          {/* Left & Right Sculpted 3D Metallic RiderSity Speed-Wings */}
+          <svg
+            viewBox="0 0 260 90"
+            className="absolute inset-0 w-full h-full drop-shadow-[0_10px_16px_rgba(0,0,0,0.85)]"
+            aria-hidden="true"
           >
-            <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
-              {isRetry ? (
-                <>
-                  <RotateCw className="w-5 h-5 shrink-0" />
-                  <span className="whitespace-nowrap">好運加碼 — 立即免費再轉一次</span>
-                </>
-              ) : (
-                <span className="whitespace-nowrap">現場核銷完成 — 下一位騎士</span>
-              )}
-            </span>
-            <ArrowRight className="w-5 h-5 shrink-0" />
-          </button>
+            <defs>
+              <linearGradient id="wingGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#fff3c4" />
+                <stop offset="48%" stopColor="#e6b43c" />
+                <stop offset="100%" stopColor="#7d5608" />
+              </linearGradient>
+              <linearGradient id="wingRedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#ff4d5a" />
+                <stop offset="50%" stopColor="#e60012" />
+                <stop offset="100%" stopColor="#6e0007" />
+              </linearGradient>
+            </defs>
+            {/* Left Wing */}
+            <polygon points="8,24 82,34 76,43 18,35" fill="url(#wingGoldGrad)" />
+            <polygon points="18,39 80,47 74,55 28,49" fill="url(#wingRedGrad)" />
+            <polygon points="32,53 78,59 73,66 42,62" fill="url(#wingGoldGrad)" />
+            {/* Right Wing */}
+            <polygon points="252,24 178,34 184,43 242,35" fill="url(#wingGoldGrad)" />
+            <polygon points="242,39 180,47 186,55 232,49" fill="url(#wingRedGrad)" />
+            <polygon points="228,53 182,59 187,66 218,62" fill="url(#wingGoldGrad)" />
+          </svg>
+
+          {/* Expanding Pulse Halo Ring */}
+          <div
+            className="RS-pulse-ring absolute w-24 h-24 rounded-full border-2 border-[#ffd88a]/60"
+          />
+
+          {/* 3D Multi-Bevel Medallion Core */}
+          <div
+            className="relative w-24 h-24 rounded-full p-[3px] flex items-center justify-center"
+            style={{
+              background:
+                'linear-gradient(145deg, #fff5cf 0%, #e6b43c 45%, #6e4c06 80%, #ffe599 100%)',
+              boxShadow:
+                '0 14px 28px rgba(0,0,0,0.9), 0 0 30px rgba(230,0,18,0.6)',
+            }}
+          >
+            <div
+              className="relative w-full h-full rounded-full border-2 border-black/80 flex items-center justify-center overflow-hidden"
+              style={{
+                background: `radial-gradient(circle at 35% 28%, #ff6b75 0%, ${jewelColor} 48%, #1c0305 100%)`,
+                boxShadow: 'inset 0 3px 6px rgba(255,255,255,0.5), inset 0 -6px 12px rgba(0,0,0,0.75)',
+              }}
+            >
+              {/* Top Glass Crescent Specular Highlight */}
+              <div
+                className="absolute -top-3 inset-x-2 h-9 rounded-full opacity-45"
+                style={{
+                  background: 'linear-gradient(180deg, rgba(255,255,255,0.9) 0%, transparent 100%)',
+                }}
+              />
+              <PrizeIcon
+                iconKey={winData.prize.iconKey}
+                size={42}
+                color={rawColor.toLowerCase() === '#e6b43c' ? '#111110' : '#ffffff'}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </div>

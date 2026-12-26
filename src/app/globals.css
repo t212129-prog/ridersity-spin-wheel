@@ -23,8 +23,47 @@
   font-family: var(--font-barlow-condensed), var(--font-noto-sans-tc), sans-serif;
 }
 
+.font-mecha {
+  font-family: var(--font-chakra-petch), var(--font-noto-sans-tc), sans-serif;
+}
+
 .font-tech {
   font-family: var(--font-jetbrains-mono), monospace;
+}
+
+/* Hollow Outlined Poster Ghost Watermark Typography */
+.RS-ghost-stroke {
+  color: transparent;
+  -webkit-text-stroke: 1.2px rgba(242, 239, 233, 0.08);
+  user-select: none;
+}
+
+.RS-ghost-stroke-gold {
+  color: transparent;
+  -webkit-text-stroke: 1.4px rgba(255, 210, 110, 0.13);
+  user-select: none;
+}
+
+/* 3D Extruded Metallic Prize Headline */
+.RS-jackpot-text {
+  background: linear-gradient(180deg, #ffffff 0%, #fff4d2 44%, #f0b93e 82%, #b87b10 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter:
+    drop-shadow(0 3px 0 #3d0a04)
+    drop-shadow(0 7px 18px rgba(230, 0, 18, 0.55));
+}
+
+/* 3D Extruded Silver-Bone Motorsport Title */
+.RS-silver-3d {
+  background: linear-gradient(180deg, #ffffff 0%, #f3efe6 52%, #9e9a90 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter:
+    drop-shadow(0 2px 0 #050505)
+    drop-shadow(0 6px 16px rgba(0, 0, 0, 0.85));
 }
 
 @keyframes rsTickerScroll {
@@ -55,23 +94,55 @@
   }
 }
 
-.RS-spin-slow {
-  animation: rsSpinSlow 26s linear infinite;
+@keyframes rsSpinReverseSlow {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
 }
 
-@keyframes rsTicketDrop {
+.RS-spin-slow {
+  animation: rsSpinSlow 24s linear infinite;
+}
+
+.RS-spin-reverse-slow {
+  animation: rsSpinReverseSlow 18s linear infinite;
+}
+
+@keyframes rsTrophyReveal {
   0% {
     opacity: 0;
-    transform: translateY(22px) scale(0.95) rotate(-1deg);
+    transform: translateY(28px) scale(0.88);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.02);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1) rotate(0deg);
+    transform: translateY(0) scale(1);
   }
 }
 
-.animate-ticketDrop {
-  animation: rsTicketDrop 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-trophyReveal {
+  animation: rsTrophyReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes rsPulseRing {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.RS-pulse-ring {
+  animation: rsPulseRing 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 @keyframes rsFadeIn {
@@ -91,16 +162,16 @@
 
 @keyframes rsSheenSweep {
   0% {
-    transform: translateX(-140%) skewX(-22deg);
+    transform: translateX(-160%) skewX(-24deg);
   }
-  38%,
+  42%,
   100% {
-    transform: translateX(260%) skewX(-22deg);
+    transform: translateX(280%) skewX(-24deg);
   }
 }
 
 .RS-sheen-sweep {
-  animation: rsSheenSweep 4.2s ease-in-out infinite;
+  animation: rsSheenSweep 4s ease-in-out infinite;
 }
 
 /* Volumetric Paddock Garage Stage Background */
@@ -161,17 +232,5 @@
     rgba(242, 239, 233, 0.07) 4px,
     transparent 4px,
     transparent 9px
-  );
-}
-
-/* Chamfered industrial button polygon */
-.RS-chamfer {
-  clip-path: polygon(
-    14px 0%,
-    100% 0%,
-    100% calc(100% - 14px),
-    calc(100% - 14px) 100%,
-    0% 100%,
-    0% 14px
   );
 }

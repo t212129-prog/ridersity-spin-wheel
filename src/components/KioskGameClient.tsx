@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { isLightHex, PartialArcWheel } from './PartialArcWheel';
+import { MixedMotorsportText } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
 import { WinnerTicker } from './WinnerTicker';
@@ -357,15 +358,15 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-tech text-[10px] opacity-75">
-                      {`0${idx + 1}`}
+                    <span className="font-mecha italic font-bold text-[10px] tracking-widest opacity-80">
+                      {`TIER 0${idx + 1}`}
                     </span>
                     {active && (
                       <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_6px_#fff]" />
                     )}
                   </div>
-                  <div className="text-xs sm:text-sm font-black tracking-wide truncate">
-                    {tier.tierLabel || tier.name}
+                  <div className="text-xs sm:text-sm font-black tracking-wide truncate -skew-x-3">
+                    <MixedMotorsportText text={tier.tierLabel || tier.name} />
                   </div>
                 </button>
               );
@@ -427,14 +428,20 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             {hasMultiTiers && showTierLobby && (
               <div className="absolute inset-0 z-20 bg-[#080807]/95 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fadeIn">
                 <div className="w-full max-w-4xl mx-auto my-auto">
-                  <div className="text-center mb-6">
-                    <div className="inline-flex items-center gap-2 rounded-[2px] bg-gradient-to-b from-[#ff3341] to-[#b5000d] px-3 py-0.5 font-display italic font-extrabold text-xs tracking-[0.2em] text-white shadow mb-2">
-                      SELECT SPEND TIER
+                  <div className="relative text-center mb-7">
+                    <div
+                      aria-hidden="true"
+                      className="RS-ghost-stroke pointer-events-none select-none font-mecha italic font-bold text-5xl sm:text-7xl leading-none tracking-widest -mb-6 sm:-mb-8"
+                    >
+                      SELECT TIER
                     </div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                    <div className="inline-flex items-center gap-2 rounded-[2px] bg-gradient-to-b from-[#ff3341] to-[#b5000d] px-3 py-0.5 font-mecha italic font-bold text-xs tracking-[0.22em] text-white shadow mb-2">
+                      RIDERSITY PADDOCK
+                    </div>
+                    <h2 className="RS-silver-3d -skew-x-6 inline-block text-2xl sm:text-4xl font-black tracking-wide block">
                       請選擇本次消費滿額轉盤
                     </h2>
-                    <p className="text-xs sm:text-sm text-[#9c9a92] mt-1">
+                    <p className="text-xs sm:text-sm text-[#9c9a92] mt-1.5">
                       點選對應滿額門檻進入抽獎，進入後亦可隨時由上方切換列快速切換
                     </p>
                   </div>
@@ -459,16 +466,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         >
                           <div>
                             <div className="flex items-center justify-between gap-2 mb-3">
-                              <span className="font-tech text-[11px] font-bold tracking-widest text-[#8f8d86]">
+                              <span className="font-mecha italic text-[11px] font-bold tracking-widest text-[#8f8d86]">
                                 {`TIER 0${idx + 1}`}
                               </span>
-                              <span className="rounded-[3px] bg-gradient-to-b from-[#ff3b47] to-[#b8000e] px-2.5 py-0.5 text-xs font-black text-white shadow whitespace-nowrap">
-                                {tier.tierLabel || `級距 ${idx + 1}`}
+                              <span className="rounded-[3px] bg-gradient-to-b from-[#ff3b47] to-[#b8000e] px-2.5 py-0.5 text-xs font-black text-white shadow whitespace-nowrap -skew-x-3">
+                                <MixedMotorsportText text={tier.tierLabel || `級距 ${idx + 1}`} />
                               </span>
                             </div>
 
-                            <h3 className="text-lg sm:text-xl font-black text-white mb-1 group-hover:text-[#ffd8db] transition">
-                              {tier.name}
+                            <h3 className="text-lg sm:text-xl font-black text-white mb-1 -skew-x-3 group-hover:text-[#ffd8db] transition">
+                              <MixedMotorsportText text={tier.name} />
                             </h3>
                             {tier.subtitle && (
                               <p className="text-xs text-[#9c9a92] line-clamp-2 mb-4">
@@ -563,11 +570,19 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 compactStage={hasMultiTiers}
               />
 
-              <div className="w-full max-w-xl mx-auto px-4 pt-3 pb-1.5">
-                <div className="flex items-center justify-center gap-3 mb-1">
+              <div className="relative w-full max-w-xl mx-auto px-4 pt-3 pb-1.5 text-center">
+                {/* Hollow Stroke Ghost Watermark Behind Main Title */}
+                <div
+                  aria-hidden="true"
+                  className="RS-ghost-stroke pointer-events-none absolute inset-x-0 top-1 font-mecha italic font-bold text-4xl sm:text-5xl tracking-[0.18em] leading-none overflow-hidden whitespace-nowrap"
+                >
+                  LUCKY WHEEL
+                </div>
+
+                <div className="relative flex items-center justify-center gap-3 mb-1">
                   <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#4a4842]" />
                   <span
-                    className="rounded-[2px] bg-gradient-to-b from-[#ff3341] via-[#e60012] to-[#a8000c] text-white font-display italic font-extrabold text-[11px] tracking-[0.18em] px-2.5 py-0.5 border border-white/20 whitespace-nowrap"
+                    className="rounded-[2px] bg-gradient-to-b from-[#ff3341] via-[#e60012] to-[#a8000c] text-white font-mecha italic font-bold text-[11px] tracking-[0.18em] px-2.5 py-0.5 border border-white/20 whitespace-nowrap"
                     style={{
                       boxShadow:
                         '0 4px 14px rgba(230,0,18,0.45), inset 0 1px 0 rgba(255,255,255,0.4)',
@@ -580,18 +595,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#4a4842]" />
                 </div>
 
-                <h1
-                  className="text-center text-2xl sm:text-[28px] font-black tracking-tight leading-tight bg-gradient-to-b from-[#ffffff] via-[#f4f1ea] to-[#b8b4aa] bg-clip-text text-transparent"
-                  style={{
-                    filter: 'drop-shadow(0 3px 8px rgba(0,0,0,0.85))',
-                  }}
-                >
-                  {currentCampaign.name}
+                <h1 className="RS-silver-3d relative inline-block -skew-x-6 text-2xl sm:text-[31px] font-black tracking-wide leading-tight px-2">
+                  <MixedMotorsportText text={currentCampaign.name} />
                 </h1>
 
                 {currentCampaign.subtitle && (
-                  <p className="text-center text-xs text-[#a3a097] mt-0.5 font-medium tracking-wide">
-                    {currentCampaign.subtitle}
+                  <p className="relative text-center text-xs text-[#a3a097] mt-0.5 font-medium tracking-wide">
+                    <MixedMotorsportText
+                      text={currentCampaign.subtitle}
+                      numClassName="font-mecha italic font-bold text-[#e6dfd1]"
+                    />
                   </p>
                 )}
               </div>
@@ -674,10 +687,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         </span>
                       ) : (
                         <>
-                          <span className="font-display italic font-extrabold text-2xl sm:text-3xl tracking-[0.08em]">
+                          <span className="font-mecha italic font-bold text-2xl sm:text-3xl tracking-[0.1em]">
                             SPIN
                           </span>
-                          <span className="text-lg sm:text-xl font-black tracking-widest whitespace-nowrap">
+                          <span className="-skew-x-6 inline-block text-lg sm:text-xl font-black tracking-widest whitespace-nowrap">
                             點擊啟動轉盤
                           </span>
                         </>

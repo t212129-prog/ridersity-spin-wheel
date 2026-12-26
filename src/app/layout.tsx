@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import { Barlow_Condensed, JetBrains_Mono, Noto_Sans_TC } from 'next/font/google';
+import {
+  Barlow_Condensed,
+  Chakra_Petch,
+  JetBrains_Mono,
+  Noto_Sans_TC,
+} from 'next/font/google';
 import './globals.css';
 
 const notoSansTc = Noto_Sans_TC({
@@ -14,6 +19,14 @@ const barlowCondensed = Barlow_Condensed({
   weight: ['600', '700', '800'],
   style: ['normal', 'italic'],
   variable: '--font-barlow-condensed',
+  display: 'swap',
+});
+
+const chakraPetch = Chakra_Petch({
+  subsets: ['latin'],
+  weight: ['600', '700'],
+  style: ['normal', 'italic'],
+  variable: '--font-chakra-petch',
   display: 'swap',
 });
 
@@ -39,7 +52,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#0b0b0a',
+  themeColor: '#090908',
 };
 
 export default function RootLayout({
@@ -50,7 +63,7 @@ export default function RootLayout({
   return (
     <html
       lang="zh-Hant"
-      className={`${notoSansTc.variable} ${barlowCondensed.variable} ${jetbrainsMono.variable}`}
+      className={`${notoSansTc.variable} ${barlowCondensed.variable} ${chakraPetch.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-dvh antialiased selection:bg-[#e60012] selection:text-white">
         {children}
