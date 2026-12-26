@@ -55,6 +55,110 @@ function pickContrastTextColor(hexBg: string): string {
   return isLightHex(hexBg) ? '#111111' : '#ffffff';
 }
 
+interface NumericDraftInputProps {
+  value: number;
+  allowDecimal?: boolean;
+  min?: number;
+  placeholder?: string;
+  ariaLabel?: string;
+  className?: string;
+  onChange: (next: number) => void;
+  onCommit?: (finalVal: number) => void;
+}
+
+function NumericDraftInput({
+  value,
+  allowDecimal = false,
+  min = 0,
+  placeholder,
+  ariaLabel,
+  className,
+  onChange,
+  onCommit,
+}: NumericDraftInputProps) {
+  const [focused, setFocused] = useState(false);
+  const [text, setText] = useState<string>(() => String(value));
+
+  useEffect(() => {
+    if (!focused) {
+      setText(String(value));
+    }
+  }, [value, focused]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let raw = e.target.value
+      .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/．/g, '.');
+
+    if (allowDecimal) {
+      raw = raw.replace(/[^0-9.]/g, '');
+      const firstDot = raw.indexOf('.');
+      if (firstDot !== -1) {
+        raw =
+          raw.slice(0, firstDot + 1) +
+          raw.slice(firstDot + 1).replace(/\./g, '');
+      }
+      if (raw.startsWith('.')) {
+        raw = `0${raw}`;
+      }
+      if (/^0[0-9]/.test(raw)) {
+        raw = raw.replace(/^0+/, '') || '0';
+      }
+    } else {
+      raw = raw.replace(/[^0-9]/g, '');
+      if (/^0[0-9]/.test(raw)) {
+        raw = raw.replace(/^0+/, '') || '0';
+      }
+    }
+
+    setText(raw);
+
+    if (raw === '') {
+      onChange(min);
+      return;
+    }
+
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) {
+      const normalized = allowDecimal
+        ? Math.max(0, parsed)
+        : Math.max(0, Math.floor(parsed));
+      onChange(normalized);
+    }
+  };
+
+  const handleBlur = () => {
+    setFocused(false);
+    const parsed = text.trim() === '' ? min : Number(text);
+    const safe = Number.isFinite(parsed)
+      ? allowDecimal
+        ? Math.max(min, parsed)
+        : Math.max(min, Math.floor(parsed))
+      : min;
+    setText(String(safe));
+    onChange(safe);
+    onCommit?.(safe);
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode={allowDecimal ? 'decimal' : 'numeric'}
+      aria-label={ariaLabel}
+      placeholder={placeholder ?? String(min)}
+      value={focused ? text : String(value)}
+      onFocus={(e) => {
+        setFocused(true);
+        setText(String(value));
+        e.currentTarget.select();
+      }}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      className={className}
+    />
+  );
+}
+
 function buildStarterPrizes(): PrizeInput[] {
   return [
     {
@@ -420,23 +524,29 @@ export function AdminDashboardClient({
     const touchesStock =
       key === 'remainingQty' || key === 'totalQty' || key === 'isUnlimited';
     setDraftPrizes((prev) =>
-      prev.map((item, idx) => {
-        if (idx !== index) return item;
-        const nextItem: PrizeInput = {
-          ...item,
-          [key]: value,
-          ...(touchesStock ? { stockModified: true } : {}),
-        };
-        if (key === 'remainingQty') {
-          const nextRem = Math.max(0, Math.floor(Number(value) || 0));
-          if (nextRem > nextItem.totalQty) {
-            nextItem.totalQty = nextRem;
-          }
-        }
-        return nextItem;
-      })
+      prev.map((item, idx) =>
+        idx === index
+          ? {
+              ...item,
+              [key]: value,
+              ...(touchesStock ? { stockModified: true } : {}),
+            }
+          : item
+      )
     );
     setDirty(true);
+  };
+
+  const syncTotalQtyFloor = (index: number, committedRem: number) => {
+    setDraftPrizes((prev) =>
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        if (committedRem > item.totalQty) {
+          return { ...item, totalQty: committedRem, stockModified: true };
+        }
+        return item;
+      })
+    );
   };
 
   const handleAddPrize = () => {
@@ -1074,18 +1184,13 @@ export function AdminDashboardClient({
                               onClick={(e) => e.stopPropagation()}
                             >
                               <div className="flex items-center gap-1.5">
-                                <input
-                                  type="number"
+                                <NumericDraftInput
+                                  allowDecimal
                                   min={0}
-                                  step="0.5"
-                                  aria-label="機率權重"
+                                  ariaLabel="機率權重"
                                   value={prize.weight}
-                                  onChange={(e) =>
-                                    updatePrizeField(
-                                      idx,
-                                      'weight',
-                                      Math.max(0, Number(e.target.value) || 0)
-                                    )
+                                  onChange={(nextVal) =>
+                                    updatePrizeField(idx, 'weight', nextVal)
                                   }
                                   className="h-8 w-14 sm:w-16 rounded-md border border-[#343330] bg-[#171715] px-2 text-right text-xs font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
                                 />
@@ -1219,31 +1324,26 @@ export function AdminDashboardClient({
                                     </div>
                                   ) : (
                                     <div className="grid grid-cols-2 gap-2">
-                                      <input
-                                        type="number"
+                                      <NumericDraftInput
                                         min={0}
                                         placeholder="剩餘"
+                                        ariaLabel="剩餘庫存"
                                         value={prize.remainingQty}
-                                        onChange={(e) =>
-                                          updatePrizeField(
-                                            idx,
-                                            'remainingQty',
-                                            Math.max(0, Math.floor(Number(e.target.value) || 0))
-                                          )
+                                        onChange={(nextVal) =>
+                                          updatePrizeField(idx, 'remainingQty', nextVal)
+                                        }
+                                        onCommit={(finalRem) =>
+                                          syncTotalQtyFloor(idx, finalRem)
                                         }
                                         className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
                                       />
-                                      <input
-                                        type="number"
-                                        min={1}
+                                      <NumericDraftInput
+                                        min={Math.max(1, prize.remainingQty)}
                                         placeholder="總數"
+                                        ariaLabel="總數庫存"
                                         value={prize.totalQty}
-                                        onChange={(e) =>
-                                          updatePrizeField(
-                                            idx,
-                                            'totalQty',
-                                            Math.max(0, Math.floor(Number(e.target.value) || 0))
-                                          )
+                                        onChange={(nextVal) =>
+                                          updatePrizeField(idx, 'totalQty', nextVal)
                                         }
                                         className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm font-mono text-zinc-300 focus:border-[#e60012] focus:outline-none"
                                       />
