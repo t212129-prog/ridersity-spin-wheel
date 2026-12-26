@@ -28,6 +28,8 @@ export type ThemeId =
   | 'mid-autumn'
   | 'valentine-rose';
 
+export type LobbyThemeSetting = 'auto' | ThemeId;
+
 export interface Prize {
   id: string;
   campaignId: string;

@@ -154,12 +154,24 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     null
   );
 
+  // Deduplication & adaptive sleep refs to prevent redundant calls and Neon DB overload
+  const refreshInFlightRef = useRef(false);
+  const lastRefreshAtRef = useRef<number>(0);
+  const lastInteractionAtRef = useRef<number>(Date.now());
+
   const refreshCampaign = useCallback(
-    async (overrideToken?: string) => {
+    async (overrideToken?: string, force = false) => {
+      const now = Date.now();
+      if (refreshInFlightRef.current) return;
+      if (!force && !overrideToken && now - lastRefreshAtRef.current < 1500) {
+        return;
+      }
+      refreshInFlightRef.current = true;
+      lastRefreshAtRef.current = now;
       try {
         const params = new URLSearchParams();
         if (previewSlug) params.set('slug', previewSlug);
-        params.set('_t', String(Date.now()));
+        params.set('_t', String(now));
         const token = overrideToken ?? deviceTokenRef.current;
         const headers: Record<string, string> = {};
         if (token) {
@@ -183,6 +195,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         setData(next);
       } catch {
         // Keep existing state on transient network hiccup
+      } finally {
+        refreshInFlightRef.current = false;
       }
     },
     [previewSlug]
@@ -263,6 +277,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     campaignName: string;
     tierLabel: string;
     createdAt: string;
+    simulated?: boolean;
     modalData: WinningModalData;
     tickerItem: PublicTickerItem | null;
   } | null>(null);
@@ -387,31 +402,65 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     };
   }, []);
 
-  // Fast 8s visible-only polling + instant sync on tab focus, network reconnect, or local admin broadcast
+  // Adaptive low-load sync engine:
+  // - Same-browser Admin changes sync in 0ms via BroadcastChannel / storage event (deduped).
+  // - Active Kiosk polls gently every 45s while recently interacted with.
+  // - Enters zero-DB sleep mode after 10 minutes of no touch/interaction so Neon Postgres
+  //   cleanly scales to zero overnight; wakes & syncs immediately on the next touch/focus!
   useEffect(() => {
-    const triggerIfIdle = () => {
+    const IDLE_SLEEP_MS = 10 * 60 * 1000; // 10 minutes -> pause polling & let Neon scale to 0
+    const WAKE_SYNC_AGE_MS = 30 * 1000;
+    const ACTIVE_POLL_INTERVAL_MS = 45 * 1000;
+
+    const triggerIfIdle = (force = false) => {
       if (!isSpinning && !isRequesting && !activeWinModal) {
-        refreshCampaign();
+        refreshCampaign(undefined, force);
       }
     };
 
-    const intervalId = setInterval(() => {
-      if (
-        typeof document === 'undefined' ||
-        document.visibilityState === 'visible'
-      ) {
-        triggerIfIdle();
+    const markUserActivity = () => {
+      const now = Date.now();
+      const wasAsleepOrStale =
+        now - lastRefreshAtRef.current > WAKE_SYNC_AGE_MS &&
+        now - lastInteractionAtRef.current > WAKE_SYNC_AGE_MS;
+      lastInteractionAtRef.current = now;
+      if (wasAsleepOrStale) {
+        triggerIfIdle(false);
       }
-    }, 8000);
+    };
+
+    // Preview tabs (/c/[slug]) never run background interval polling
+    const intervalId = previewSlug
+      ? null
+      : setInterval(() => {
+          if (
+            typeof document !== 'undefined' &&
+            document.visibilityState !== 'visible'
+          ) {
+            return;
+          }
+          if (Date.now() - lastInteractionAtRef.current > IDLE_SLEEP_MS) {
+            return;
+          }
+          triggerIfIdle(false);
+        }, ACTIVE_POLL_INTERVAL_MS);
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        triggerIfIdle();
+        lastInteractionAtRef.current = Date.now();
+        triggerIfIdle(false);
       }
+    };
+    const onFocus = () => {
+      lastInteractionAtRef.current = Date.now();
+      triggerIfIdle(false);
+    };
+    const onAdminBroadcast = () => {
+      triggerIfIdle(true);
     };
     const onStorage = (e: StorageEvent) => {
       if (e.key === KIOSK_SYNC_STORAGE_KEY) {
-        triggerIfIdle();
+        triggerIfIdle(true);
       }
     };
 
@@ -419,26 +468,30 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     try {
       if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
         bc = new BroadcastChannel(KIOSK_SYNC_CHANNEL);
-        bc.onmessage = () => triggerIfIdle();
+        bc.onmessage = onAdminBroadcast;
       }
     } catch {
       bc = null;
     }
 
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('focus', triggerIfIdle);
-    window.addEventListener('online', triggerIfIdle);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onFocus);
     window.addEventListener('storage', onStorage);
+    window.addEventListener('pointerdown', markUserActivity, { passive: true });
+    window.addEventListener('keydown', markUserActivity, { passive: true });
 
     return () => {
-      clearInterval(intervalId);
+      if (intervalId) clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('focus', triggerIfIdle);
-      window.removeEventListener('online', triggerIfIdle);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onFocus);
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pointerdown', markUserActivity);
+      window.removeEventListener('keydown', markUserActivity);
       bc?.close();
     };
-  }, [isSpinning, isRequesting, activeWinModal, refreshCampaign]);
+  }, [isSpinning, isRequesting, activeWinModal, previewSlug, refreshCampaign]);
 
   const handleSelectTier = (campId: string) => {
     if (isSpinning || isRequesting) return;
@@ -494,11 +547,13 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     }
   };
 
+  const isPreviewMode = Boolean(previewSlug);
   const isDeviceLocked =
-    !previewSlug && Boolean(data.requireDeviceAuth) && !data.deviceAuthorized;
+    !isPreviewMode && Boolean(data.requireDeviceAuth) && !data.deviceAuthorized;
 
   const handleStartSpin = async () => {
     if (!currentCampaign || isSpinning || isRequesting) return;
+    lastInteractionAtRef.current = Date.now();
     if (isDeviceLocked) {
       setDeviceAuthError(null);
       setShowDeviceAuthModal(true);
@@ -520,7 +575,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       const res = await fetch('/api/public/spin', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ campaignId: currentCampaign.id }),
+        body: JSON.stringify({
+          campaignId: currentCampaign.id,
+          ...(isPreviewMode ? { simulate: true } : {}),
+        }),
       });
 
       const result = await res.json();
@@ -569,8 +627,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         campaignName: currentCampaign.name,
         tierLabel: currentCampaign.tierLabel,
         createdAt: result.record.createdAt,
+        simulated: Boolean(result.simulated),
         modalData,
-        tickerItem,
+        tickerItem: result.simulated ? null : tickerItem,
       };
       setTargetPrizeIndex(result.prizeIndex);
       setIsRequesting(false);
@@ -600,43 +659,45 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
       setActiveWinModal(pending.modalData);
 
-      // Persist to local tablet recent history (latest 5 spins) for counter verification
-      const localEntry: LocalRecentWinItem = {
-        id: pending.modalData.record.id,
-        campaignId: pending.campaignId,
-        createdAt: pending.createdAt,
-        displayTitle: pending.modalData.record.displayTitle,
-        campaignName: pending.campaignName,
-        tierLabel: pending.tierLabel,
-        prizeLabel: prize.label,
-        prizeDescription: prize.description,
-        prizeIconKey: prize.iconKey,
-        prizeColor: prize.color,
-        isJackpot: prize.isJackpot,
-        spinTimeFormatted: pending.modalData.record.spinTimeFormatted,
-      };
-      setRecentLocalWins((prev) => {
-        const next = [
-          localEntry,
-          ...prev.filter((item) => item.id !== localEntry.id),
-        ].slice(0, 5);
-        try {
-          window.localStorage.setItem(RECENT_HISTORY_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // Ignore storage errors
-        }
-        return next;
-      });
+      // Pure preview simulation spins never pollute local counter history or live leaderboard
+      if (!pending.simulated) {
+        const localEntry: LocalRecentWinItem = {
+          id: pending.modalData.record.id,
+          campaignId: pending.campaignId,
+          createdAt: pending.createdAt,
+          displayTitle: pending.modalData.record.displayTitle,
+          campaignName: pending.campaignName,
+          tierLabel: pending.tierLabel,
+          prizeLabel: prize.label,
+          prizeDescription: prize.description,
+          prizeIconKey: prize.iconKey,
+          prizeColor: prize.color,
+          isJackpot: prize.isJackpot,
+          spinTimeFormatted: pending.modalData.record.spinTimeFormatted,
+        };
+        setRecentLocalWins((prev) => {
+          const next = [
+            localEntry,
+            ...prev.filter((item) => item.id !== localEntry.id),
+          ].slice(0, 5);
+          try {
+            window.localStorage.setItem(RECENT_HISTORY_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore storage errors
+          }
+          return next;
+        });
 
-      if (pending.tickerItem) {
-        setData((prev) => ({
-          ...prev,
-          kioskCampaigns: prev.kioskCampaigns.map((c) =>
-            c.id === pending.campaignId
-              ? { ...c, recentWins: [pending.tickerItem!, ...c.recentWins.slice(0, 29)] }
-              : c
-          ),
-        }));
+        if (pending.tickerItem) {
+          setData((prev) => ({
+            ...prev,
+            kioskCampaigns: prev.kioskCampaigns.map((c) =>
+              c.id === pending.campaignId
+                ? { ...c, recentWins: [pending.tickerItem!, ...c.recentWins.slice(0, 29)] }
+                : c
+            ),
+          }));
+        }
       }
       pendingWinRef.current = null;
     } else {
@@ -649,7 +710,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       activeWinModal?.prize.iconKey === 'retry' ||
       activeWinModal?.prize.label.includes('再轉');
     setActiveWinModal(null);
-    refreshCampaign();
+    if (!isPreviewMode) {
+      refreshCampaign(undefined, true);
+    }
     if (hasMultiTiers && returnToLobbyRef.current && !wasRetry) {
       setShowTierLobby(true);
     }
@@ -660,8 +723,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     Boolean(currentCampaign?.prizes.some((p) => p.isAvailable));
   const canSpin =
     Boolean(currentCampaign) &&
-    currentCampaign?.status === 'active' &&
-    canDrawNow &&
+    (isPreviewMode || (currentCampaign?.status === 'active' && canDrawNow)) &&
     !isSpinning &&
     !isRequesting &&
     !isDeviceLocked;
@@ -671,8 +733,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     !isRequesting &&
     (isDeviceLocked ||
       (Boolean(currentCampaign) &&
-        currentCampaign?.status === 'active' &&
-        canDrawNow));
+        (isPreviewMode || (currentCampaign?.status === 'active' && canDrawNow))));
 
   const featuredPrizeNames =
     currentCampaign?.prizes.filter((p) => p.isAvailable).map((p) => p.label) ?? [];
@@ -748,8 +809,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
           {previewSlug && (
             <div className="flex items-center px-3">
-              <span className="bg-gradient-to-b from-[#ff6a00] to-[#d93d00] text-black px-2 py-0.5 font-tech text-[10px] font-bold tracking-wider shadow whitespace-nowrap">
-                PREVIEW
+              <span className="rounded bg-gradient-to-b from-[#ff8800] to-[#d94800] text-white px-2.5 py-0.5 text-[11px] font-black tracking-wide shadow whitespace-nowrap">
+                預覽試轉 · 不扣庫存
               </span>
             </div>
           )}
@@ -1691,15 +1752,15 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                             <Loader2 className="w-5 h-5 animate-spin shrink-0" />
                             <span>好運轉動中...</span>
                           </span>
-                        ) : currentCampaign.status === 'paused' ? (
+                        ) : !isPreviewMode && currentCampaign.status === 'paused' ? (
                           <span className="text-lg font-black tracking-wider whitespace-nowrap">
                             本檔活動暫停中
                           </span>
-                        ) : currentCampaign.status === 'ended' ? (
+                        ) : !isPreviewMode && currentCampaign.status === 'ended' ? (
                           <span className="text-lg font-black tracking-wider whitespace-nowrap">
                             本檔活動已結束
                           </span>
-                        ) : !canDrawNow ? (
+                        ) : !isPreviewMode && !canDrawNow ? (
                           <span className="text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
                             {currentCampaign.haltReason === 'NORMAL_DEPLETED'
                               ? '一般獎項已抽完 · 請店員補貨'

@@ -35,7 +35,7 @@ import { PRIZE_ICON_OPTIONS, PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
 import { ThemeArtPreviewBanner } from './ThemePanelChrome';
 import { WHEEL_COLOR_PRESETS } from '@/lib/default-data';
-import { computePrizeProbabilities } from '@/lib/probability';
+import { computePrizeProbabilities, isRetryPrizeLike } from '@/lib/probability';
 import { KIOSK_THEME_LIST, getThemeConfig } from '@/lib/themes';
 import {
   ADMIN_MAIN_WINDOW_NAME,
@@ -48,6 +48,7 @@ import type {
   Campaign,
   CampaignStatus,
   CampaignUpsertInput,
+  LobbyThemeSetting,
   PrizeIconKey,
   PrizeInput,
   ThemeId,
@@ -59,12 +60,52 @@ interface AdminDashboardClientProps {
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
   initialRequireDeviceAuth?: boolean;
   initialDeviceAuthorized?: boolean;
+  initialLobbyThemeSetting?: LobbyThemeSetting;
 }
 
 type AdminTab = 'prizes' | 'settings' | 'sheets' | 'logs';
 
 function pickContrastTextColor(hexBg: string): string {
   return isLightHex(hexBg) ? '#111111' : '#ffffff';
+}
+
+function formatProbPercent(pct: number): string {
+  if (!Number.isFinite(pct) || pct <= 0) return '0%';
+  if (pct < 0.01) return `${Number(pct.toFixed(4))}%`;
+  if (pct < 1) return `${Number(pct.toFixed(3))}%`;
+  const rounded2 = Math.round(pct * 100) / 100;
+  return Number.isInteger(rounded2 * 10)
+    ? `${rounded2.toFixed(1)}%`
+    : `${rounded2.toFixed(2)}%`;
+}
+
+/**
+ * Finds the best fallback normal prize index to absorb weight differences or rounding
+ * remainders — strictly NEVER picking a Jackpot (`isJackpot: true`) unless 100% of
+ * prizes on the entire wheel are Jackpots.
+ */
+function pickBestFallbackNormalIndex(prizes: readonly PrizeInput[]): number {
+  let bestNormalIdx = -1;
+  let bestNormalWeight = -1;
+  for (let i = 0; i < prizes.length; i++) {
+    const p = prizes[i];
+    if (p.isJackpot) continue;
+    if (isRetryPrizeLike({ label: p.label, iconKey: p.iconKey, isJackpot: false })) {
+      continue;
+    }
+    const w = Number(p.weight) || 0;
+    if (w > bestNormalWeight) {
+      bestNormalWeight = w;
+      bestNormalIdx = i;
+    }
+  }
+  if (bestNormalIdx !== -1) return bestNormalIdx;
+
+  // Fallback to non-jackpot retry slice if no terminal normal slices exist
+  const nonJackpotIdx = prizes.findIndex((p) => !p.isJackpot);
+  if (nonJackpotIdx !== -1) return nonJackpotIdx;
+
+  return 0;
 }
 
 interface NumericDraftInputProps {
@@ -75,7 +116,7 @@ interface NumericDraftInputProps {
   ariaLabel?: string;
   className?: string;
   onChange: (next: number) => void;
-  onCommit?: (finalVal: number) => void;
+  onCommit?: (finalVal: number, initialValOnFocus: number) => void;
 }
 
 function parseLocalizedNumber(rawInput: string, allowDecimal: boolean): number | null {
@@ -120,6 +161,7 @@ function NumericDraftInput({
   const inputRef = useRef<HTMLInputElement>(null);
   const focusedRef = useRef(false);
   const composingRef = useRef(false);
+  const focusStartValRef = useRef<number>(value);
 
   useEffect(() => {
     if (!focusedRef.current && inputRef.current) {
@@ -144,7 +186,7 @@ function NumericDraftInput({
       inputRef.current.value = String(safe);
     }
     onChange(safe);
-    onCommit?.(safe);
+    onCommit?.(safe, focusStartValRef.current);
   };
 
   return (
@@ -157,6 +199,7 @@ function NumericDraftInput({
       defaultValue={String(value)}
       onFocus={() => {
         focusedRef.current = true;
+        focusStartValRef.current = value;
       }}
       onCompositionStart={() => {
         composingRef.current = true;
@@ -175,15 +218,21 @@ function NumericDraftInput({
   );
 }
 
-function buildStarterPrizes(): PrizeInput[] {
-  return [
+function buildStarterPrizes(themeId: ThemeId = 'classic'): PrizeInput[] {
+  const palette = getThemeConfig(themeId).recommendedSlices;
+  const pick = (i: number, fallbackBg: string, fallbackText: string) =>
+    palette.length > 0
+      ? palette[i % palette.length]
+      : { bg: fallbackBg, text: fallbackText };
+
+  const base: PrizeInput[] = [
     {
       sortOrder: 0,
       label: '頭獎好禮',
       description: 'RiderSity 精選騎士裝備頭獎',
       iconKey: 'helmet',
-      color: '#e60012',
-      textColor: '#ffffff',
+      color: pick(0, '#e60012', '#ffffff').bg,
+      textColor: pick(0, '#e60012', '#ffffff').text,
       weight: 4,
       isUnlimited: false,
       totalQty: 3,
@@ -196,8 +245,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '品牌車貼',
       description: 'RiderSity 防水反光車貼組',
       iconKey: 'sparkles',
-      color: '#f2efe9',
-      textColor: '#111111',
+      color: pick(1, '#f2efe9', '#111111').bg,
+      textColor: pick(1, '#f2efe9', '#111111').text,
       weight: 30,
       isUnlimited: true,
       totalQty: 999,
@@ -210,8 +259,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '300元券',
       description: '門市單筆消費 300 元折抵優惠',
       iconKey: 'coupon',
-      color: '#161615',
-      textColor: '#f2efe9',
+      color: pick(2, '#161615', '#f2efe9').bg,
+      textColor: pick(2, '#161615', '#f2efe9').text,
       weight: 16,
       isUnlimited: false,
       totalQty: 30,
@@ -224,8 +273,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '100元券',
       description: '門市全館配件 100 元折抵優惠',
       iconKey: 'cash',
-      color: '#ff4d00',
-      textColor: '#ffffff',
+      color: pick(3, '#ff4d00', '#ffffff').bg,
+      textColor: pick(3, '#ff4d00', '#ffffff').text,
       weight: 30,
       isUnlimited: false,
       totalQty: 80,
@@ -238,8 +287,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '帽袋好禮',
       description: '騎士刷毛安全帽收納袋',
       iconKey: 'gift',
-      color: '#f2efe9',
-      textColor: '#111111',
+      color: pick(4, '#f2efe9', '#111111').bg,
+      textColor: pick(4, '#f2efe9', '#111111').text,
       weight: 10,
       isUnlimited: false,
       totalQty: 20,
@@ -252,8 +301,8 @@ function buildStarterPrizes(): PrizeInput[] {
       label: '再轉一次',
       description: '好運加碼！免費再轉一次',
       iconKey: 'retry',
-      color: '#e6b43c',
-      textColor: '#111111',
+      color: pick(5, '#e6b43c', '#111111').bg,
+      textColor: pick(5, '#e6b43c', '#111111').text,
       weight: 10,
       isUnlimited: true,
       totalQty: 999,
@@ -262,6 +311,7 @@ function buildStarterPrizes(): PrizeInput[] {
       isJackpot: false,
     },
   ];
+  return base;
 }
 
 export function AdminDashboardClient({
@@ -270,6 +320,7 @@ export function AdminDashboardClient({
   storageMode: initialStorageMode,
   initialRequireDeviceAuth = true,
   initialDeviceAuthorized = false,
+  initialLobbyThemeSetting = 'auto',
 }: AdminDashboardClientProps) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [passwordInput, setPasswordInput] = useState('');
@@ -319,6 +370,10 @@ export function AdminDashboardClient({
   );
   const [syncThemeSlices, setSyncThemeSlices] = useState(true);
   const [applyingThemeAll, setApplyingThemeAll] = useState(false);
+  const [lobbyThemeSetting, setLobbyThemeSetting] = useState<LobbyThemeSetting>(
+    initialLobbyThemeSetting
+  );
+  const [lobbyThemeBusy, setLobbyThemeBusy] = useState(false);
   const [draftWebhookUrl, setDraftWebhookUrl] = useState(
     selectedCampaign?.sheetWebhookUrl ?? ''
   );
@@ -384,7 +439,10 @@ export function AdminDashboardClient({
     setDirty(false);
   };
 
-  const reloadCampaigns = async (preferId?: string) => {
+  const reloadCampaigns = async (
+    preferId?: string,
+    options?: { preserveDraft?: boolean }
+  ) => {
     const res = await fetch('/api/admin/campaigns', { cache: 'no-store' });
     if (!res.ok) return;
     const data = await res.json();
@@ -401,11 +459,39 @@ export function AdminDashboardClient({
     if (typeof data.requireDeviceAuth === 'boolean') {
       setRequireDeviceAuth(data.requireDeviceAuth);
     }
+    if (
+      typeof data.lobbyThemeSetting === 'string' &&
+      (data.lobbyThemeSetting === 'auto' ||
+        KIOSK_THEME_LIST.some((t) => t.id === data.lobbyThemeSetting))
+    ) {
+      setLobbyThemeSetting(data.lobbyThemeSetting as LobbyThemeSetting);
+    }
+    const targetId = preferId ?? selectedId;
     const nextCamp =
-      list.find((c) => c.id === (preferId ?? selectedId)) ??
+      list.find((c) => c.id === targetId) ??
       list.find((c) => c.isActive) ??
       list[0] ??
       null;
+
+    // Never wipe unsaved prize/text draft when doing side actions (toggle publish, reorder, void logs, etc.)
+    if (options?.preserveDraft && dirty && nextCamp && nextCamp.id === selectedId) {
+      const livePrizeMap = new Map(nextCamp.prizes.map((p) => [p.id, p]));
+      setDraftPrizes((prev) =>
+        prev.map((item) => {
+          if (item.stockModified || !item.id) return item;
+          const live = livePrizeMap.get(item.id);
+          if (!live) return item;
+          return {
+            ...item,
+            isUnlimited: live.isUnlimited,
+            totalQty: live.totalQty,
+            remainingQty: live.remainingQty,
+          };
+        })
+      );
+      return;
+    }
+
     loadCampaignIntoDraft(nextCamp);
   };
 
@@ -518,6 +604,16 @@ export function AdminDashboardClient({
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
+    if (
+      authenticated &&
+      dirty &&
+      !confirm(
+        '目前尚有未儲存的修改，櫃檯頁將顯示「上次已儲存」的設定。\n\n建議按「取消」先點選右上角「儲存變更」，或按「確定」直接開啟目前櫃檯畫面。'
+      )
+    ) {
+      e.preventDefault();
+      return;
+    }
     broadcastKioskSync();
     const handled = focusOrOpenSiblingTab({
       url: '/',
@@ -535,6 +631,15 @@ export function AdminDashboardClient({
     slug: string
   ) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    if (
+      dirty &&
+      !confirm(
+        '目前尚有未儲存的修改，預覽單頁將顯示「上次已儲存」的設定。\n\n建議按「取消」先點選右上角「儲存變更」，或按「確定」直接開啟預覽。'
+      )
+    ) {
+      e.preventDefault();
       return;
     }
     const targetPath = `/c/${slug}`;
@@ -688,15 +793,25 @@ export function AdminDashboardClient({
     const touchesStock =
       key === 'remainingQty' || key === 'totalQty' || key === 'isUnlimited';
     setDraftPrizes((prev) =>
-      prev.map((item, idx) =>
-        idx === index
-          ? {
-              ...item,
-              [key]: value,
-              ...(touchesStock ? { stockModified: true } : {}),
-            }
-          : item
-      )
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        const nextItem: PrizeInput = {
+          ...item,
+          [key]: value,
+          ...(touchesStock ? { stockModified: true } : {}),
+        };
+        // Prevent "再轉一次" retry slice from accidentally keeping isJackpot=true
+        if (
+          isRetryPrizeLike({
+            label: nextItem.label,
+            iconKey: nextItem.iconKey,
+            isJackpot: false,
+          })
+        ) {
+          nextItem.isJackpot = false;
+        }
+        return nextItem;
+      })
     );
     setDirty(true);
   };
@@ -713,13 +828,26 @@ export function AdminDashboardClient({
     );
   };
 
-  const handleCommitTotalQty = (index: number, committedTotal: number) => {
+  const handleCommitTotalQty = (
+    index: number,
+    committedTotal: number,
+    initialTotalOnFocus?: number
+  ) => {
     setDraftPrizes((prev) =>
       prev.map((item, idx) => {
         if (idx !== index) return item;
         const safeTotal = Math.max(1, committedTotal);
-        // If total stock was lowered below remaining stock (e.g. 6/6 -> total changed to 1), clamp remaining down to 1!
-        const nextRem = Math.min(item.remainingQty, safeTotal);
+        const prevTotal =
+          typeof initialTotalOnFocus === 'number' && initialTotalOnFocus >= 1
+            ? initialTotalOnFocus
+            : item.totalQty;
+        const addedDelta = safeTotal - prevTotal;
+        // Raising total stock by +Δ adds +Δ to remaining stock (e.g. 10/10 -> 30/30, 0/10 -> 10/20);
+        // lowering total stock below remaining clamps remaining down to safeTotal.
+        const nextRem =
+          addedDelta > 0
+            ? Math.min(safeTotal, Math.max(0, item.remainingQty + addedDelta))
+            : Math.min(item.remainingQty, safeTotal);
         return {
           ...item,
           totalQty: safeTotal,
@@ -731,8 +859,23 @@ export function AdminDashboardClient({
     setDirty(true);
   };
 
+  const handleRefillSinglePrize = (index: number) => {
+    setDraftPrizes((prev) =>
+      prev.map((item, idx) =>
+        idx === index
+          ? { ...item, remainingQty: item.totalQty, stockModified: true }
+          : item
+      )
+    );
+    setDirty(true);
+  };
+
   const handleAddPrize = () => {
-    const preset = WHEEL_COLOR_PRESETS[draftPrizes.length % WHEEL_COLOR_PRESETS.length];
+    const themeSlices = activeDraftTheme.recommendedSlices;
+    const preset =
+      themeSlices.length > 0
+        ? themeSlices[draftPrizes.length % themeSlices.length]
+        : WHEEL_COLOR_PRESETS[draftPrizes.length % WHEEL_COLOR_PRESETS.length];
     const newIndex = draftPrizes.length;
     setDraftPrizes((prev) => [
       ...prev,
@@ -787,14 +930,94 @@ export function AdminDashboardClient({
   const handleNormalizeWeightsTo100 = () => {
     if (totalConfiguredWeight <= 0) return;
     setDraftPrizes((prev) => {
-      const scaled = prev.map((p) =>
-        Math.round(((Number(p.weight) || 0) / totalConfiguredWeight) * 1000) / 10
-      );
-      const diff = Math.round((100 - scaled.reduce((a, b) => a + b, 0)) * 10) / 10;
-      if (scaled.length > 0) {
-        scaled[0] = Math.max(0, Math.round((scaled[0] + diff) * 10) / 10);
+      if (prev.length === 0) return prev;
+      // Preserve small non-zero prizes up to 4 decimals (never round 0.04% down to 0%!)
+      const scaled = prev.map((p) => {
+        const w = Number(p.weight) || 0;
+        if (w <= 0) return 0;
+        const exact = (w / totalConfiguredWeight) * 100;
+        const r2 = Math.round(exact * 100) / 100;
+        if (r2 > 0) return r2;
+        return Math.max(0.0001, Math.round(exact * 10000) / 10000);
+      });
+      const sum = scaled.reduce((a, b) => a + b, 0);
+      const diff = Math.round((100 - sum) * 10000) / 10000;
+      if (Math.abs(diff) > 0) {
+        // Strictly absorb rounding remainder into the largest Normal (non-Jackpot) prize
+        const targetIdx = pickBestFallbackNormalIndex(prev);
+        scaled[targetIdx] = Math.max(
+          0,
+          Math.round((scaled[targetIdx] + diff) * 10000) / 10000
+        );
       }
       return prev.map((p, idx) => ({ ...p, weight: scaled[idx] }));
+    });
+    setDirty(true);
+  };
+
+  const handleFillDiffToNormalPrize = () => {
+    const diff = Math.round((100 - totalConfiguredWeight) * 10000) / 10000;
+    if (Math.abs(diff) < 0.0001 || draftPrizes.length === 0) return;
+
+    const targetIdx = pickBestFallbackNormalIndex(draftPrizes);
+    const targetPrize = draftPrizes[targetIdx];
+    if (!targetPrize || targetPrize.isJackpot) {
+      alert('目前所有獎項皆設為「頭獎鎖定」，無法自動將差額補入一般獎，請手動調整各格權重。');
+      return;
+    }
+
+    const currentTargetW = Number(targetPrize.weight) || 0;
+    if (currentTargetW + diff >= 0) {
+      setDraftPrizes((prev) =>
+        prev.map((p, idx) =>
+          idx === targetIdx
+            ? {
+                ...p,
+                weight: Math.round((currentTargetW + diff) * 10000) / 10000,
+              }
+            : p
+        )
+      );
+      setDirty(true);
+      return;
+    }
+
+    // Excess exceeds the single largest normal prize; absorb across all normal (non-jackpot, non-retry) prizes
+    const normalIndices = draftPrizes
+      .map((p, idx) => ({ p, idx }))
+      .filter(
+        ({ p }) =>
+          !p.isJackpot &&
+          !isRetryPrizeLike({ label: p.label, iconKey: p.iconKey, isJackpot: false })
+      );
+    const normalSum = normalIndices.reduce(
+      (acc, { p }) => acc + (Number(p.weight) || 0),
+      0
+    );
+    const desiredNormalSum = Math.round((normalSum + diff) * 10000) / 10000;
+    if (desiredNormalSum <= 0 || normalSum <= 0) {
+      alert('目前「頭獎鎖定＋再轉一次」權重總和已達或超過 100，請先手動調降。');
+      return;
+    }
+
+    setDraftPrizes((prev) => {
+      const next = [...prev];
+      let allocated = 0;
+      for (const { idx } of normalIndices) {
+        const w = Number(prev[idx].weight) || 0;
+        const scaledW =
+          w <= 0
+            ? 0
+            : Math.max(0.01, Math.round(((w / normalSum) * desiredNormalSum) * 100) / 100);
+        next[idx] = { ...prev[idx], weight: scaledW };
+        allocated += scaledW;
+      }
+      const remDiff = Math.round((desiredNormalSum - allocated) * 10000) / 10000;
+      next[targetIdx] = {
+        ...next[targetIdx],
+        weight: Math.max(0, Math.round((next[targetIdx].weight + remDiff) * 10000) / 10000),
+      };
+      return next;
     });
     setDirty(true);
   };
@@ -857,10 +1080,69 @@ export function AdminDashboardClient({
         alert(data.error || '全館套用主題失敗');
         return;
       }
-      await reloadCampaigns(selectedCampaign?.id);
-      showToast(`全館所有檔期已完整換膚為「${activeDraftTheme.name}」`);
+      if (syncThemeSlices) {
+        applySlicesForTheme(draftThemeId);
+      }
+      // Preserve any unsaved prize/title/rule edits on the current draft if present!
+      const hasOtherUnsavedFields =
+        selectedCampaign &&
+        (draftName !== selectedCampaign.name ||
+          draftTierLabel !== (selectedCampaign.tierLabel ?? '') ||
+          draftSubtitle !== selectedCampaign.subtitle ||
+          draftRules !== selectedCampaign.rulesText ||
+          draftStatus !== selectedCampaign.status ||
+          draftWebhookUrl !== selectedCampaign.sheetWebhookUrl ||
+          draftPrizes.length !== selectedCampaign.prizes.length ||
+          draftPrizes.some((p, i) => {
+            const orig = selectedCampaign.prizes[i];
+            if (!orig) return true;
+            return (
+              p.label !== orig.label ||
+              p.description !== orig.description ||
+              p.iconKey !== orig.iconKey ||
+              Number(p.weight) !== Number(orig.weight) ||
+              Boolean(p.isJackpot) !== Boolean(orig.isJackpot) ||
+              Boolean(p.showInTicker) !== Boolean(orig.showInTicker) ||
+              Boolean(p.stockModified)
+            );
+          }));
+
+      await reloadCampaigns(selectedCampaign?.id, {
+        preserveDraft: Boolean(hasOtherUnsavedFields),
+      });
+      showToast(
+        hasOtherUnsavedFields
+          ? `全館已換膚為「${activeDraftTheme.name}」（本檔其他修改已保留，確認後請點儲存）`
+          : `全館所有檔期已完整換膚為「${activeDraftTheme.name}」`
+      );
     } finally {
       setApplyingThemeAll(false);
+    }
+  };
+
+  const handleUpdateLobbyThemeSetting = async (nextSetting: LobbyThemeSetting) => {
+    setLobbyThemeBusy(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lobbyThemeSetting: nextSetting }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        alert(data.error || '儲存滿額大廳主題失敗');
+        return;
+      }
+      setLobbyThemeSetting(data.lobbyThemeSetting as LobbyThemeSetting);
+      const chosenTheme =
+        nextSetting === 'auto' ? null : getThemeConfig(nextSetting);
+      showToast(
+        chosenTheme
+          ? `已手動儲存滿額大廳主題為「${chosenTheme.name}」`
+          : '滿額大廳已設為自動跟隨首檔上架活動'
+      );
+    } finally {
+      setLobbyThemeBusy(false);
     }
   };
 
@@ -927,9 +1209,11 @@ export function AdminDashboardClient({
           rulesText: '每筆符合資格之門市消費即可參與轉盤乙次，獎項限當場核銷領取。',
           status: 'active',
           isActive: true,
-          themeId: selectedCampaign?.themeId ?? 'classic',
+          themeId: draftThemeId ?? selectedCampaign?.themeId ?? 'classic',
           sheetWebhookUrl: sharedWebhook,
-          prizes: buildStarterPrizes(),
+          prizes: buildStarterPrizes(
+            draftThemeId ?? selectedCampaign?.themeId ?? 'classic'
+          ),
         }),
       });
       const data = await res.json();
@@ -987,7 +1271,7 @@ export function AdminDashboardClient({
         alert(err.error || '切換上架狀態失敗');
         return;
       }
-      await reloadCampaigns(selectedCampaign?.id);
+      await reloadCampaigns(selectedCampaign?.id, { preserveDraft: true });
       showToast(nextActive ? '已上架至櫃檯平板' : '已從櫃檯平板下架');
     } finally {
       setBusyAction(false);
@@ -1003,7 +1287,7 @@ export function AdminDashboardClient({
         body: JSON.stringify({ action: 'move_order', direction }),
       });
       if (res.ok) {
-        await reloadCampaigns(selectedCampaign?.id);
+        await reloadCampaigns(selectedCampaign?.id, { preserveDraft: true });
         broadcastKioskSync();
       }
     } finally {
@@ -1432,13 +1716,21 @@ export function AdminDashboardClient({
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={handleFillDiffToNormalPrize}
+                        disabled={Math.abs(totalConfiguredWeight - 100) < 0.001}
+                        className="h-8 inline-flex items-center rounded-md border border-[#32312e] bg-white/[0.03] hover:bg-white/[0.07] disabled:opacity-35 px-2.5 text-xs font-medium text-[#b8b4aa] hover:text-white transition cursor-pointer whitespace-nowrap"
+                      >
+                        <span>差額補入一般獎</span>
+                      </button>
                       <button
                         type="button"
                         onClick={handleNormalizeWeightsTo100}
                         className="h-8 inline-flex items-center rounded-md border border-[#32312e] bg-white/[0.03] hover:bg-white/[0.07] px-2.5 text-xs font-medium text-[#b8b4aa] hover:text-white transition cursor-pointer whitespace-nowrap"
                       >
-                        <span>權重湊滿 100%</span>
+                        <span>等比換算 100%</span>
                       </button>
                       <button
                         type="button"
@@ -1450,6 +1742,26 @@ export function AdminDashboardClient({
                       </button>
                     </div>
                   </div>
+
+                  {totalConfiguredWeight > 0 &&
+                    Math.abs(totalConfiguredWeight - 100) >= 0.05 && (
+                      <div className="rounded-xl border border-[#e6b43c]/35 bg-[#e6b43c]/[0.07] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#f2e2b8]">
+                        <span>
+                          目前手動權重總和為{' '}
+                          <strong className="text-white font-mono">
+                            {Math.round(totalConfiguredWeight * 1000) / 1000}
+                          </strong>
+                          （可自由維持任意比例，或一鍵將差額補入保底一般獎，絕不變動頭獎設定）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleFillDiffToNormalPrize}
+                          className="h-7 inline-flex items-center rounded-md bg-[#e6b43c] hover:brightness-105 px-2.5 text-[11px] font-black text-[#141109] transition cursor-pointer whitespace-nowrap"
+                        >
+                          差額補入一般獎（不動頭獎）
+                        </button>
+                      </div>
+                    )}
 
                   {/* Collapsible Live Wheel Preview */}
                   {showWheelPreview && (
@@ -1560,7 +1872,7 @@ export function AdminDashboardClient({
                                   className="h-8 w-14 sm:w-16 rounded-md border border-[#343330] bg-[#171715] px-2 text-right text-xs font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
                                 />
                                 <span
-                                  className={`w-13 text-right font-mono text-xs font-bold whitespace-nowrap ${
+                                  className={`w-14 text-right font-mono text-xs font-bold whitespace-nowrap ${
                                     actualProb <= 0
                                       ? 'text-red-400'
                                       : prize.isJackpot
@@ -1568,7 +1880,7 @@ export function AdminDashboardClient({
                                         : 'text-emerald-400'
                                   }`}
                                 >
-                                  {actualProb.toFixed(1)}%
+                                  {formatProbPercent(actualProb)}
                                 </span>
                               </div>
 
@@ -1664,23 +1976,39 @@ export function AdminDashboardClient({
 
                                 {/* Stock Limit Controls */}
                                 <div className="md:col-span-5">
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <label className="text-xs font-bold text-[#9c9a92]">
-                                      庫存數量（剩餘 / 總數）
+                                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <label className="text-xs font-bold text-[#9c9a92] whitespace-nowrap">
+                                      手動庫存配置
                                     </label>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updatePrizeField(idx, 'isUnlimited', !prize.isUnlimited)
-                                      }
-                                      className={`rounded px-2 py-0.5 text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
-                                        prize.isUnlimited
-                                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                          : 'bg-white/5 text-[#9c9a92] border border-white/10 hover:text-white'
-                                      }`}
-                                    >
-                                      {prize.isUnlimited ? '無限量：開' : '切換無限量'}
-                                    </button>
+                                    <div className="flex items-center gap-1.5">
+                                      {!prize.isUnlimited &&
+                                        prize.remainingQty < prize.totalQty && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRefillSinglePrize(idx)}
+                                            className="rounded px-2 py-0.5 text-[11px] font-bold bg-white/5 text-[#d4d0c8] border border-white/10 hover:text-white hover:bg-white/10 transition cursor-pointer whitespace-nowrap"
+                                          >
+                                            補滿此項
+                                          </button>
+                                        )}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updatePrizeField(
+                                            idx,
+                                            'isUnlimited',
+                                            !prize.isUnlimited
+                                          )
+                                        }
+                                        className={`rounded px-2 py-0.5 text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                                          prize.isUnlimited
+                                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                            : 'bg-white/5 text-[#9c9a92] border border-white/10 hover:text-white'
+                                        }`}
+                                      >
+                                        {prize.isUnlimited ? '無限量：開' : '切換無限量'}
+                                      </button>
+                                    </div>
                                   </div>
 
                                   {prize.isUnlimited ? (
@@ -1689,62 +2017,93 @@ export function AdminDashboardClient({
                                     </div>
                                   ) : (
                                     <div className="grid grid-cols-2 gap-2">
-                                      <NumericDraftInput
-                                        min={0}
-                                        placeholder="剩餘"
-                                        ariaLabel="剩餘庫存"
-                                        value={prize.remainingQty}
-                                        onChange={(nextVal) =>
-                                          updatePrizeField(idx, 'remainingQty', nextVal)
-                                        }
-                                        onCommit={(finalRem) =>
-                                          syncTotalQtyFloor(idx, finalRem)
-                                        }
-                                        className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
-                                      />
-                                      <NumericDraftInput
-                                        min={1}
-                                        placeholder="總數"
-                                        ariaLabel="總數庫存"
-                                        value={prize.totalQty}
-                                        onChange={(nextVal) =>
-                                          updatePrizeField(idx, 'totalQty', nextVal)
-                                        }
-                                        onCommit={(finalTotal) =>
-                                          handleCommitTotalQty(idx, finalTotal)
-                                        }
-                                        className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-sm font-mono text-zinc-300 focus:border-[#e60012] focus:outline-none"
-                                      />
+                                      <div className="relative flex items-center">
+                                        <span className="pointer-events-none absolute left-2.5 text-[11px] font-bold text-[#8f8d86] select-none">
+                                          剩餘
+                                        </span>
+                                        <NumericDraftInput
+                                          min={0}
+                                          placeholder="0"
+                                          ariaLabel="剩餘庫存"
+                                          value={prize.remainingQty}
+                                          onChange={(nextVal) =>
+                                            updatePrizeField(idx, 'remainingQty', nextVal)
+                                          }
+                                          onCommit={(finalRem) =>
+                                            syncTotalQtyFloor(idx, finalRem)
+                                          }
+                                          className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] pl-11 pr-2.5 text-right text-sm font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
+                                        />
+                                      </div>
+                                      <div className="relative flex items-center">
+                                        <span className="pointer-events-none absolute left-2.5 text-[11px] font-bold text-[#8f8d86] select-none">
+                                          總數
+                                        </span>
+                                        <NumericDraftInput
+                                          min={1}
+                                          placeholder="1"
+                                          ariaLabel="總數庫存"
+                                          value={prize.totalQty}
+                                          onChange={(nextVal) =>
+                                            updatePrizeField(idx, 'totalQty', nextVal)
+                                          }
+                                          onCommit={(finalTotal, prevTotalOnFocus) =>
+                                            handleCommitTotalQty(
+                                              idx,
+                                              finalTotal,
+                                              prevTotalOnFocus
+                                            )
+                                          }
+                                          className="h-10 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] pl-11 pr-2.5 text-right text-sm font-mono text-zinc-300 focus:border-[#e60012] focus:outline-none"
+                                        />
+                                      </div>
                                     </div>
                                   )}
                                 </div>
 
-                                {/* Grand Jackpot Lock & Effect Switch */}
+                                {/* Grand Jackpot Lock & Effect Switch (Auto-disabled on Retry slice) */}
                                 <div className="md:col-span-2">
                                   <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
                                     等級與機率鎖定
                                   </label>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updatePrizeField(idx, 'isJackpot', !prize.isJackpot)
-                                    }
-                                    className={`h-10 w-full rounded-lg border px-2.5 flex items-center justify-between gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                                      prize.isJackpot
-                                        ? 'border-[#e6b43c]/50 bg-[#e6b43c]/15 text-[#f3cf7a]'
-                                        : 'border-[#343330] bg-[#0b0b0a] text-[#8f8d86]'
-                                    }`}
-                                  >
-                                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                                      <Crown className="w-3.5 h-3.5 shrink-0" />
-                                      <span>{prize.isJackpot ? '頭獎鎖定' : '一般補位'}</span>
-                                    </span>
-                                    <span
-                                      className={`w-2 h-2 rounded-full shrink-0 ${
-                                        prize.isJackpot ? 'bg-[#e6b43c]' : 'bg-zinc-600'
+                                  {isRetryPrizeLike({
+                                    label: prize.label,
+                                    iconKey: prize.iconKey,
+                                    isJackpot: false,
+                                  }) ? (
+                                    <div className="h-10 w-full rounded-lg border border-[#2c2b28] bg-[#0b0b0a]/60 px-2.5 flex items-center justify-between text-xs font-bold text-[#8f8d86] select-none whitespace-nowrap">
+                                      <span>免費重轉鎖定</span>
+                                      <span className="w-2 h-2 rounded-full bg-amber-400/70 shrink-0" />
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updatePrizeField(
+                                          idx,
+                                          'isJackpot',
+                                          !prize.isJackpot
+                                        )
+                                      }
+                                      className={`h-10 w-full rounded-lg border px-2.5 flex items-center justify-between gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                                        prize.isJackpot
+                                          ? 'border-[#e6b43c]/50 bg-[#e6b43c]/15 text-[#f3cf7a]'
+                                          : 'border-[#343330] bg-[#0b0b0a] text-[#8f8d86]'
                                       }`}
-                                    />
-                                  </button>
+                                    >
+                                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                        <Crown className="w-3.5 h-3.5 shrink-0" />
+                                        <span>
+                                          {prize.isJackpot ? '頭獎鎖定' : '一般補位'}
+                                        </span>
+                                      </span>
+                                      <span
+                                        className={`w-2 h-2 rounded-full shrink-0 ${
+                                          prize.isJackpot ? 'bg-[#e6b43c]' : 'bg-zinc-600'
+                                        }`}
+                                      />
+                                    </button>
+                                  )}
                                 </div>
 
                                 {/* Ticker Visibility Toggle Button */}
@@ -1976,6 +2335,50 @@ export function AdminDashboardClient({
                         );
                       })}
                     </div>
+
+                    {/* Explicit Entrance Lobby Theme Setting (Auto-Follow 1st Active vs Persistent Manual Choice) */}
+                    {campaigns.length > 1 && (
+                      <div className="pt-3 border-t border-[#242422] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#e6dfd1]">
+                            多檔滿額選單大廳主題
+                          </div>
+                          <div className="text-[11px] text-[#8f8d86] mt-0.5">
+                            預設自動跟隨第一檔上架活動；若各級距混搭不同主題，亦可手動指定並永久保存大廳專屬主題。
+                          </div>
+                        </div>
+                        <div className="w-full sm:w-76 shrink-0 flex items-center gap-2">
+                          {lobbyThemeBusy && (
+                            <Loader2 className="w-3.5 h-3.5 text-[#e6b43c] animate-spin shrink-0" />
+                          )}
+                          <CustomSelect
+                            size="sm"
+                            className="flex-1"
+                            value={lobbyThemeSetting}
+                            options={[
+                              {
+                                value: 'auto',
+                                label: `自動跟隨首檔上架活動（${
+                                  getThemeConfig(
+                                    (
+                                      campaigns.find((c) => c.isActive) ??
+                                      campaigns[0]
+                                    )?.themeId
+                                  ).badge
+                                }）`,
+                              },
+                              ...KIOSK_THEME_LIST.map((t) => ({
+                                value: t.id,
+                                label: `手動固定：${t.badge} · ${t.name}`,
+                              })),
+                            ]}
+                            onChange={(val) =>
+                              handleUpdateLobbyThemeSetting(val as LobbyThemeSetting)
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
@@ -2139,7 +2542,9 @@ export function AdminDashboardClient({
                     }}
                     onSaveCampaign={handleSaveCampaign}
                     onAppliedToAll={async () => {
-                      await reloadCampaigns(selectedCampaign.id);
+                      await reloadCampaigns(selectedCampaign.id, {
+                        preserveDraft: true,
+                      });
                       showToast('已將試算表網址套用至全部活動檔期');
                     }}
                     isSaving={saving}
@@ -2153,7 +2558,9 @@ export function AdminDashboardClient({
                   <AdminLogsSection
                     campaigns={campaigns}
                     selectedCampaignId={selectedCampaign.id}
-                    onLogsChanged={() => reloadCampaigns(selectedCampaign.id)}
+                    onLogsChanged={() =>
+                      reloadCampaigns(selectedCampaign.id, { preserveDraft: true })
+                    }
                     onNotify={showToast}
                   />
                 </div>

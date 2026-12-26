@@ -11,8 +11,11 @@ import {
   verifyAdminPassword,
 } from '@/lib/auth';
 import {
+  getLobbyThemeSetting,
   getRequireDeviceAuth,
+  isValidLobbyThemeSetting,
   setAllCampaignsThemeId,
+  setLobbyThemeSetting,
   setRequireDeviceAuth,
   setStoredAdminPasswordHash,
 } from '@/lib/db';
@@ -24,11 +27,17 @@ export async function GET(request: Request) {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: '未授權存取' }, { status: 401 });
   }
-  const [requireDeviceAuth, deviceAuthorized] = await Promise.all([
-    getRequireDeviceAuth(),
-    isKioskDeviceAuthorized(request.headers.get('x-kiosk-token')),
-  ]);
-  return NextResponse.json({ requireDeviceAuth, deviceAuthorized });
+  const [requireDeviceAuth, deviceAuthorized, lobbyThemeSetting] =
+    await Promise.all([
+      getRequireDeviceAuth(),
+      isKioskDeviceAuthorized(request.headers.get('x-kiosk-token')),
+      getLobbyThemeSetting(),
+    ]);
+  return NextResponse.json({
+    requireDeviceAuth,
+    deviceAuthorized,
+    lobbyThemeSetting,
+  });
 }
 
 export async function PUT(request: Request) {
@@ -44,17 +53,37 @@ export async function PUT(request: Request) {
       newPassword?: string;
       applyThemeToAll?: string;
       syncSliceColors?: boolean;
+      lobbyThemeSetting?: string;
     };
+
+    // Handle Explicit Entrance Lobby Theme Setting ('auto' or manual ThemeId)
+    if (typeof body.lobbyThemeSetting === 'string') {
+      if (!isValidLobbyThemeSetting(body.lobbyThemeSetting)) {
+        return NextResponse.json({ error: '無效的大廳主題設定' }, { status: 400 });
+      }
+      const saved = await setLobbyThemeSetting(body.lobbyThemeSetting);
+      metric('admin.lobby_theme_updated', 1, {
+        mode: saved === 'auto' ? 'auto' : 'manual',
+        outcome: 'success',
+      });
+      return NextResponse.json({
+        ok: true,
+        lobbyThemeSetting: saved,
+      });
+    }
 
     // Handle 1-Click Whole-Store Theme Sync across all campaigns & Entrance Lobby
     if (typeof body.applyThemeToAll === 'string') {
       if (!isValidThemeId(body.applyThemeToAll)) {
         return NextResponse.json({ error: '無效的主題編號' }, { status: 400 });
       }
-      const updatedCount = await setAllCampaignsThemeId(
-        body.applyThemeToAll,
-        body.syncSliceColors !== false
-      );
+      const [updatedCount, lobbyThemeSetting] = await Promise.all([
+        setAllCampaignsThemeId(
+          body.applyThemeToAll,
+          body.syncSliceColors !== false
+        ),
+        getLobbyThemeSetting(),
+      ]);
       metric('admin.theme_applied_all', 1, {
         theme: body.applyThemeToAll,
         outcome: 'success',
@@ -63,6 +92,7 @@ export async function PUT(request: Request) {
         ok: true,
         themeId: body.applyThemeToAll,
         updatedCount,
+        lobbyThemeSetting,
       });
     }
 

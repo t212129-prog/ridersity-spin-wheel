@@ -13,6 +13,7 @@ import type {
   CampaignStatus,
   CampaignUpsertInput,
   KioskHistorySyncState,
+  LobbyThemeSetting,
   Prize,
   PrizeIconKey,
   PublicCampaignItem,
@@ -82,6 +83,7 @@ interface LocalStoreData {
     requireDeviceAuth?: boolean;
     adminPasswordHash?: string | null;
     lobbyThemeId?: ThemeId;
+    lobbyThemeSetting?: LobbyThemeSetting;
     historySync?: KioskHistorySyncState;
   };
 }
@@ -118,6 +120,11 @@ async function readLocalStoreInner(): Promise<LocalStoreData> {
         lobbyThemeId: isValidThemeId(parsed.settings?.lobbyThemeId)
           ? parsed.settings.lobbyThemeId
           : 'classic',
+        lobbyThemeSetting:
+          parsed.settings?.lobbyThemeSetting === 'auto' ||
+          isValidThemeId(parsed.settings?.lobbyThemeSetting)
+            ? parsed.settings.lobbyThemeSetting
+            : 'auto',
         historySync: parsed.settings?.historySync ?? {
           clearedAt: null,
           clearedCampaigns: {},
@@ -155,6 +162,7 @@ async function readLocalStore(): Promise<LocalStoreData> {
 }
 
 async function writeLocalStore(data: LocalStoreData): Promise<void> {
+  invalidatePublicSnapshotCache();
   await fs.mkdir(path.dirname(LOCAL_STORE_PATH), { recursive: true });
   const tmpPath = `${LOCAL_STORE_PATH}.${crypto.randomUUID()}.tmp`;
   await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
@@ -181,6 +189,17 @@ async function ensurePostgresReady(): Promise<void> {
 
   pgReadyPromise = (async () => {
     const sql = getSql();
+    try {
+      const fastCheck = await sql`
+        SELECT value FROM app_settings WHERE key = 'schema_ready_v3' LIMIT 1
+      `;
+      if (fastCheck.length > 0 && String(fastCheck[0].value) === 'true') {
+        return;
+      }
+    } catch {
+      // Brand-new database; fall through to full idempotent schema setup
+    }
+
     await sql`
       CREATE TABLE IF NOT EXISTS app_settings (
         key TEXT PRIMARY KEY,
@@ -312,6 +331,12 @@ async function ensurePostgresReady(): Promise<void> {
         }
       }
     }
+
+    await sql`
+      INSERT INTO app_settings (key, value)
+      VALUES ('schema_ready_v3', 'true')
+      ON CONFLICT (key) DO UPDATE SET value = 'true'
+    `;
   })().catch((err) => {
     pgReadyPromise = null;
     throw err;
@@ -438,6 +463,7 @@ export async function setRequireDeviceAuth(enabled: boolean): Promise<void> {
     VALUES ('require_device_auth', ${enabled ? 'true' : 'false'})
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
   `;
+  invalidatePublicSnapshotCache();
 }
 
 export async function getStoredAdminPasswordHash(): Promise<string | null> {
@@ -481,6 +507,7 @@ export async function setStoredAdminPasswordHash(hash: string): Promise<void> {
     VALUES ('admin_password_hash', ${hash})
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
   `;
+  invalidatePublicSnapshotCache();
 }
 
 export async function setAllCampaignsWebhookUrl(
@@ -512,6 +539,72 @@ export async function setAllCampaignsWebhookUrl(
     RETURNING id
   `;
   return updated.length;
+}
+
+export function isValidLobbyThemeSetting(
+  val: unknown
+): val is LobbyThemeSetting {
+  return val === 'auto' || isValidThemeId(val);
+}
+
+export async function getLobbyThemeSetting(): Promise<LobbyThemeSetting> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return 'auto';
+
+  if (mode === 'local-file') {
+    const store = await readLocalStore();
+    return isValidLobbyThemeSetting(store.settings?.lobbyThemeSetting)
+      ? store.settings.lobbyThemeSetting
+      : 'auto';
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT value FROM app_settings WHERE key = 'kiosk_lobby_theme_mode' LIMIT 1
+  `;
+  const val = rows[0]?.value ? String(rows[0].value) : null;
+  return isValidLobbyThemeSetting(val) ? val : 'auto';
+}
+
+export async function setLobbyThemeSetting(
+  setting: LobbyThemeSetting
+): Promise<LobbyThemeSetting> {
+  const safe: LobbyThemeSetting = isValidLobbyThemeSetting(setting)
+    ? setting
+    : 'auto';
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return safe;
+
+  if (mode === 'local-file') {
+    await withLocalLock(async () => {
+      const store = await readLocalStore();
+      store.settings = {
+        ...store.settings,
+        lobbyThemeSetting: safe,
+        ...(safe !== 'auto' ? { lobbyThemeId: safe } : {}),
+      };
+      await writeLocalStore(store);
+    });
+    return safe;
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  await sql`
+    INSERT INTO app_settings (key, value)
+    VALUES ('kiosk_lobby_theme_mode', ${safe})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+  if (safe !== 'auto') {
+    await sql`
+      INSERT INTO app_settings (key, value)
+      VALUES ('kiosk_theme_id', ${safe})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+    `;
+  }
+  invalidatePublicSnapshotCache();
+  return safe;
 }
 
 export async function getLobbyThemeId(): Promise<ThemeId> {
@@ -559,9 +652,12 @@ export async function setAllCampaignsThemeId(
             : c.prizes,
         updatedAt: now,
       }));
+      const currentMode = store.settings?.lobbyThemeSetting;
       store.settings = {
         ...store.settings,
         lobbyThemeId: safeTheme,
+        lobbyThemeSetting:
+          currentMode && currentMode !== 'auto' ? safeTheme : 'auto',
       };
       await writeLocalStore(store);
       return store.campaigns.length;
@@ -574,6 +670,11 @@ export async function setAllCampaignsThemeId(
     INSERT INTO app_settings (key, value)
     VALUES ('kiosk_theme_id', ${safeTheme})
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+  await sql`
+    UPDATE app_settings
+    SET value = ${safeTheme}
+    WHERE key = 'kiosk_lobby_theme_mode' AND value <> 'auto'
   `;
   const updated = await sql`
     UPDATE campaigns
@@ -601,6 +702,7 @@ export async function setAllCampaignsThemeId(
     }
   }
 
+  invalidatePublicSnapshotCache();
   return updated.length;
 }
 
@@ -750,6 +852,166 @@ function toPublicCampaignItem(camp: Campaign, logs: SpinLog[]): PublicCampaignIt
   };
 }
 
+interface PublicSnapshotData {
+  all: Campaign[];
+  requireDeviceAuth: boolean;
+  adminPasswordHash: string | null;
+  historySync: KioskHistorySyncState;
+  lobbyThemeSetting: LobbyThemeSetting;
+  recentWinsByCampaign: Map<string, SpinLog[]>;
+}
+
+const PUBLIC_SNAPSHOT_TTL_MS = 2500;
+let cachedPublicSnapshot: { expiresAt: number; data: PublicSnapshotData } | null =
+  null;
+let inFlightPublicSnapshot: Promise<PublicSnapshotData> | null = null;
+
+export function invalidatePublicSnapshotCache(): void {
+  cachedPublicSnapshot = null;
+  inFlightPublicSnapshot = null;
+}
+
+async function fetchPublicSnapshotUncached(): Promise<PublicSnapshotData> {
+  const mode = getStorageMode();
+  if (mode === 'local-file') {
+    const store = await readLocalStore();
+    const all = [...store.campaigns]
+      .map((c, idx) => ({
+        ...c,
+        tierLabel: c.tierLabel ?? '',
+        sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+        prizes: [...c.prizes].sort(
+          (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)
+        ),
+      }))
+      .sort((a, b) =>
+        a.sortOrder !== b.sortOrder
+          ? a.sortOrder - b.sortOrder
+          : a.createdAt.localeCompare(b.createdAt)
+      );
+
+    const recentWinsByCampaign = new Map<string, SpinLog[]>();
+    for (const log of store.spinLogs) {
+      if (!log.showInTicker) continue;
+      const bucket = recentWinsByCampaign.get(log.campaignId) ?? [];
+      if (bucket.length < 25) {
+        bucket.push(log);
+        recentWinsByCampaign.set(log.campaignId, bucket);
+      }
+    }
+
+    return {
+      all,
+      requireDeviceAuth: store.settings?.requireDeviceAuth ?? true,
+      adminPasswordHash: store.settings?.adminPasswordHash ?? null,
+      historySync: store.settings?.historySync ?? { ...DEFAULT_HISTORY_SYNC },
+      lobbyThemeSetting: isValidLobbyThemeSetting(
+        store.settings?.lobbyThemeSetting
+      )
+        ? store.settings!.lobbyThemeSetting!
+        : 'auto',
+      recentWinsByCampaign,
+    };
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+
+  // Single parallel batch (4 queries in 1 concurrent RTT instead of 9+ sequential queries)
+  const [campRows, prizeRows, settingRows, winRows] = await Promise.all([
+    sql`SELECT * FROM campaigns ORDER BY sort_order ASC, created_at ASC`,
+    sql`SELECT * FROM prizes ORDER BY sort_order ASC, id ASC`,
+    sql`
+      SELECT key, value FROM app_settings
+      WHERE key IN (
+        'require_device_auth',
+        'admin_password_hash',
+        'kiosk_history_sync',
+        'kiosk_lobby_theme_mode'
+      )
+    `,
+    sql`
+      SELECT * FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY campaign_id ORDER BY created_at DESC) AS rn
+        FROM spin_logs
+        WHERE show_in_ticker = TRUE
+      ) sub
+      WHERE rn <= 25
+      ORDER BY campaign_id ASC, created_at DESC
+    `,
+  ]);
+
+  const prizesByCamp = new Map<string, Prize[]>();
+  for (const row of prizeRows) {
+    const p = mapRowToPrize(row);
+    const list = prizesByCamp.get(p.campaignId) ?? [];
+    list.push(p);
+    prizesByCamp.set(p.campaignId, list);
+  }
+  const all = campRows.map((r) =>
+    mapRowToCampaign(r, prizesByCamp.get(String(r.id)) ?? [])
+  );
+
+  const settingsMap = new Map<string, string>();
+  for (const row of settingRows) {
+    if (row.key) settingsMap.set(String(row.key), String(row.value ?? ''));
+  }
+
+  const requireDeviceAuth =
+    settingsMap.get('require_device_auth') !== 'false';
+  const adminPasswordHash = settingsMap.get('admin_password_hash') || null;
+  const historySync = settingsMap.has('kiosk_history_sync')
+    ? parseHistorySync(settingsMap.get('kiosk_history_sync'))
+    : { ...DEFAULT_HISTORY_SYNC };
+  const rawLobbyMode = settingsMap.get('kiosk_lobby_theme_mode');
+  const lobbyThemeSetting: LobbyThemeSetting = isValidLobbyThemeSetting(
+    rawLobbyMode
+  )
+    ? rawLobbyMode
+    : 'auto';
+
+  const recentWinsByCampaign = new Map<string, SpinLog[]>();
+  for (const row of winRows) {
+    const log = mapRowToSpinLog(row);
+    const bucket = recentWinsByCampaign.get(log.campaignId) ?? [];
+    if (bucket.length < 25) {
+      bucket.push(log);
+      recentWinsByCampaign.set(log.campaignId, bucket);
+    }
+  }
+
+  return {
+    all,
+    requireDeviceAuth,
+    adminPasswordHash,
+    historySync,
+    lobbyThemeSetting,
+    recentWinsByCampaign,
+  };
+}
+
+async function getCoalescedPublicSnapshot(): Promise<PublicSnapshotData> {
+  const now = Date.now();
+  if (cachedPublicSnapshot && cachedPublicSnapshot.expiresAt > now) {
+    return cachedPublicSnapshot.data;
+  }
+  if (inFlightPublicSnapshot) {
+    return inFlightPublicSnapshot;
+  }
+  inFlightPublicSnapshot = fetchPublicSnapshotUncached()
+    .then((data) => {
+      cachedPublicSnapshot = {
+        expiresAt: Date.now() + PUBLIC_SNAPSHOT_TTL_MS,
+        data,
+      };
+      return data;
+    })
+    .finally(() => {
+      inFlightPublicSnapshot = null;
+    });
+  return inFlightPublicSnapshot;
+}
+
 export async function getPublicKioskPayload(
   previewSlug?: string,
   headerDeviceToken?: string | null
@@ -768,14 +1030,22 @@ export async function getPublicKioskPayload(
     };
   }
 
-  const [all, requireDeviceAuth, deviceAuthorized, historySync, lobbyThemeId] =
-    await Promise.all([
-      listAllCampaigns(),
-      getRequireDeviceAuth(),
-      isKioskDeviceAuthorized(headerDeviceToken),
-      getKioskHistorySync(),
-      getLobbyThemeId(),
-    ]);
+  const snapshot = await getCoalescedPublicSnapshot();
+  const {
+    all,
+    requireDeviceAuth,
+    adminPasswordHash,
+    historySync,
+    lobbyThemeSetting,
+    recentWinsByCampaign,
+  } = snapshot;
+  const deviceAuthorized = await isKioskDeviceAuthorized(
+    headerDeviceToken,
+    adminPasswordHash
+  );
+
+  const fallbackLobbyTheme: ThemeId =
+    lobbyThemeSetting !== 'auto' ? lobbyThemeSetting : 'classic';
 
   if (all.length === 0) {
     return {
@@ -785,7 +1055,7 @@ export async function getPublicKioskPayload(
       storageMode,
       requireDeviceAuth,
       deviceAuthorized,
-      lobbyThemeId,
+      lobbyThemeId: fallbackLobbyTheme,
       historySync,
       appVersion,
     };
@@ -801,12 +1071,12 @@ export async function getPublicKioskPayload(
         storageMode,
         requireDeviceAuth,
         deviceAuthorized,
-        lobbyThemeId,
+        lobbyThemeId: fallbackLobbyTheme,
         historySync,
         appVersion,
       };
     }
-    const logs = await listRecentPublicWins(target.id, 25);
+    const logs = recentWinsByCampaign.get(target.id) ?? [];
     const item = toPublicCampaignItem(target, logs);
     return {
       campaign: item,
@@ -824,19 +1094,15 @@ export async function getPublicKioskPayload(
   const activeList = all.filter((c) => c.isActive);
   const kioskTargets = activeList.length > 0 ? activeList : [all[0]];
 
-  const items = await Promise.all(
-    kioskTargets.map(async (camp) => {
-      const logs = await listRecentPublicWins(camp.id, 25);
-      return toPublicCampaignItem(camp, logs);
-    })
+  const items = kioskTargets.map((camp) =>
+    toPublicCampaignItem(camp, recentWinsByCampaign.get(camp.id) ?? [])
   );
 
   const primary = items[0] ?? null;
-  // If all active tiers share the same theme, use it on the lobby too!
-  const allSameTheme =
-    items.length > 0 && items.every((i) => i.themeId === items[0].themeId)
-      ? items[0].themeId
-      : lobbyThemeId;
+  const resolvedLobbyThemeId: ThemeId =
+    lobbyThemeSetting !== 'auto'
+      ? lobbyThemeSetting
+      : primary?.themeId ?? 'classic';
 
   return {
     campaign: primary,
@@ -845,7 +1111,7 @@ export async function getPublicKioskPayload(
     storageMode,
     requireDeviceAuth,
     deviceAuthorized,
-    lobbyThemeId: allSameTheme,
+    lobbyThemeId: resolvedLobbyThemeId,
     historySync,
     appVersion,
   };
@@ -955,6 +1221,7 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
     `;
   }
 
+  invalidatePublicSnapshotCache();
   const created = await getCampaignById(id);
   if (!created) throw new Error('建立活動失敗');
   return created;
@@ -1109,6 +1376,7 @@ export async function updateCampaign(
     `;
   }
 
+  invalidatePublicSnapshotCache();
   const updated = await getCampaignById(id);
   if (!updated) throw new Error('更新活動失敗');
   return updated;
@@ -1174,6 +1442,7 @@ export async function toggleCampaignKioskActive(
   await ensurePostgresReady();
   const sql = getSql();
   await sql`UPDATE campaigns SET is_active = ${nextActive} WHERE id = ${id}`;
+  invalidatePublicSnapshotCache();
 }
 
 export async function moveCampaignOrder(
@@ -1209,6 +1478,7 @@ export async function moveCampaignOrder(
   for (let i = 0; i < reordered.length; i++) {
     await sql`UPDATE campaigns SET sort_order = ${i} WHERE id = ${reordered[i].id}`;
   }
+  invalidatePublicSnapshotCache();
 }
 
 export async function deleteCampaign(id: string): Promise<void> {
@@ -1239,6 +1509,52 @@ export async function deleteCampaign(id: string): Promise<void> {
   if (!remaining.some((c) => c.isActive) && remaining[0]) {
     await sql`UPDATE campaigns SET is_active = TRUE WHERE id = ${remaining[0].id}`;
   }
+  invalidatePublicSnapshotCache();
+}
+
+export async function simulatePreviewSpin(campaignId: string): Promise<{
+  prize: Prize;
+  prizeIndex: number;
+  simulatedAt: string;
+}> {
+  const camp = await getCampaignById(campaignId);
+  if (!camp) {
+    throw new Error('找不到該抽獎活動');
+  }
+  const sortedPrizes = [...camp.prizes].sort(
+    (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)
+  );
+  if (sortedPrizes.length < 2) {
+    throw new Error('轉盤至少需要設定 2 個獎項才能試轉');
+  }
+
+  // Use live stock if drawable; if a draft/ended campaign has 0 stock, simulate with full totalQty
+  const liveBreakdown = computePrizeProbabilities(sortedPrizes);
+  const simPool = liveBreakdown.canDraw
+    ? sortedPrizes
+    : sortedPrizes.map((p) => ({
+        ...p,
+        remainingQty: Math.max(1, p.totalQty || 1),
+      }));
+
+  const fallbackBreakdown = computePrizeProbabilities(simPool);
+  const finalPool = fallbackBreakdown.canDraw
+    ? simPool
+    : sortedPrizes.map((p) => ({
+        ...p,
+        weight: p.weight > 0 ? p.weight : 1,
+        remainingQty: Math.max(1, p.totalQty || 1),
+      }));
+
+  const rand01 = crypto.randomBytes(6).readUIntBE(0, 6) / 281474976710656;
+  const chosen = drawPrizeWithJackpotLock(finalPool, rand01);
+  const prizeIndex = sortedPrizes.findIndex((p) => p.id === chosen.id);
+
+  return {
+    prize: sortedPrizes[prizeIndex] ?? chosen,
+    prizeIndex: prizeIndex >= 0 ? prizeIndex : 0,
+    simulatedAt: new Date().toISOString(),
+  };
 }
 
 export async function executeSpin(campaignId: string): Promise<{
@@ -1257,6 +1573,9 @@ export async function executeSpin(campaignId: string): Promise<{
       const store = await readLocalStore();
       const camp = store.campaigns.find((c) => c.id === campaignId);
       if (!camp) throw new Error('找不到該抽獎活動');
+      if (!camp.isActive) {
+        throw new Error('此活動目前未於櫃檯上架');
+      }
       if (camp.status !== 'active') {
         throw new Error(camp.status === 'paused' ? '本活動目前暫停中' : '本活動已結束');
       }
@@ -1331,6 +1650,9 @@ export async function executeSpin(campaignId: string): Promise<{
   const campRows = await sql`SELECT * FROM campaigns WHERE id = ${campaignId} LIMIT 1`;
   if (campRows.length === 0) throw new Error('找不到該抽獎活動');
   const campRow = campRows[0];
+  if (!Boolean(campRow.is_active)) {
+    throw new Error('此活動目前未於櫃檯上架');
+  }
   const status = String(campRow.status ?? 'active');
   if (status !== 'active') {
     throw new Error(status === 'paused' ? '本活動目前暫停中' : '本活動已結束');
@@ -1401,6 +1723,7 @@ export async function executeSpin(campaignId: string): Promise<{
       RETURNING *
     `;
 
+    invalidatePublicSnapshotCache();
     return {
       prize: updatedPrize,
       prizeIndex,
@@ -1497,6 +1820,7 @@ export async function voidSpinLog(
     ...prev,
     voidedIds: [logId, ...prev.voidedIds.filter((id) => id !== logId)].slice(0, 30),
   }));
+  invalidatePublicSnapshotCache();
 
   return {
     stockRestored,
@@ -1659,6 +1983,7 @@ export async function voidMultipleSpinLogs(
       ...prev.voidedIds.filter((id) => !deletedSet.has(id)),
     ].slice(0, 50),
   }));
+  invalidatePublicSnapshotCache();
 
   return {
     deletedCount: deletedRows.length,
@@ -1786,6 +2111,7 @@ export async function clearCampaignSpinLogs(
       },
     }));
   }
+  invalidatePublicSnapshotCache();
 
   const campRows = await sql`SELECT id, sheet_webhook_url FROM campaigns`;
   const webhookByCampId = new Map<string, string>();

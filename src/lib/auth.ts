@@ -42,15 +42,26 @@ function timingSafeStringMatch(aStr: string, bStr: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+function computeAdminSessionTokenSync(customHash: string | null): string {
+  const payload = customHash
+    ? `admin-custom:${customHash}`
+    : `admin:${getFallbackEnvPassword()}`;
+  return crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('hex');
+}
+
+function computeKioskDeviceTokenSync(customHash: string | null): string {
+  const payload = customHash
+    ? `kiosk-authorized-device-custom:${customHash}`
+    : `kiosk-authorized-device:${getFallbackEnvPassword()}`;
+  return crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('hex');
+}
+
 export async function createAdminSessionToken(
   overrideHash?: string | null
 ): Promise<string> {
   const customHash =
     overrideHash !== undefined ? overrideHash : await getStoredAdminPasswordHash();
-  const payload = customHash
-    ? `admin-custom:${customHash}`
-    : `admin:${getFallbackEnvPassword()}`;
-  return crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('hex');
+  return computeAdminSessionTokenSync(customHash);
 }
 
 export async function createKioskDeviceToken(
@@ -58,17 +69,17 @@ export async function createKioskDeviceToken(
 ): Promise<string> {
   const customHash =
     overrideHash !== undefined ? overrideHash : await getStoredAdminPasswordHash();
-  const payload = customHash
-    ? `kiosk-authorized-device-custom:${customHash}`
-    : `kiosk-authorized-device:${getFallbackEnvPassword()}`;
-  return crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('hex');
+  return computeKioskDeviceTokenSync(customHash);
 }
 
 export async function verifyKioskDeviceTokenString(
-  token: string | null | undefined
+  token: string | null | undefined,
+  preloadedHash?: string | null
 ): Promise<boolean> {
   if (!token) return false;
-  const expected = await createKioskDeviceToken();
+  const customHash =
+    preloadedHash !== undefined ? preloadedHash : await getStoredAdminPasswordHash();
+  const expected = computeKioskDeviceTokenSync(customHash);
   return timingSafeStringMatch(token, expected);
 }
 
@@ -86,20 +97,70 @@ export async function verifyAdminPassword(input: string): Promise<boolean> {
   return timingSafeStringMatch(input, getFallbackEnvPassword());
 }
 
-export async function isAdminAuthenticated(): Promise<boolean> {
-  const store = await cookies();
-  const token = store.get(ADMIN_COOKIE_NAME)?.value;
+export async function isAdminAuthenticated(
+  preloadedHash?: string | null
+): Promise<boolean> {
+  let token: string | undefined;
+  try {
+    const store = await cookies();
+    token = store.get(ADMIN_COOKIE_NAME)?.value;
+  } catch {
+    return false;
+  }
   if (!token) return false;
-  const expected = await createAdminSessionToken();
+  const customHash =
+    preloadedHash !== undefined ? preloadedHash : await getStoredAdminPasswordHash();
+  const expected = computeAdminSessionTokenSync(customHash);
   return timingSafeStringMatch(token, expected);
 }
 
 export async function isKioskDeviceAuthorized(
-  headerToken?: string | null
+  headerToken?: string | null,
+  preloadedHash?: string | null
 ): Promise<boolean> {
-  if (await verifyKioskDeviceTokenString(headerToken)) return true;
-  const store = await cookies();
-  const cookieToken = store.get(KIOSK_DEVICE_COOKIE_NAME)?.value;
-  if (await verifyKioskDeviceTokenString(cookieToken)) return true;
-  return isAdminAuthenticated();
+  // Resolve stored hash at most ONCE across header, device-cookie, and admin-cookie checks
+  let resolvedHash: string | null | undefined = preloadedHash;
+  const ensureHash = async (): Promise<string | null> => {
+    if (resolvedHash === undefined) {
+      resolvedHash = await getStoredAdminPasswordHash();
+    }
+    return resolvedHash;
+  };
+
+  if (headerToken) {
+    const h = await ensureHash();
+    if (timingSafeStringMatch(headerToken, computeKioskDeviceTokenSync(h))) {
+      return true;
+    }
+  }
+
+  let cookieDeviceToken: string | undefined;
+  let cookieAdminToken: string | undefined;
+  try {
+    const store = await cookies();
+    cookieDeviceToken = store.get(KIOSK_DEVICE_COOKIE_NAME)?.value;
+    cookieAdminToken = store.get(ADMIN_COOKIE_NAME)?.value;
+  } catch {
+    // Outside request scope (e.g. standalone CLI stress test)
+    return false;
+  }
+
+  if (!cookieDeviceToken && !cookieAdminToken) {
+    return false;
+  }
+
+  const h = await ensureHash();
+  if (
+    cookieDeviceToken &&
+    timingSafeStringMatch(cookieDeviceToken, computeKioskDeviceTokenSync(h))
+  ) {
+    return true;
+  }
+  if (
+    cookieAdminToken &&
+    timingSafeStringMatch(cookieAdminToken, computeAdminSessionTokenSync(h))
+  ) {
+    return true;
+  }
+  return false;
 }

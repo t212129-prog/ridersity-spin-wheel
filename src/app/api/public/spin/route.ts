@@ -1,9 +1,10 @@
 import { metric, waitUntil } from '@vercel/functions';
 import { NextResponse } from 'next/server';
-import { isKioskDeviceAuthorized } from '@/lib/auth';
+import { isAdminAuthenticated, isKioskDeviceAuthorized } from '@/lib/auth';
 import {
   executeSpin,
   getRequireDeviceAuth,
+  simulatePreviewSpin,
   updateSpinSheetStatus,
 } from '@/lib/db';
 import { pushSpinToGoogleSheet } from '@/lib/sheets-sync';
@@ -14,9 +15,70 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   const startedAt = performance.now();
   try {
+    const body = (await request.json()) as {
+      campaignId?: string;
+      simulate?: boolean;
+    };
+    const campaignId = body.campaignId?.trim();
+    if (!campaignId) {
+      return NextResponse.json({ error: '缺少活動編號' }, { status: 400 });
+    }
+
+    const headerToken = request.headers.get('x-kiosk-token');
+
+    // Pure Simulated Preview Spin (Zero stock deduction, zero DB logs, zero Google Sheets writes)
+    if (body.simulate === true) {
+      const requireAuth = await getRequireDeviceAuth();
+      if (requireAuth) {
+        const [isAdmin, isDevice] = await Promise.all([
+          isAdminAuthenticated(),
+          isKioskDeviceAuthorized(headerToken),
+        ]);
+        if (!isAdmin && !isDevice) {
+          metric('spin.simulated', 1, { outcome: 'unauthorized' });
+          return NextResponse.json(
+            {
+              error: '預覽試轉僅限已登入後台或已授權之門市裝置使用',
+              code: 'DEVICE_UNAUTHORIZED',
+            },
+            { status: 403 }
+          );
+        }
+      }
+
+      const { prize, prizeIndex, simulatedAt } =
+        await simulatePreviewSpin(campaignId);
+      metric('spin.simulated', 1, {
+        outcome: 'success',
+        tier: prize.isJackpot ? 'jackpot' : 'standard',
+      });
+
+      return NextResponse.json({
+        ok: true,
+        simulated: true,
+        prizeIndex,
+        prize: {
+          id: prize.id,
+          label: prize.label,
+          description: prize.description,
+          iconKey: prize.iconKey,
+          color: prize.color,
+          textColor: prize.textColor,
+          isJackpot: Boolean(prize.isJackpot),
+        },
+        record: {
+          id: `sim_${Date.now()}`,
+          displayTitle: '預覽試轉（不扣庫存）',
+          spinTimeFormatted: formatTaipeiDateTime(simulatedAt),
+          timeAgoLabel: formatTaipeiTimeShort(simulatedAt),
+          showInTicker: false,
+          createdAt: simulatedAt,
+        },
+      });
+    }
+
     const requireAuth = await getRequireDeviceAuth();
     if (requireAuth) {
-      const headerToken = request.headers.get('x-kiosk-token');
       const authorized = await isKioskDeviceAuthorized(headerToken);
       if (!authorized) {
         metric('spin.completed', 1, { outcome: 'device_unauthorized' });
@@ -28,12 +90,6 @@ export async function POST(request: Request) {
           { status: 403 }
         );
       }
-    }
-
-    const body = (await request.json()) as { campaignId?: string };
-    const campaignId = body.campaignId?.trim();
-    if (!campaignId) {
-      return NextResponse.json({ error: '缺少活動編號' }, { status: 400 });
     }
 
     const { prize, prizeIndex, log, webhookUrl } = await executeSpin(campaignId);
