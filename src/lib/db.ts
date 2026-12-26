@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
+import { isKioskDeviceAuthorized } from './auth';
 import { buildDefaultSeedCampaigns } from './default-data';
 import { formatKnightSeq, formatTaipeiTimeShort, getTaipeiDateKey } from './time';
 import type {
@@ -88,6 +89,9 @@ function drawWeightedPrize(eligible: Prize[]): Prize {
 interface LocalStoreData {
   campaigns: Campaign[];
   spinLogs: Array<SpinLog & { taipeiDate: string }>;
+  settings?: {
+    requireDeviceAuth?: boolean;
+  };
 }
 
 const LOCAL_STORE_PATH = path.join(process.cwd(), '.data', 'local-store.json');
@@ -106,14 +110,27 @@ async function readLocalStore(): Promise<LocalStoreData> {
         ...c,
         tierLabel: c.tierLabel ?? '',
         sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+        prizes: (c.prizes ?? []).map((p) => ({
+          ...p,
+          isJackpot:
+            typeof p.isJackpot === 'boolean'
+              ? p.isJackpot
+              : !p.isUnlimited && Number(p.weight) <= 10,
+        })),
       })),
       spinLogs: Array.isArray(parsed.spinLogs) ? parsed.spinLogs : [],
+      settings: {
+        requireDeviceAuth: parsed.settings?.requireDeviceAuth ?? true,
+      },
     };
   } catch {
     const seeds = buildDefaultSeedCampaigns();
     const initial: LocalStoreData = {
       campaigns: seeds,
       spinLogs: [],
+      settings: {
+        requireDeviceAuth: true,
+      },
     };
     await writeLocalStore(initial);
     return initial;
@@ -148,6 +165,19 @@ async function ensurePostgresReady(): Promise<void> {
   pgReadyPromise = (async () => {
     const sql = getSql();
     await sql`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    `;
+
+    await sql`
+      INSERT INTO app_settings (key, value)
+      VALUES ('require_device_auth', 'true')
+      ON CONFLICT (key) DO NOTHING
+    `;
+
+    await sql`
       CREATE TABLE IF NOT EXISTS campaigns (
         id TEXT PRIMARY KEY,
         slug TEXT UNIQUE NOT NULL,
@@ -181,9 +211,29 @@ async function ensurePostgresReady(): Promise<void> {
         is_unlimited BOOLEAN NOT NULL DEFAULT FALSE,
         total_qty INTEGER NOT NULL DEFAULT 10,
         remaining_qty INTEGER NOT NULL DEFAULT 10,
-        show_in_ticker BOOLEAN NOT NULL DEFAULT TRUE
+        show_in_ticker BOOLEAN NOT NULL DEFAULT TRUE,
+        is_jackpot BOOLEAN NOT NULL DEFAULT FALSE
       )
     `;
+
+    await sql`ALTER TABLE prizes ADD COLUMN IF NOT EXISTS is_jackpot BOOLEAN NOT NULL DEFAULT FALSE`;
+
+    // One-time non-destructive migration to set sensible initial is_jackpot flags on existing rows
+    const migCheck = await sql`
+      SELECT value FROM app_settings WHERE key = 'jackpot_flag_migrated_v1'
+    `;
+    if (migCheck.length === 0) {
+      await sql`
+        UPDATE prizes
+        SET is_jackpot = TRUE
+        WHERE is_unlimited = FALSE AND weight > 0 AND weight <= 10
+      `;
+      await sql`
+        INSERT INTO app_settings (key, value)
+        VALUES ('jackpot_flag_migrated_v1', 'true')
+        ON CONFLICT (key) DO NOTHING
+      `;
+    }
 
     await sql`
       CREATE TABLE IF NOT EXISTS spin_logs (
@@ -232,11 +282,11 @@ async function ensurePostgresReady(): Promise<void> {
           await sql`
             INSERT INTO prizes (
               id, campaign_id, sort_order, label, description, icon_key, color, text_color,
-              weight, is_unlimited, total_qty, remaining_qty, show_in_ticker
+              weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot
             ) VALUES (
               ${p.id}, ${seed.id}, ${p.sortOrder}, ${p.label}, ${p.description}, ${p.iconKey},
               ${p.color}, ${p.textColor}, ${p.weight}, ${p.isUnlimited}, ${p.totalQty},
-              ${p.remainingQty}, ${p.showInTicker}
+              ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}
             )
             ON CONFLICT (id) DO NOTHING
           `;
@@ -266,6 +316,7 @@ function mapRowToPrize(row: Record<string, unknown>): Prize {
     totalQty: Number(row.total_qty ?? 0),
     remainingQty: Number(row.remaining_qty ?? 0),
     showInTicker: Boolean(row.show_in_ticker),
+    isJackpot: Boolean(row.is_jackpot),
   };
 }
 
@@ -320,6 +371,53 @@ function mapRowToSpinLog(row: Record<string, unknown>): SpinLog {
         ? row.created_at.toISOString()
         : String(row.created_at ?? new Date().toISOString()),
   };
+}
+
+// ============================================================================
+// App Settings (Kiosk Device Authorization Lock)
+// ============================================================================
+
+export async function getRequireDeviceAuth(): Promise<boolean> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return false;
+
+  if (mode === 'local-file') {
+    const store = await readLocalStore();
+    return store.settings?.requireDeviceAuth ?? true;
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT value FROM app_settings WHERE key = 'require_device_auth' LIMIT 1
+  `;
+  if (rows.length === 0) return true;
+  return String(rows[0].value) !== 'false';
+}
+
+export async function setRequireDeviceAuth(enabled: boolean): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return;
+
+  if (mode === 'local-file') {
+    await withLocalLock(async () => {
+      const store = await readLocalStore();
+      store.settings = {
+        ...store.settings,
+        requireDeviceAuth: enabled,
+      };
+      await writeLocalStore(store);
+    });
+    return;
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  await sql`
+    INSERT INTO app_settings (key, value)
+    VALUES ('require_device_auth', ${enabled ? 'true' : 'false'})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
 }
 
 // ============================================================================
@@ -393,6 +491,7 @@ function toPublicCampaignItem(camp: Campaign, logs: SpinLog[]): PublicCampaignIt
       color: p.color,
       textColor: p.textColor,
       isAvailable: p.weight > 0 && (p.isUnlimited || p.remainingQty > 0),
+      isJackpot: Boolean(p.isJackpot),
     })),
     recentWins: logs.map((l) => ({
       id: l.id,
@@ -408,7 +507,8 @@ function toPublicCampaignItem(camp: Campaign, logs: SpinLog[]): PublicCampaignIt
 }
 
 export async function getPublicKioskPayload(
-  previewSlug?: string
+  previewSlug?: string,
+  headerDeviceToken?: string | null
 ): Promise<PublicCampaignPayload> {
   const storageMode = getStorageMode();
   if (storageMode === 'unconfigured-vercel') {
@@ -417,16 +517,25 @@ export async function getPublicKioskPayload(
       kioskCampaigns: [],
       recentWins: [],
       storageMode,
+      requireDeviceAuth: false,
+      deviceAuthorized: false,
     };
   }
 
-  const all = await listAllCampaigns();
+  const [all, requireDeviceAuth, deviceAuthorized] = await Promise.all([
+    listAllCampaigns(),
+    getRequireDeviceAuth(),
+    isKioskDeviceAuthorized(headerDeviceToken),
+  ]);
+
   if (all.length === 0) {
     return {
       campaign: null,
       kioskCampaigns: [],
       recentWins: [],
       storageMode,
+      requireDeviceAuth,
+      deviceAuthorized,
     };
   }
 
@@ -438,6 +547,8 @@ export async function getPublicKioskPayload(
         kioskCampaigns: [],
         recentWins: [],
         storageMode,
+        requireDeviceAuth,
+        deviceAuthorized,
       };
     }
     const logs = await listRecentPublicWins(target.id, 25);
@@ -447,6 +558,8 @@ export async function getPublicKioskPayload(
       kioskCampaigns: [item],
       recentWins: item.recentWins,
       storageMode,
+      requireDeviceAuth,
+      deviceAuthorized,
     };
   }
 
@@ -466,6 +579,8 @@ export async function getPublicKioskPayload(
     kioskCampaigns: items,
     recentWins: primary?.recentWins ?? [],
     storageMode,
+    requireDeviceAuth,
+    deviceAuthorized,
   };
 }
 
@@ -494,6 +609,7 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
     totalQty: Math.max(0, Math.floor(Number(p.totalQty) || 0)),
     remainingQty: Math.max(0, Math.floor(Number(p.remainingQty) || 0)),
     showInTicker: Boolean(p.showInTicker),
+    isJackpot: Boolean(p.isJackpot),
   }));
 
   const makeActive = input.isActive !== undefined ? Boolean(input.isActive) : true;
@@ -542,11 +658,11 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
     await sql`
       INSERT INTO prizes (
         id, campaign_id, sort_order, label, description, icon_key, color, text_color,
-        weight, is_unlimited, total_qty, remaining_qty, show_in_ticker
+        weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot
       ) VALUES (
         ${p.id}, ${id}, ${p.sortOrder}, ${p.label}, ${p.description}, ${p.iconKey},
         ${p.color}, ${p.textColor}, ${p.weight}, ${p.isUnlimited}, ${p.totalQty},
-        ${p.remainingQty}, ${p.showInTicker}
+        ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}
       )
     `;
   }
@@ -563,21 +679,27 @@ export async function updateCampaign(
   const mode = getStorageMode();
   const now = new Date().toISOString();
 
-  const normalizedPrizes: Prize[] = input.prizes.map((p, index) => ({
-    id: p.id && !p.id.startsWith('temp_') ? p.id : `prize_${crypto.randomUUID().slice(0, 10)}`,
-    campaignId: id,
-    sortOrder: index,
-    label: p.label.trim() || `獎項 ${index + 1}`,
-    description: p.description.trim() || p.label.trim() || `獎項 ${index + 1}`,
-    iconKey: p.iconKey || 'gift',
-    color: p.color || '#e60012',
-    textColor: p.textColor || '#ffffff',
-    weight: Math.max(0, Number(p.weight) || 0),
-    isUnlimited: Boolean(p.isUnlimited),
-    totalQty: Math.max(0, Math.floor(Number(p.totalQty) || 0)),
-    remainingQty: Math.max(0, Math.floor(Number(p.remainingQty) || 0)),
-    showInTicker: Boolean(p.showInTicker),
-  }));
+  const normalizedPrizes = input.prizes.map((p, index) => {
+    const isNewPrize = !p.id || p.id.startsWith('temp_');
+    return {
+      id: isNewPrize ? `prize_${crypto.randomUUID().slice(0, 10)}` : p.id!,
+      campaignId: id,
+      sortOrder: index,
+      label: p.label.trim() || `獎項 ${index + 1}`,
+      description: p.description.trim() || p.label.trim() || `獎項 ${index + 1}`,
+      iconKey: p.iconKey || 'gift',
+      color: p.color || '#e60012',
+      textColor: p.textColor || '#ffffff',
+      weight: Math.max(0, Number(p.weight) || 0),
+      isUnlimited: Boolean(p.isUnlimited),
+      totalQty: Math.max(0, Math.floor(Number(p.totalQty) || 0)),
+      remainingQty: Math.max(0, Math.floor(Number(p.remainingQty) || 0)),
+      showInTicker: Boolean(p.showInTicker),
+      isJackpot: Boolean(p.isJackpot),
+      // Only overwrite stock in DB when this prize is brand new OR manager explicitly modified its stock fields
+      applyStockChange: isNewPrize || Boolean(p.stockModified),
+    };
+  });
 
   if (mode === 'local-file') {
     return withLocalLock(async () => {
@@ -586,6 +708,21 @@ export async function updateCampaign(
       if (idx === -1) throw new Error('找不到該活動');
 
       const existing = store.campaigns[idx];
+      const existingPrizeMap = new Map(existing.prizes.map((p) => [p.id, p]));
+
+      const mergedPrizes: Prize[] = normalizedPrizes.map(({ applyStockChange, ...p }) => {
+        const prev = existingPrizeMap.get(p.id);
+        if (!applyStockChange && prev) {
+          return {
+            ...p,
+            isUnlimited: prev.isUnlimited,
+            totalQty: prev.totalQty,
+            remainingQty: prev.remainingQty,
+          };
+        }
+        return p;
+      });
+
       const updated: Campaign = {
         ...existing,
         tierLabel:
@@ -598,7 +735,7 @@ export async function updateCampaign(
         status: input.status || existing.status,
         isActive: input.isActive !== undefined ? Boolean(input.isActive) : existing.isActive,
         sheetWebhookUrl: input.sheetWebhookUrl.trim(),
-        prizes: normalizedPrizes,
+        prizes: mergedPrizes,
         updatedAt: now,
       };
       store.campaigns[idx] = updated;
@@ -639,11 +776,11 @@ export async function updateCampaign(
     await sql`
       INSERT INTO prizes (
         id, campaign_id, sort_order, label, description, icon_key, color, text_color,
-        weight, is_unlimited, total_qty, remaining_qty, show_in_ticker
+        weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot
       ) VALUES (
         ${p.id}, ${id}, ${p.sortOrder}, ${p.label}, ${p.description}, ${p.iconKey},
         ${p.color}, ${p.textColor}, ${p.weight}, ${p.isUnlimited}, ${p.totalQty},
-        ${p.remainingQty}, ${p.showInTicker}
+        ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}
       )
       ON CONFLICT (id) DO UPDATE SET
         sort_order = EXCLUDED.sort_order,
@@ -653,10 +790,11 @@ export async function updateCampaign(
         color = EXCLUDED.color,
         text_color = EXCLUDED.text_color,
         weight = EXCLUDED.weight,
-        is_unlimited = EXCLUDED.is_unlimited,
-        total_qty = EXCLUDED.total_qty,
-        remaining_qty = EXCLUDED.remaining_qty,
-        show_in_ticker = EXCLUDED.show_in_ticker
+        is_unlimited = CASE WHEN ${p.applyStockChange} THEN EXCLUDED.is_unlimited ELSE prizes.is_unlimited END,
+        total_qty = CASE WHEN ${p.applyStockChange} THEN EXCLUDED.total_qty ELSE prizes.total_qty END,
+        remaining_qty = CASE WHEN ${p.applyStockChange} THEN EXCLUDED.remaining_qty ELSE prizes.remaining_qty END,
+        show_in_ticker = EXCLUDED.show_in_ticker,
+        is_jackpot = EXCLUDED.is_jackpot
     `;
   }
 
@@ -689,6 +827,7 @@ export async function duplicateCampaign(id: string): Promise<Campaign> {
       totalQty: p.totalQty,
       remainingQty: p.totalQty,
       showInTicker: p.showInTicker,
+      isJackpot: p.isJackpot,
     })),
   });
 }
@@ -963,6 +1102,124 @@ export async function executeSpin(campaignId: string): Promise<{
   }
 
   throw new Error('系統忙碌中，請再試一次');
+}
+
+export async function voidSpinLog(
+  logId: string,
+  restoreStock = true
+): Promise<{ stockRestored: boolean }> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return { stockRestored: false };
+
+  if (mode === 'local-file') {
+    return withLocalLock(async () => {
+      const store = await readLocalStore();
+      const idx = store.spinLogs.findIndex((l) => l.id === logId);
+      if (idx === -1) throw new Error('找不到該筆抽獎紀錄');
+
+      const target = store.spinLogs[idx];
+      store.spinLogs.splice(idx, 1);
+
+      let stockRestored = false;
+      if (restoreStock && target.remainingAfterSpin !== null) {
+        const camp = store.campaigns.find((c) => c.id === target.campaignId);
+        const prize = camp?.prizes.find((p) => p.id === target.prizeId);
+        if (prize && !prize.isUnlimited) {
+          prize.remainingQty = Math.min(prize.totalQty, prize.remainingQty + 1);
+          stockRestored = true;
+        }
+      }
+
+      await writeLocalStore(store);
+      return { stockRestored };
+    });
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  const deleted = await sql`
+    DELETE FROM spin_logs
+    WHERE id = ${logId}
+    RETURNING *
+  `;
+  if (deleted.length === 0) {
+    throw new Error('找不到該筆抽獎紀錄');
+  }
+
+  const row = deleted[0];
+  let stockRestored = false;
+  if (restoreStock && row.remaining_after_spin !== null) {
+    const updated = await sql`
+      UPDATE prizes
+      SET remaining_qty = LEAST(GREATEST(total_qty, remaining_qty + 1), total_qty)
+      WHERE id = ${String(row.prize_id)} AND is_unlimited = FALSE
+      RETURNING id
+    `;
+    stockRestored = updated.length > 0;
+  }
+
+  return { stockRestored };
+}
+
+export async function clearCampaignSpinLogs(
+  campaignId: string,
+  refillStock = false
+): Promise<{ deletedCount: number }> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return { deletedCount: 0 };
+
+  if (mode === 'local-file') {
+    return withLocalLock(async () => {
+      const store = await readLocalStore();
+      const before = store.spinLogs.length;
+      if (campaignId === 'ALL') {
+        store.spinLogs = [];
+        if (refillStock) {
+          store.campaigns.forEach((c) =>
+            c.prizes.forEach((p) => {
+              if (!p.isUnlimited) p.remainingQty = p.totalQty;
+            })
+          );
+        }
+      } else {
+        store.spinLogs = store.spinLogs.filter((l) => l.campaignId !== campaignId);
+        if (refillStock) {
+          const camp = store.campaigns.find((c) => c.id === campaignId);
+          camp?.prizes.forEach((p) => {
+            if (!p.isUnlimited) p.remainingQty = p.totalQty;
+          });
+        }
+      }
+      await writeLocalStore(store);
+      return { deletedCount: before - store.spinLogs.length };
+    });
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  let deletedCount = 0;
+
+  if (campaignId === 'ALL') {
+    const res = await sql`DELETE FROM spin_logs RETURNING id`;
+    deletedCount = res.length;
+    if (refillStock) {
+      await sql`UPDATE prizes SET remaining_qty = total_qty WHERE is_unlimited = FALSE`;
+    }
+  } else {
+    const res = await sql`
+      DELETE FROM spin_logs WHERE campaign_id = ${campaignId} RETURNING id
+    `;
+    deletedCount = res.length;
+    if (refillStock) {
+      await sql`
+        UPDATE prizes
+        SET remaining_qty = total_qty
+        WHERE campaign_id = ${campaignId} AND is_unlimited = FALSE
+      `;
+    }
+  }
+
+  return { deletedCount };
 }
 
 export async function updateSpinSheetStatus(

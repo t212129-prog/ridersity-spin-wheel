@@ -13,6 +13,7 @@ export interface WheelSliceItem {
   iconKey: PrizeIconKey;
   color: string;
   textColor: string;
+  isAvailable?: boolean;
 }
 
 interface PartialArcWheelProps {
@@ -556,6 +557,8 @@ export function PartialArcWheel({
           const pathData = describeSector(0, 0, wheelRadius, startAngle, endAngle);
           const bevelEdgeStart = polarToCartesian(0, 0, wheelRadius, startAngle + 0.55);
           const lightSlice = isLightHex(slice.color);
+          const isSoldOut = slice.isAvailable === false;
+          const soldOutScale = count >= 11 ? 0.72 : count >= 9 ? 0.84 : 1;
           const inkColor = lightSlice ? '#121211' : slice.textColor || '#f2efe9';
           const indexTagColor = lightSlice
             ? '#d90011'
@@ -732,6 +735,55 @@ export function PartialArcWheel({
                   </g>
                 </g>
               </g>
+
+              {isSoldOut && (
+                <>
+                  <path
+                    d={pathData}
+                    fill="rgba(7, 7, 6, 0.66)"
+                    pointerEvents="none"
+                  />
+                  <g
+                    transform={`rotate(${round3(idx * sliceAngle)})`}
+                    clipPath={`url(#${idPrefix}_wedgeSafeClip)`}
+                    pointerEvents="none"
+                  >
+                    <g transform={`translate(0, 149) rotate(-11) scale(${soldOutScale})`}>
+                      <rect
+                        x="-32"
+                        y="-10"
+                        width="64"
+                        height="20"
+                        rx="3"
+                        transform="translate(1.5, 2)"
+                        fill="rgba(0,0,0,0.78)"
+                      />
+                      <rect
+                        x="-32"
+                        y="-10"
+                        width="64"
+                        height="20"
+                        rx="3"
+                        fill="#141312"
+                        stroke="#ff3b47"
+                        strokeWidth="1.6"
+                      />
+                      <text
+                        x="0"
+                        y="0.5"
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fill="#ff6b75"
+                        fontSize="10.2"
+                        fontWeight="900"
+                        letterSpacing="1.2"
+                      >
+                        已完售
+                      </text>
+                    </g>
+                  </g>
+                </>
+              )}
             </g>
           );
         })}
@@ -915,7 +967,7 @@ export function PartialArcWheel({
   }
 
   return (
-    <div className="RS-cockpit-well relative w-full overflow-hidden flex justify-center select-none border-b border-[#383733]">
+    <div className="RS-cockpit-well RS-wheel-well relative w-full overflow-hidden flex justify-center select-none border-b border-[#383733]">
       <div
         className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-[min(115vw,660px)] h-[340px] rounded-full blur-3xl opacity-55"
         style={{
@@ -949,18 +1001,18 @@ export function PartialArcWheel({
       </div>
 
       <div
-        className={`relative w-[min(138vw,700px)] shrink-0 ${
+        className={`RS-wheel-stage relative w-[min(138vw,700px)] shrink-0 ${
           compactStage
             ? 'h-[min(78vw,388px)] sm:h-[min(62vw,402px,44dvh)]'
             : 'h-[min(82vw,418px)] sm:h-[min(66vw,430px,48dvh)]'
         }`}
       >
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-[10px] w-[min(132vw,672px,96dvh)] aspect-square">
+        <div className="RS-wheel-disc absolute left-1/2 -translate-x-1/2 bottom-[10px] w-[min(132vw,672px,96dvh)] aspect-square">
           {renderWheelSvg()}
         </div>
 
         <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-12"
+          className="RS-wheel-top-fade pointer-events-none absolute inset-x-0 top-0 h-12"
           style={{
             background:
               'linear-gradient(to bottom, rgba(4,4,4,0.92) 0%, rgba(4,4,4,0.35) 55%, transparent 100%)',

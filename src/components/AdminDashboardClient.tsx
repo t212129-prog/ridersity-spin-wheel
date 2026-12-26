@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowDown,
@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Copy,
+  Crown,
   Eye,
   FileSpreadsheet,
   FileText,
@@ -19,7 +20,9 @@ import {
   Plus,
   RotateCcw,
   Save,
+  ShieldCheck,
   Sliders,
+  Tablet,
   Trash2,
 } from 'lucide-react';
 import { AdminLogsSection, AdminSheetsSection } from './AdminSheetsAndLogs';
@@ -40,6 +43,8 @@ interface AdminDashboardClientProps {
   initialAuthenticated: boolean;
   initialCampaigns: Campaign[];
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
+  initialRequireDeviceAuth?: boolean;
+  initialDeviceAuthorized?: boolean;
 }
 
 type AdminTab = 'prizes' | 'settings' | 'sheets' | 'logs';
@@ -62,6 +67,7 @@ function buildStarterPrizes(): PrizeInput[] {
       totalQty: 3,
       remainingQty: 3,
       showInTicker: true,
+      isJackpot: true,
     },
     {
       sortOrder: 1,
@@ -75,6 +81,7 @@ function buildStarterPrizes(): PrizeInput[] {
       totalQty: 999,
       remainingQty: 999,
       showInTicker: false,
+      isJackpot: false,
     },
     {
       sortOrder: 2,
@@ -88,6 +95,7 @@ function buildStarterPrizes(): PrizeInput[] {
       totalQty: 30,
       remainingQty: 30,
       showInTicker: true,
+      isJackpot: false,
     },
     {
       sortOrder: 3,
@@ -101,6 +109,7 @@ function buildStarterPrizes(): PrizeInput[] {
       totalQty: 80,
       remainingQty: 80,
       showInTicker: true,
+      isJackpot: false,
     },
     {
       sortOrder: 4,
@@ -114,6 +123,7 @@ function buildStarterPrizes(): PrizeInput[] {
       totalQty: 20,
       remainingQty: 20,
       showInTicker: true,
+      isJackpot: false,
     },
     {
       sortOrder: 5,
@@ -127,6 +137,7 @@ function buildStarterPrizes(): PrizeInput[] {
       totalQty: 999,
       remainingQty: 999,
       showInTicker: false,
+      isJackpot: false,
     },
   ];
 }
@@ -135,11 +146,21 @@ export function AdminDashboardClient({
   initialAuthenticated,
   initialCampaigns,
   storageMode: initialStorageMode,
+  initialRequireDeviceAuth = true,
+  initialDeviceAuthorized = false,
 }: AdminDashboardClientProps) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+
+  const [requireDeviceAuth, setRequireDeviceAuth] = useState(
+    initialRequireDeviceAuth
+  );
+  const [deviceAuthorized, setDeviceAuthorized] = useState(
+    initialDeviceAuthorized
+  );
+  const [deviceSettingBusy, setDeviceSettingBusy] = useState(false);
 
   const [storageMode, setStorageMode] = useState(initialStorageMode);
   const [campaigns, setCampaigns] = useState<Campaign[]>(initialCampaigns);
@@ -168,7 +189,12 @@ export function AdminDashboardClient({
     selectedCampaign?.sheetWebhookUrl ?? ''
   );
   const [draftPrizes, setDraftPrizes] = useState<PrizeInput[]>(
-    selectedCampaign?.prizes ?? []
+    () =>
+      selectedCampaign?.prizes.map((p, idx) => ({
+        ...p,
+        sortOrder: idx,
+        stockModified: false,
+      })) ?? []
   );
 
   const [dirty, setDirty] = useState(false);
@@ -176,6 +202,15 @@ export function AdminDashboardClient({
   const [busyAction, setBusyAction] = useState(false);
   const busyRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const token = window.localStorage.getItem('rs_device_token');
+      if (token) setDeviceAuthorized(true);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -191,7 +226,13 @@ export function AdminDashboardClient({
     setDraftRules(camp.rulesText);
     setDraftStatus(camp.status);
     setDraftWebhookUrl(camp.sheetWebhookUrl);
-    setDraftPrizes(camp.prizes.map((p, idx) => ({ ...p, sortOrder: idx })));
+    setDraftPrizes(
+      camp.prizes.map((p, idx) => ({
+        ...p,
+        sortOrder: idx,
+        stockModified: false,
+      }))
+    );
     setExpandedPrizeIdx(null);
     setDirty(false);
   };
@@ -210,12 +251,70 @@ export function AdminDashboardClient({
     });
     setCampaigns(list);
     if (data.storageMode) setStorageMode(data.storageMode);
+    if (typeof data.requireDeviceAuth === 'boolean') {
+      setRequireDeviceAuth(data.requireDeviceAuth);
+    }
     const nextCamp =
       list.find((c) => c.id === (preferId ?? selectedId)) ??
       list.find((c) => c.isActive) ??
       list[0] ??
       null;
     loadCampaignIntoDraft(nextCamp);
+  };
+
+  const handleToggleRequireDeviceAuth = async () => {
+    setDeviceSettingBusy(true);
+    try {
+      const nextVal = !requireDeviceAuth;
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requireDeviceAuth: nextVal }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || '更新設備鎖設定失敗');
+        return;
+      }
+      setRequireDeviceAuth(Boolean(data.requireDeviceAuth));
+      showToast(nextVal ? '已開啟門市設備鎖' : '已關閉門市設備鎖');
+    } finally {
+      setDeviceSettingBusy(false);
+    }
+  };
+
+  const handleToggleThisDeviceAuth = async () => {
+    setDeviceSettingBusy(true);
+    try {
+      const shouldAuthorize = !deviceAuthorized;
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          shouldAuthorize
+            ? { authorizeCurrentDevice: true }
+            : { revokeCurrentDevice: true }
+        ),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || '變更本機授權狀態失敗');
+        return;
+      }
+      try {
+        if (shouldAuthorize && data.deviceToken) {
+          window.localStorage.setItem('rs_device_token', data.deviceToken);
+        } else if (!shouldAuthorize) {
+          window.localStorage.removeItem('rs_device_token');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      setDeviceAuthorized(shouldAuthorize);
+      showToast(shouldAuthorize ? '本機已授權為門市櫃檯機' : '已解除本機櫃檯授權');
+    } finally {
+      setDeviceSettingBusy(false);
+    }
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -232,6 +331,14 @@ export function AdminDashboardClient({
       if (!res.ok) {
         setAuthError(data.error || '密碼驗證失敗');
         return;
+      }
+      if (data.deviceToken) {
+        try {
+          window.localStorage.setItem('rs_device_token', data.deviceToken);
+        } catch {
+          // Ignore storage errors
+        }
+        setDeviceAuthorized(true);
       }
       setAuthenticated(true);
       setPasswordInput('');
@@ -314,8 +421,18 @@ export function AdminDashboardClient({
     key: K,
     value: PrizeInput[K]
   ) => {
+    const touchesStock =
+      key === 'remainingQty' || key === 'totalQty' || key === 'isUnlimited';
     setDraftPrizes((prev) =>
-      prev.map((item, idx) => (idx === index ? { ...item, [key]: value } : item))
+      prev.map((item, idx) =>
+        idx === index
+          ? {
+              ...item,
+              [key]: value,
+              ...(touchesStock ? { stockModified: true } : {}),
+            }
+          : item
+      )
     );
     setDirty(true);
   };
@@ -338,6 +455,8 @@ export function AdminDashboardClient({
         totalQty: 10,
         remainingQty: 10,
         showInTicker: true,
+        isJackpot: false,
+        stockModified: true,
       },
     ]);
     setExpandedPrizeIdx(newIndex);
@@ -391,6 +510,7 @@ export function AdminDashboardClient({
       prev.map((p) => ({
         ...p,
         remainingQty: p.totalQty,
+        stockModified: true,
       }))
     );
     setDirty(true);
@@ -597,6 +717,65 @@ export function AdminDashboardClient({
         </div>
       ) : (
         <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-5 space-y-4">
+          {/* Global Kiosk Device Authorization Lock Bar */}
+          <div className="rounded-xl border border-[#262624] bg-[#141413] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ShieldCheck
+                className={`w-4 h-4 shrink-0 ${
+                  requireDeviceAuth ? 'text-emerald-400' : 'text-[#8f8d86]'
+                }`}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white flex items-center gap-2 flex-wrap">
+                  <span className="whitespace-nowrap">門市櫃檯設備鎖</span>
+                  <span className="text-[11px] font-normal text-[#8f8d86]">
+                    {requireDeviceAuth
+                      ? '僅完成授權的門市平板可啟動轉盤，防止外部訪客遠端偷抽庫存'
+                      : '目前已開放所有連線裝置直接抽獎'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                disabled={deviceSettingBusy}
+                onClick={handleToggleThisDeviceAuth}
+                className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  deviceAuthorized
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                    : 'border-[#343330] bg-[#0b0b0a] text-[#d4d0c8] hover:bg-white/5'
+                }`}
+              >
+                <Tablet className="w-3.5 h-3.5 shrink-0" />
+                <span>{deviceAuthorized ? '本機已設為櫃檯機' : '授權本機為櫃檯機'}</span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={requireDeviceAuth}
+                disabled={deviceSettingBusy}
+                onClick={handleToggleRequireDeviceAuth}
+                className="inline-flex items-center gap-2 text-xs font-bold text-[#d4d0c8] cursor-pointer select-none whitespace-nowrap"
+              >
+                <span
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    requireDeviceAuth ? 'bg-emerald-500' : 'bg-[#343330]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                      requireDeviceAuth ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                    }`}
+                  />
+                </span>
+                <span>{requireDeviceAuth ? '設備鎖開啟' : '設備鎖關閉'}</span>
+              </button>
+            </div>
+          </div>
+
           {/* 2. Clean Horizontal Campaign Pill Bar (Replaces bulky sidebar cards) */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {campaigns.map((camp) => {
@@ -807,6 +986,9 @@ export function AdminDashboardClient({
                           iconKey: p.iconKey,
                           color: p.color,
                           textColor: p.textColor,
+                          isAvailable:
+                            (Number(p.weight) || 0) > 0 &&
+                            (p.isUnlimited || Number(p.remainingQty) > 0),
                         }))}
                         spinning={false}
                         targetPrizeIndex={null}
@@ -856,8 +1038,16 @@ export function AdminDashboardClient({
                               </span>
 
                               <div className="min-w-0 flex-1">
-                                <div className="text-sm font-bold text-white truncate">
-                                  {prize.label || `獎項 ${idx + 1}`}
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-sm font-bold text-white truncate">
+                                    {prize.label || `獎項 ${idx + 1}`}
+                                  </span>
+                                  {prize.isJackpot && (
+                                    <span className="inline-flex items-center gap-1 rounded bg-[#e6b43c]/15 border border-[#e6b43c]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#f3cf7a] shrink-0 whitespace-nowrap">
+                                      <Crown className="w-2.5 h-2.5 shrink-0" />
+                                      <span>頭獎</span>
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-[11px] text-[#8f8d86] truncate">
                                   {prize.description}
@@ -965,10 +1155,10 @@ export function AdminDashboardClient({
                                 </div>
                               </div>
 
-                              {/* Row B: Safari-Fixed Icon Select + Stock Mode + Ticker Switch */}
-                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                              {/* Row B: Safari-Fixed Icon Select + Stock Mode + Jackpot & Ticker Switches */}
+                              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3 items-end">
                                 {/* Custom Cross-Browser Select with Live Vector Icons */}
-                                <div className="sm:col-span-4">
+                                <div className="md:col-span-3">
                                   <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
                                     獎項圖示
                                   </label>
@@ -986,7 +1176,7 @@ export function AdminDashboardClient({
                                 </div>
 
                                 {/* Stock Limit Controls */}
-                                <div className="sm:col-span-5">
+                                <div className="md:col-span-5">
                                   <div className="flex items-center justify-between mb-1.5">
                                     <label className="text-xs font-bold text-[#9c9a92]">
                                       庫存數量（剩餘 / 總數）
@@ -996,7 +1186,7 @@ export function AdminDashboardClient({
                                       onClick={() =>
                                         updatePrizeField(idx, 'isUnlimited', !prize.isUnlimited)
                                       }
-                                      className={`rounded px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
+                                      className={`rounded px-2 py-0.5 text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                                         prize.isUnlimited
                                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                                           : 'bg-white/5 text-[#9c9a92] border border-white/10 hover:text-white'
@@ -1008,7 +1198,7 @@ export function AdminDashboardClient({
 
                                   {prize.isUnlimited ? (
                                     <div className="h-10 rounded-lg border border-[#282825] bg-[#0b0b0a]/60 px-3 flex items-center text-xs text-[#8f8d86]">
-                                      無限量供應（不扣減庫存）
+                                      無限量供應
                                     </div>
                                   ) : (
                                     <div className="grid grid-cols-2 gap-2">
@@ -1044,9 +1234,37 @@ export function AdminDashboardClient({
                                   )}
                                 </div>
 
+                                {/* Grand Jackpot Effect Switch */}
+                                <div className="md:col-span-2">
+                                  <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
+                                    中獎特效等級
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updatePrizeField(idx, 'isJackpot', !prize.isJackpot)
+                                    }
+                                    className={`h-10 w-full rounded-lg border px-2.5 flex items-center justify-between gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                                      prize.isJackpot
+                                        ? 'border-[#e6b43c]/50 bg-[#e6b43c]/15 text-[#f3cf7a]'
+                                        : 'border-[#343330] bg-[#0b0b0a] text-[#8f8d86]'
+                                    }`}
+                                  >
+                                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                      <Crown className="w-3.5 h-3.5 shrink-0" />
+                                      <span>{prize.isJackpot ? '頭獎金光' : '一般特效'}</span>
+                                    </span>
+                                    <span
+                                      className={`w-2 h-2 rounded-full shrink-0 ${
+                                        prize.isJackpot ? 'bg-[#e6b43c]' : 'bg-zinc-600'
+                                      }`}
+                                    />
+                                  </button>
+                                </div>
+
                                 {/* Ticker Visibility Toggle Button */}
-                                <div className="sm:col-span-3">
-                                  <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
+                                <div className="md:col-span-2">
+                                  <label className="block text-xs font-bold text-[#9c9a92] mb-1.5 whitespace-nowrap">
                                     前台得獎榜單
                                   </label>
                                   <button
@@ -1054,15 +1272,17 @@ export function AdminDashboardClient({
                                     onClick={() =>
                                       updatePrizeField(idx, 'showInTicker', !prize.showInTicker)
                                     }
-                                    className={`h-10 w-full rounded-lg border px-3 flex items-center justify-between text-xs font-bold transition cursor-pointer ${
+                                    className={`h-10 w-full rounded-lg border px-2.5 flex items-center justify-between gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                                       prize.showInTicker
                                         ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                                         : 'border-[#343330] bg-[#0b0b0a] text-[#8f8d86]'
                                     }`}
                                   >
-                                    <span>{prize.showInTicker ? '顯示於榜單' : '隱藏不上榜'}</span>
+                                    <span className="whitespace-nowrap">
+                                      {prize.showInTicker ? '顯示榜單' : '隱藏榜單'}
+                                    </span>
                                     <span
-                                      className={`w-2 h-2 rounded-full ${
+                                      className={`w-2 h-2 rounded-full shrink-0 ${
                                         prize.showInTicker ? 'bg-emerald-400' : 'bg-zinc-600'
                                       }`}
                                     />
@@ -1333,6 +1553,8 @@ export function AdminDashboardClient({
                   <AdminLogsSection
                     campaigns={campaigns}
                     selectedCampaignId={selectedCampaign.id}
+                    onLogsChanged={() => reloadCampaigns(selectedCampaign.id)}
+                    onNotify={showToast}
                   />
                 </div>
               )}

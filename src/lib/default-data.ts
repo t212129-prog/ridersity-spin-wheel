@@ -50,6 +50,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 10,
           remainingQty: 10,
           showInTicker: true,
+          isJackpot: true,
         },
         {
           id: 't1_p2',
@@ -65,6 +66,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 999,
           remainingQty: 999,
           showInTicker: false,
+          isJackpot: false,
         },
         {
           id: 't1_p3',
@@ -80,6 +82,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 25,
           remainingQty: 25,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't1_p4',
@@ -95,6 +98,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 50,
           remainingQty: 50,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't1_p5',
@@ -110,6 +114,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 40,
           remainingQty: 40,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't1_p6',
@@ -125,6 +130,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 999,
           remainingQty: 999,
           showInTicker: false,
+          isJackpot: false,
         },
       ],
     },
@@ -156,6 +162,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 6,
           remainingQty: 6,
           showInTicker: true,
+          isJackpot: true,
         },
         {
           id: 't2_p2',
@@ -171,6 +178,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 50,
           remainingQty: 50,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't2_p3',
@@ -186,6 +194,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 15,
           remainingQty: 15,
           showInTicker: true,
+          isJackpot: true,
         },
         {
           id: 't2_p4',
@@ -201,6 +210,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 15,
           remainingQty: 15,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't2_p5',
@@ -216,6 +226,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 20,
           remainingQty: 20,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't2_p6',
@@ -231,6 +242,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 30,
           remainingQty: 30,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't2_p7',
@@ -246,6 +258,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 999,
           remainingQty: 999,
           showInTicker: false,
+          isJackpot: false,
         },
       ],
     },
@@ -277,6 +290,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 3,
           remainingQty: 3,
           showInTicker: true,
+          isJackpot: true,
         },
         {
           id: 't3_p2',
@@ -292,6 +306,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 30,
           remainingQty: 30,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't3_p3',
@@ -307,6 +322,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 2,
           remainingQty: 2,
           showInTicker: true,
+          isJackpot: true,
         },
         {
           id: 't3_p4',
@@ -322,6 +338,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 12,
           remainingQty: 12,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't3_p5',
@@ -337,6 +354,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 8,
           remainingQty: 8,
           showInTicker: true,
+          isJackpot: true,
         },
         {
           id: 't3_p6',
@@ -352,6 +370,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 12,
           remainingQty: 12,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't3_p7',
@@ -367,6 +386,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 25,
           remainingQty: 25,
           showInTicker: true,
+          isJackpot: false,
         },
         {
           id: 't3_p8',
@@ -382,6 +402,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
           totalQty: 999,
           remainingQty: 999,
           showInTicker: false,
+          isJackpot: false,
         },
       ],
     },

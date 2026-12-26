@@ -30,6 +30,7 @@ export interface Prize {
   totalQty: number;
   remainingQty: number;
   showInTicker: boolean;
+  isJackpot: boolean;
 }
 
 export interface Campaign {
@@ -41,7 +42,7 @@ export interface Campaign {
   subtitle: string;
   rulesText: string;
   status: CampaignStatus;
-  isActive: boolean; // true = 上架至櫃檯平板（可多檔同時為 true）
+  isActive: boolean;
   sheetWebhookUrl: string;
   prizes: Prize[];
   createdAt: string;
@@ -95,6 +96,7 @@ export interface PublicCampaignItem {
     color: string;
     textColor: string;
     isAvailable: boolean;
+    isJackpot: boolean;
   }>;
   recentWins: PublicTickerItem[];
 }
@@ -104,6 +106,8 @@ export interface PublicCampaignPayload {
   kioskCampaigns: PublicCampaignItem[];
   recentWins: PublicTickerItem[];
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
+  requireDeviceAuth: boolean;
+  deviceAuthorized: boolean;
 }
 
 export interface PrizeInput {
@@ -119,6 +123,8 @@ export interface PrizeInput {
   totalQty: number;
   remainingQty: number;
   showInTicker: boolean;
+  isJackpot?: boolean;
+  stockModified?: boolean;
 }
 
 export interface CampaignUpsertInput {

@@ -3,6 +3,7 @@ import { isAdminAuthenticated } from '@/lib/auth';
 import {
   createCampaign,
   duplicateCampaign,
+  getRequireDeviceAuth,
   getStorageMode,
   listAllCampaigns,
 } from '@/lib/db';
@@ -16,8 +17,11 @@ export async function GET() {
   }
   try {
     const storageMode = getStorageMode();
-    const campaigns = await listAllCampaigns();
-    return NextResponse.json({ campaigns, storageMode });
+    const [campaigns, requireDeviceAuth] = await Promise.all([
+      listAllCampaigns(),
+      getRequireDeviceAuth(),
+    ]);
+    return NextResponse.json({ campaigns, storageMode, requireDeviceAuth });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : '讀取活動失敗' },

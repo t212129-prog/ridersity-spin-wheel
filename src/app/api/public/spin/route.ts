@@ -1,6 +1,11 @@
 import { metric, waitUntil } from '@vercel/functions';
 import { NextResponse } from 'next/server';
-import { executeSpin, updateSpinSheetStatus } from '@/lib/db';
+import { isKioskDeviceAuthorized } from '@/lib/auth';
+import {
+  executeSpin,
+  getRequireDeviceAuth,
+  updateSpinSheetStatus,
+} from '@/lib/db';
 import { pushSpinToGoogleSheet } from '@/lib/sheets-sync';
 import { formatTaipeiDateTime, formatTaipeiTimeShort } from '@/lib/time';
 
@@ -9,6 +14,22 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   const startedAt = performance.now();
   try {
+    const requireAuth = await getRequireDeviceAuth();
+    if (requireAuth) {
+      const headerToken = request.headers.get('x-kiosk-token');
+      const authorized = await isKioskDeviceAuthorized(headerToken);
+      if (!authorized) {
+        metric('spin.completed', 1, { outcome: 'device_unauthorized' });
+        return NextResponse.json(
+          {
+            error: '此為門市現場限定活動，請於店內授權櫃檯平板參與抽獎',
+            code: 'DEVICE_UNAUTHORIZED',
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     const body = (await request.json()) as { campaignId?: string };
     const campaignId = body.campaignId?.trim();
     if (!campaignId) {
@@ -16,7 +37,10 @@ export async function POST(request: Request) {
     }
 
     const { prize, prizeIndex, log, webhookUrl } = await executeSpin(campaignId);
-    metric('spin.completed', 1, { outcome: 'success' });
+    metric('spin.completed', 1, {
+      outcome: 'success',
+      tier: prize.isJackpot ? 'jackpot' : 'standard',
+    });
 
     if (webhookUrl) {
       const syncPromise = (async () => {
@@ -48,6 +72,7 @@ export async function POST(request: Request) {
         iconKey: prize.iconKey,
         color: prize.color,
         textColor: prize.textColor,
+        isJackpot: Boolean(prize.isJackpot),
       },
       record: {
         id: log.id,

@@ -7,9 +7,12 @@ import {
   ArrowRight,
   Database,
   FileText,
+  History,
   LayoutGrid,
   Loader2,
+  Lock,
   Settings,
+  ShieldCheck,
   Volume2,
   VolumeX,
   X,
@@ -22,6 +25,7 @@ import { WinnerTicker } from './WinnerTicker';
 import { WinningModal, type WinningModalData } from './WinningModal';
 import { soundEngine } from '@/lib/sound';
 import type {
+  PrizeIconKey,
   PublicCampaignItem,
   PublicCampaignPayload,
   PublicTickerItem,
@@ -31,6 +35,22 @@ interface KioskGameClientProps {
   initialData: PublicCampaignPayload;
   previewSlug?: string;
 }
+
+interface LocalRecentWinItem {
+  id: string;
+  displayTitle: string;
+  campaignName: string;
+  tierLabel: string;
+  prizeLabel: string;
+  prizeDescription: string;
+  prizeIconKey: PrizeIconKey;
+  prizeColor: string;
+  isJackpot?: boolean;
+  spinTimeFormatted: string;
+}
+
+const RECENT_HISTORY_STORAGE_KEY = 'rs_kiosk_recent_history';
+const DEVICE_TOKEN_STORAGE_KEY = 'rs_device_token';
 
 export function KioskGameClient({ initialData, previewSlug }: KioskGameClientProps) {
   const [data, setData] = useState<PublicCampaignPayload>(initialData);
@@ -59,8 +79,60 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
   const [returnToLobbyAfterWin, setReturnToLobbyAfterWin] = useState<boolean>(true);
   const returnToLobbyRef = useRef<boolean>(true);
 
-  // Restore persisted Kiosk preferences from localStorage after hydration
+  const deviceTokenRef = useRef<string>('');
+  const [showDeviceAuthModal, setShowDeviceAuthModal] = useState(false);
+  const [devicePassword, setDevicePassword] = useState('');
+  const [deviceAuthBusy, setDeviceAuthBusy] = useState(false);
+  const [deviceAuthError, setDeviceAuthError] = useState<string | null>(null);
+
+  const [recentLocalWins, setRecentLocalWins] = useState<LocalRecentWinItem[]>([]);
+  const [showRecentHistory, setShowRecentHistory] = useState(false);
+
+  const refreshCampaign = useCallback(
+    async (overrideToken?: string) => {
+      try {
+        const qs = previewSlug ? `?slug=${encodeURIComponent(previewSlug)}` : '';
+        const token = overrideToken ?? deviceTokenRef.current;
+        const headers: Record<string, string> = {};
+        if (token) {
+          headers['x-kiosk-token'] = token;
+        }
+        const res = await fetch(`/api/public/campaign${qs}`, {
+          cache: 'no-store',
+          headers,
+        });
+        if (!res.ok) return;
+        const next = (await res.json()) as PublicCampaignPayload;
+        setData(next);
+      } catch {
+        // Keep existing state on transient network hiccup
+      }
+    },
+    [previewSlug]
+  );
+
+  // Restore persisted Kiosk preferences, device token & local spin history after hydration
   useEffect(() => {
+    try {
+      const savedToken = window.localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY) || '';
+      if (savedToken) {
+        deviceTokenRef.current = savedToken;
+        if (!initialData.deviceAuthorized) {
+          refreshCampaign(savedToken);
+        }
+      }
+
+      const rawHistory = window.localStorage.getItem(RECENT_HISTORY_STORAGE_KEY);
+      if (rawHistory) {
+        const parsed = JSON.parse(rawHistory);
+        if (Array.isArray(parsed)) {
+          setRecentLocalWins(parsed.slice(0, 5));
+        }
+      }
+    } catch {
+      // Ignore storage access errors in private/restricted webviews
+    }
+
     if (previewSlug) return;
     try {
       const savedAutoReturn = window.localStorage.getItem('rs_kiosk_auto_return');
@@ -77,7 +149,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         setShowTierLobby(false);
       }
     } catch {
-      // Ignore storage access errors in private/restricted webviews
+      // Ignore storage access errors
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewSlug]);
@@ -103,6 +175,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
   const pendingWinRef = useRef<{
     campaignId: string;
+    campaignName: string;
+    tierLabel: string;
     modalData: WinningModalData;
     tickerItem: PublicTickerItem | null;
   } | null>(null);
@@ -112,18 +186,6 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     if (kioskList.length === 0) return null;
     return kioskList.find((c) => c.id === selectedCampaignId) ?? kioskList[0];
   }, [kioskList, selectedCampaignId]);
-
-  const refreshCampaign = useCallback(async () => {
-    try {
-      const qs = previewSlug ? `?slug=${encodeURIComponent(previewSlug)}` : '';
-      const res = await fetch(`/api/public/campaign${qs}`, { cache: 'no-store' });
-      if (!res.ok) return;
-      const next = (await res.json()) as PublicCampaignPayload;
-      setData(next);
-    } catch {
-      // Keep existing state on transient network hiccup
-    }
-  }, [previewSlug]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -153,21 +215,84 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     soundEngine.muted = next;
   };
 
+  const handleAuthorizeDevice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!devicePassword) return;
+    setDeviceAuthBusy(true);
+    setDeviceAuthError(null);
+    try {
+      const res = await fetch('/api/public/device-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: devicePassword }),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.ok) {
+        setDeviceAuthError(result.error || '密碼驗證失敗');
+        return;
+      }
+      if (result.deviceToken) {
+        deviceTokenRef.current = result.deviceToken;
+        try {
+          window.localStorage.setItem(DEVICE_TOKEN_STORAGE_KEY, result.deviceToken);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      setData((prev) => ({ ...prev, deviceAuthorized: true }));
+      setDevicePassword('');
+      setShowDeviceAuthModal(false);
+      setErrorMsg(null);
+    } catch {
+      setDeviceAuthError('連線異常，請重試');
+    } finally {
+      setDeviceAuthBusy(false);
+    }
+  };
+
+  const isDeviceLocked =
+    !previewSlug && Boolean(data.requireDeviceAuth) && !data.deviceAuthorized;
+
   const handleStartSpin = async () => {
     if (!currentCampaign || isSpinning || isRequesting) return;
+    if (isDeviceLocked) {
+      setDeviceAuthError(null);
+      setShowDeviceAuthModal(true);
+      return;
+    }
+
     setErrorMsg(null);
     soundEngine.unlock();
     setIsRequesting(true);
 
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (deviceTokenRef.current) {
+        headers['x-kiosk-token'] = deviceTokenRef.current;
+      }
+
       const res = await fetch('/api/public/spin', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ campaignId: currentCampaign.id }),
       });
 
       const result = await res.json();
       if (!res.ok || !result.ok) {
+        if (res.status === 403 && result.code === 'DEVICE_UNAUTHORIZED') {
+          deviceTokenRef.current = '';
+          try {
+            window.localStorage.removeItem(DEVICE_TOKEN_STORAGE_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+          setData((prev) => ({ ...prev, deviceAuthorized: false }));
+          setShowDeviceAuthModal(true);
+          setIsRequesting(false);
+          return;
+        }
         setErrorMsg(result.error || '目前無法啟動抽獎，請洽詢門市人員');
         setIsRequesting(false);
         return;
@@ -197,6 +322,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
       pendingWinRef.current = {
         campaignId: currentCampaign.id,
+        campaignName: currentCampaign.name,
+        tierLabel: currentCampaign.tierLabel,
         modalData,
         tickerItem,
       };
@@ -212,11 +339,48 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
   const handleWheelStop = () => {
     setIsSpinning(false);
-    soundEngine.playWinFanfare();
 
     const pending = pendingWinRef.current;
     if (pending) {
+      const prize = pending.modalData.prize;
+      const isRetry = prize.iconKey === 'retry' || prize.label.includes('再轉');
+
+      if (isRetry) {
+        soundEngine.playRetryChime();
+      } else if (prize.isJackpot) {
+        soundEngine.playJackpotFanfare();
+      } else {
+        soundEngine.playWinFanfare();
+      }
+
       setActiveWinModal(pending.modalData);
+
+      // Persist to local tablet recent history (latest 5 spins) for counter verification
+      const localEntry: LocalRecentWinItem = {
+        id: pending.modalData.record.id,
+        displayTitle: pending.modalData.record.displayTitle,
+        campaignName: pending.campaignName,
+        tierLabel: pending.tierLabel,
+        prizeLabel: prize.label,
+        prizeDescription: prize.description,
+        prizeIconKey: prize.iconKey,
+        prizeColor: prize.color,
+        isJackpot: prize.isJackpot,
+        spinTimeFormatted: pending.modalData.record.spinTimeFormatted,
+      };
+      setRecentLocalWins((prev) => {
+        const next = [
+          localEntry,
+          ...prev.filter((item) => item.id !== localEntry.id),
+        ].slice(0, 5);
+        try {
+          window.localStorage.setItem(RECENT_HISTORY_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
+
       if (pending.tickerItem) {
         setData((prev) => ({
           ...prev,
@@ -228,6 +392,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         }));
       }
       pendingWinRef.current = null;
+    } else {
+      soundEngine.playWinFanfare();
     }
   };
 
@@ -248,7 +414,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     currentCampaign?.status === 'active' &&
     hasStock &&
     !isSpinning &&
-    !isRequesting;
+    !isRequesting &&
+    !isDeviceLocked;
+
+  const isButtonInteractive =
+    !isSpinning &&
+    !isRequesting &&
+    (isDeviceLocked ||
+      (Boolean(currentCampaign) &&
+        currentCampaign?.status === 'active' &&
+        hasStock));
 
   const featuredPrizeNames =
     currentCampaign?.prizes.filter((p) => p.isAvailable).map((p) => p.label) ?? [];
@@ -288,7 +463,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               type="button"
               disabled={isSpinning || isRequesting}
               onClick={() => setShowTierLobby((v) => !v)}
-              className={`px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+              className={`px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 showTierLobby
                   ? 'bg-[#e60012] text-white'
                   : 'text-[#f2efe9] hover:bg-white/[0.06]'
@@ -299,11 +474,25 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => setShowRecentHistory(true)}
+            className="px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer whitespace-nowrap"
+          >
+            <History className="w-3.5 h-3.5 text-[#e6b43c] shrink-0" />
+            <span className="whitespace-nowrap">紀錄</span>
+            {recentLocalWins.length > 0 && (
+              <span className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-white/10 px-1 font-tech text-[10px] text-[#f2efe9]">
+                {recentLocalWins.length}
+              </span>
+            )}
+          </button>
+
           {currentCampaign?.rulesText && (
             <button
               type="button"
               onClick={() => setShowRules(true)}
-              className="px-3.5 flex items-center gap-1.5 text-xs font-bold text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer whitespace-nowrap"
+              className="px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer whitespace-nowrap"
             >
               <FileText className="w-3.5 h-3.5 text-[#9c9990] shrink-0" />
               <span className="hidden sm:inline whitespace-nowrap">規則</span>
@@ -314,7 +503,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             type="button"
             onClick={toggleMute}
             aria-label={muted ? '開啟音效' : '關閉音效'}
-            className="w-11 sm:w-13 flex items-center justify-center text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer"
+            className="w-10 sm:w-12 flex items-center justify-center text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white transition cursor-pointer"
           >
             {muted ? (
               <VolumeX className="w-4 h-4 text-[#66645e]" />
@@ -326,7 +515,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           <Link
             href="/admin"
             aria-label="管理後台"
-            className="w-11 sm:w-13 flex items-center justify-center text-[#7c7a72] hover:bg-white/[0.06] hover:text-[#f2efe9] transition"
+            className="w-10 sm:w-12 flex items-center justify-center text-[#7c7a72] hover:bg-white/[0.06] hover:text-[#f2efe9] transition"
           >
             <Settings className="w-4 h-4" />
           </Link>
@@ -344,34 +533,34 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         >
           <div className="max-w-2xl mx-auto overflow-x-auto">
             <div className="w-fit min-w-full flex items-center justify-center gap-2">
-            {kioskList.map((tier, idx) => {
-              const active = tier.id === currentCampaign?.id && !showTierLobby;
-              return (
-                <button
-                  key={tier.id}
-                  type="button"
-                  disabled={isSpinning || isRequesting}
-                  onClick={() => handleSelectTier(tier.id)}
-                  className={`relative flex-1 min-w-[105px] max-w-[210px] rounded-[4px] px-3 py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap ${
-                    active
-                      ? 'bg-gradient-to-b from-[#ff3341] via-[#e60012] to-[#a3000c] text-white border border-white/30 shadow-[0_3px_0_#590006,0_6px_16px_rgba(230,0,18,0.4)]'
-                      : 'bg-gradient-to-b from-[#232320] to-[#161614] text-[#b8b4aa] border border-[#383733] hover:border-[#5c5a54] hover:text-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mecha italic font-bold text-[10px] tracking-widest opacity-80">
-                      {`TIER 0${idx + 1}`}
-                    </span>
-                    {active && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_6px_#fff]" />
-                    )}
-                  </div>
-                  <div className="text-xs sm:text-sm font-black tracking-wide truncate -skew-x-3">
-                    <MixedMotorsportText text={tier.tierLabel || tier.name} />
-                  </div>
-                </button>
-              );
-            })}
+              {kioskList.map((tier, idx) => {
+                const active = tier.id === currentCampaign?.id && !showTierLobby;
+                return (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    disabled={isSpinning || isRequesting}
+                    onClick={() => handleSelectTier(tier.id)}
+                    className={`relative flex-1 min-w-[105px] max-w-[210px] rounded-[4px] px-3 py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap ${
+                      active
+                        ? 'bg-gradient-to-b from-[#ff3341] via-[#e60012] to-[#a3000c] text-white border border-white/30 shadow-[0_3px_0_#590006,0_6px_16px_rgba(230,0,18,0.4)]'
+                        : 'bg-gradient-to-b from-[#232320] to-[#161614] text-[#b8b4aa] border border-[#383733] hover:border-[#5c5a54] hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mecha italic font-bold text-[10px] tracking-widest opacity-80">
+                        {`TIER 0${idx + 1}`}
+                      </span>
+                      {active && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_6px_#fff]" />
+                      )}
+                    </div>
+                    <div className="text-xs sm:text-sm font-black tracking-wide truncate -skew-x-3">
+                      <MixedMotorsportText text={tier.tierLabel || tier.name} />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </nav>
@@ -425,8 +614,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             </div>
           </main>
         ) : (
-          <main className="relative flex-1 flex flex-col items-center justify-between pb-6 sm:pb-8 min-w-0">
-            {/* SWITCHER MODE 2: Full-Stage Multi-Tier Entrance Lobby (Scroll-Safe without Top Clipping) */}
+          <main className="RS-kiosk-stage relative flex-1 flex flex-col items-center justify-between pb-6 sm:pb-8 min-w-0">
+            {/* SWITCHER MODE 2: Full-Stage Multi-Tier Entrance Lobby */}
             {hasMultiTiers && showTierLobby && (
               <div className="absolute inset-0 z-20 bg-[#080807]/95 backdrop-blur-md flex flex-col items-center p-4 sm:p-6 overflow-y-auto animate-fadeIn">
                 <div className="w-full max-w-4xl mx-auto my-auto">
@@ -568,8 +757,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </div>
             )}
 
-            {/* Recessed 3D Rotor Wheel + Sculpted Campaign Title Lockup */}
-            <div className="w-full flex flex-col items-center">
+            {/* PANE 1 (Top in Portrait / Left Full-Height Cockpit in Landscape): 3D CNC Rotor Wheel */}
+            <div className="RS-kiosk-wheel-pane w-full flex flex-col items-center">
               <PartialArcWheel
                 prizes={currentCampaign.prizes}
                 spinning={isSpinning}
@@ -579,9 +768,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 viewMode="partial-arc"
                 compactStage={hasMultiTiers}
               />
+            </div>
 
+            {/* PANE 2 (Bottom in Portrait / Right Arcade Console in Landscape): Title + Pit-Board + Ignition Switch */}
+            <div className="RS-kiosk-control-pane w-full flex-1 flex flex-col items-center justify-between min-w-0">
+              {/* Sculpted Campaign Title Lockup */}
               <div className="relative w-full max-w-xl mx-auto px-4 pt-3 pb-1.5 flex flex-col items-center text-center">
-                {/* Hollow Stroke Ghost Watermark Behind Main Title */}
                 <div
                   aria-hidden="true"
                   className="RS-ghost-stroke pointer-events-none absolute inset-x-0 top-1 font-mecha italic font-bold text-4xl sm:text-5xl tracking-[0.18em] leading-none overflow-hidden whitespace-nowrap"
@@ -618,100 +810,111 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   </p>
                 )}
               </div>
-            </div>
 
-            {/* 3D Brushed Gunmetal Pit-Board Winner Ticker */}
-            <div className="w-full my-1.5">
-              <WinnerTicker
-                items={currentCampaign.recentWins}
-                featuredPrizes={featuredPrizeNames}
-              />
-            </div>
+              {/* 3D Brushed Gunmetal Pit-Board Winner Ticker */}
+              <div className="w-full my-1.5">
+                <WinnerTicker
+                  items={currentCampaign.recentWins}
+                  featuredPrizes={featuredPrizeNames}
+                />
+              </div>
 
-            {/* 3D Tactile Cockpit Ignition Switch Housing & Raised Mechanical Keycap */}
-            <div className="w-full max-w-xl mx-auto px-4 pt-1.5 flex flex-col items-center gap-2">
-              {errorMsg && (
-                <div className="w-full flex items-center justify-center gap-2 rounded border border-[#ff3341]/60 bg-gradient-to-b from-[#33080c] to-[#1f0407] px-3.5 py-2 text-xs font-bold text-[#ffd6d9] shadow-lg">
-                  <AlertCircle className="w-4 h-4 text-[#ff4d4d] shrink-0" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              <div
-                className="relative w-full rounded-md border border-[#3a3935] p-2.5 pb-3.5"
-                style={{
-                  background: 'linear-gradient(180deg, #0c0c0b 0%, #191917 100%)',
-                  boxShadow:
-                    'inset 0 6px 14px rgba(0,0,0,0.92), 0 1px 0 rgba(255,255,255,0.1)',
-                }}
-              >
-                <span className="pointer-events-none absolute top-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
-                <span className="pointer-events-none absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
-                <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
-                <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
-
-                <button
-                  type="button"
-                  disabled={!canSpin}
-                  onClick={handleStartSpin}
-                  className={`group relative w-full rounded-[5px] px-6 py-3.5 overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
-                    canSpin
-                      ? 'bg-gradient-to-b from-[#ff3d4a] via-[#e60012] to-[#a8000c] text-white cursor-pointer border-t border-white/40 shadow-[0_6px_0_#590006,0_14px_30px_rgba(230,0,18,0.5),inset_0_1px_1px_rgba(255,255,255,0.45)] hover:brightness-108 active:translate-y-[4px] active:shadow-[0_2px_0_#590006,0_6px_16px_rgba(230,0,18,0.4)]'
-                      : 'bg-gradient-to-b from-[#2c2c29] to-[#1e1e1c] text-[#787670] border-t border-white/10 shadow-[0_4px_0_#0d0d0c] cursor-not-allowed'
-                  }`}
-                >
-                  {canSpin && (
-                    <span
-                      aria-hidden="true"
-                      className="RS-sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-transparent via-white/25 to-transparent"
-                    />
-                  )}
-
-                  <div className="relative flex items-center justify-between gap-4">
-                    <span className="hidden sm:inline-block font-tech text-[10px] tracking-[0.22em] opacity-85 drop-shadow whitespace-nowrap">
-                      {isSpinning ? 'RPM // DECELERATING' : 'IGNITION // READY'}
-                    </span>
-
-                    <div className="mx-auto sm:mx-0 flex items-baseline gap-2.5 drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)] whitespace-nowrap">
-                      {isRequesting ? (
-                        <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
-                          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
-                          <span>抽獎連線中</span>
-                        </span>
-                      ) : isSpinning ? (
-                        <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
-                          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
-                          <span>碟盤高速運轉中...</span>
-                        </span>
-                      ) : currentCampaign.status === 'paused' ? (
-                        <span className="text-lg font-black tracking-wider whitespace-nowrap">
-                          本檔活動暫停中
-                        </span>
-                      ) : currentCampaign.status === 'ended' ? (
-                        <span className="text-lg font-black tracking-wider whitespace-nowrap">
-                          本檔活動已結束
-                        </span>
-                      ) : !hasStock ? (
-                        <span className="text-lg font-black tracking-wider whitespace-nowrap">
-                          本檔獎項已全數抽完
-                        </span>
-                      ) : (
-                        <>
-                          <span className="font-mecha italic font-bold text-2xl sm:text-3xl tracking-[0.1em]">
-                            SPIN
-                          </span>
-                          <span className="-skew-x-6 inline-block text-lg sm:text-xl font-black tracking-widest whitespace-nowrap">
-                            點擊啟動轉盤
-                          </span>
-                        </>
-                      )}
-                    </div>
-
-                    <span className="hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest opacity-90 drop-shadow whitespace-nowrap">
-                      /// GO
-                    </span>
+              {/* 3D Tactile Cockpit Ignition Switch Housing & Raised Mechanical Keycap */}
+              <div className="w-full max-w-xl mx-auto px-4 pt-1.5 flex flex-col items-center gap-2">
+                {errorMsg && (
+                  <div className="w-full flex items-center justify-center gap-2 rounded border border-[#ff3341]/60 bg-gradient-to-b from-[#33080c] to-[#1f0407] px-3.5 py-2 text-xs font-bold text-[#ffd6d9] shadow-lg">
+                    <AlertCircle className="w-4 h-4 text-[#ff4d4d] shrink-0" />
+                    <span>{errorMsg}</span>
                   </div>
-                </button>
+                )}
+
+                <div
+                  className="relative w-full rounded-md border border-[#3a3935] p-2.5 pb-3.5"
+                  style={{
+                    background: 'linear-gradient(180deg, #0c0c0b 0%, #191917 100%)',
+                    boxShadow:
+                      'inset 0 6px 14px rgba(0,0,0,0.92), 0 1px 0 rgba(255,255,255,0.1)',
+                  }}
+                >
+                  <span className="pointer-events-none absolute top-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                  <span className="pointer-events-none absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+                  <span className="pointer-events-none absolute bottom-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-[#8c8a82] to-[#2b2b28]" />
+
+                  <button
+                    type="button"
+                    disabled={!isButtonInteractive}
+                    onClick={handleStartSpin}
+                    className={`group relative w-full rounded-[5px] px-6 py-3.5 overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
+                      isDeviceLocked
+                        ? 'bg-gradient-to-b from-[#332919] to-[#1e180e] text-[#f3cf7a] cursor-pointer border-t border-[#e6b43c]/45 shadow-[0_5px_0_#0f0c06,0_10px_24px_rgba(0,0,0,0.65)] hover:brightness-110 active:translate-y-[3px]'
+                        : canSpin
+                          ? 'bg-gradient-to-b from-[#ff3d4a] via-[#e60012] to-[#a8000c] text-white cursor-pointer border-t border-white/40 shadow-[0_6px_0_#590006,0_14px_30px_rgba(230,0,18,0.5),inset_0_1px_1px_rgba(255,255,255,0.45)] hover:brightness-108 active:translate-y-[4px] active:shadow-[0_2px_0_#590006,0_6px_16px_rgba(230,0,18,0.4)]'
+                          : 'bg-gradient-to-b from-[#2c2c29] to-[#1e1e1c] text-[#787670] border-t border-white/10 shadow-[0_4px_0_#0d0d0c] cursor-not-allowed'
+                    }`}
+                  >
+                    {canSpin && (
+                      <span
+                        aria-hidden="true"
+                        className="RS-sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                      />
+                    )}
+
+                    <div className="relative flex items-center justify-between gap-4">
+                      <span className="hidden sm:inline-block font-tech text-[10px] tracking-[0.22em] opacity-85 drop-shadow whitespace-nowrap">
+                        {isDeviceLocked
+                          ? 'KIOSK // LOCKED'
+                          : isSpinning
+                            ? 'RPM // DECELERATING'
+                            : 'IGNITION // READY'}
+                      </span>
+
+                      <div className="mx-auto sm:mx-0 flex items-baseline gap-2.5 drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)] whitespace-nowrap">
+                        {isDeviceLocked ? (
+                          <span className="inline-flex items-center gap-2 text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
+                            <Lock className="w-4 h-4 shrink-0" />
+                            <span>門市櫃檯限定 · 店員點此授權本機</span>
+                          </span>
+                        ) : isRequesting ? (
+                          <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
+                            <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                            <span>抽獎連線中</span>
+                          </span>
+                        ) : isSpinning ? (
+                          <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
+                            <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                            <span>碟盤高速運轉中...</span>
+                          </span>
+                        ) : currentCampaign.status === 'paused' ? (
+                          <span className="text-lg font-black tracking-wider whitespace-nowrap">
+                            本檔活動暫停中
+                          </span>
+                        ) : currentCampaign.status === 'ended' ? (
+                          <span className="text-lg font-black tracking-wider whitespace-nowrap">
+                            本檔活動已結束
+                          </span>
+                        ) : !hasStock ? (
+                          <span className="text-lg font-black tracking-wider whitespace-nowrap">
+                            本檔獎項已全數抽完
+                          </span>
+                        ) : (
+                          <>
+                            <span className="font-mecha italic font-bold text-2xl sm:text-3xl tracking-[0.1em]">
+                              SPIN
+                            </span>
+                            <span className="-skew-x-6 inline-block text-lg sm:text-xl font-black tracking-widest whitespace-nowrap">
+                              點擊啟動轉盤
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <span className="hidden sm:inline-block font-display italic font-extrabold text-sm tracking-widest opacity-90 drop-shadow whitespace-nowrap">
+                        {isDeviceLocked ? '/// AUTH' : '/// GO'}
+                      </span>
+                    </div>
+                  </button>
+                </div>
               </div>
             </div>
           </main>
@@ -727,6 +930,166 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       </div>
 
       <WinningModal winData={activeWinModal} onClose={handleCloseModal} />
+
+      {/* Counter Local Recent Spins Lookup Modal (#5) */}
+      {showRecentHistory && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
+          onClick={() => setShowRecentHistory(false)}
+        >
+          <div
+            className="RS-metal-panel w-full max-w-md rounded-xl border border-[#3c3b36] p-5 sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-[#e6b43c] shrink-0" />
+                <h3 className="text-base font-black text-[#f2efe9] whitespace-nowrap">
+                  本機近期開獎回看
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRecentHistory(false)}
+                className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {recentLocalWins.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[#9c9a92]">
+                此平板目前尚無近期開獎紀錄
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-h-[60dvh] overflow-y-auto pr-0.5">
+                {recentLocalWins.map((item, idx) => {
+                  const lightSwatch = isLightHex(item.prizeColor);
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-lg border p-3 flex items-center gap-3 ${
+                        idx === 0
+                          ? 'border-[#e6b43c]/50 bg-[#1a1710]'
+                          : 'border-white/10 bg-black/45'
+                      }`}
+                    >
+                      <span
+                        className="w-10 h-10 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow"
+                        style={{ backgroundColor: item.prizeColor }}
+                      >
+                        <PrizeIcon
+                          iconKey={item.prizeIconKey}
+                          size={20}
+                          color={lightSwatch ? '#111110' : '#ffffff'}
+                        />
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {idx === 0 && (
+                            <span className="rounded bg-[#e6b43c] px-1.5 py-0.5 font-tech text-[10px] font-bold text-black whitespace-nowrap">
+                              上一筆
+                            </span>
+                          )}
+                          <span className="text-xs font-black text-[#ffd88a] whitespace-nowrap">
+                            {item.displayTitle}
+                          </span>
+                          {item.tierLabel && (
+                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-zinc-300 whitespace-nowrap">
+                              {item.tierLabel}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-sm font-black text-white truncate mt-0.5">
+                          {item.prizeLabel}
+                        </div>
+                        <div className="text-xs text-[#9c9a92] truncate">
+                          {item.prizeDescription}
+                        </div>
+                      </div>
+
+                      <div className="font-tech text-[11px] text-[#8f8d86] shrink-0 whitespace-nowrap">
+                        {item.spinTimeFormatted}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-[#8f8d86]">
+              <span>僅顯示本機最近 5 筆結果供現場核對</span>
+              <button
+                type="button"
+                onClick={() => setShowRecentHistory(false)}
+                className="rounded-md bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+              >
+                關閉
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* One-Time Store Counter Tablet Authorization Modal (#1) */}
+      {showDeviceAuthModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
+          onClick={() => setShowDeviceAuthModal(false)}
+        >
+          <div
+            className="RS-metal-panel w-full max-w-sm rounded-xl border border-[#3c3b36] p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <h3 className="text-base font-black text-[#f2efe9] whitespace-nowrap">
+                  店員授權此櫃檯平板
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeviceAuthModal(false)}
+                className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#a3a097] leading-relaxed mb-4">
+              首次於此平板開啟時，請由門市人員輸入管理密碼完成綁定。授權成功後一年內客人可直接點擊抽獎，無須重複輸入。
+            </p>
+
+            <form onSubmit={handleAuthorizeDevice} className="space-y-3.5">
+              <input
+                type="password"
+                autoFocus
+                value={devicePassword}
+                onChange={(e) => setDevicePassword(e.target.value)}
+                placeholder="輸入管理員密碼"
+                className="h-11 w-full rounded-lg border border-[#343330] bg-black/60 px-3.5 text-center text-base tracking-[0.25em] text-white focus:border-[#e60012] focus:outline-none"
+              />
+
+              {deviceAuthError && (
+                <p className="text-xs font-bold text-red-400 text-center">
+                  {deviceAuthError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={deviceAuthBusy || !devicePassword}
+                className="h-11 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-40 text-sm font-bold text-white transition cursor-pointer whitespace-nowrap"
+              >
+                {deviceAuthBusy && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                <span>確認授權本機</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showRules && currentCampaign && (
         <div

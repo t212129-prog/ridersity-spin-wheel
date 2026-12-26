@@ -10,7 +10,9 @@ import {
   FileSpreadsheet,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Send,
+  Trash2,
 } from 'lucide-react';
 import { CustomSelect } from './CustomSelect';
 import { isLightHex } from './PartialArcWheel';
@@ -280,19 +282,27 @@ export function AdminSheetsSection({
 interface AdminLogsSectionProps {
   campaigns: Campaign[];
   selectedCampaignId: string;
+  onLogsChanged?: () => Promise<void> | void;
+  onNotify?: (msg: string) => void;
 }
 
 export function AdminLogsSection({
   campaigns,
   selectedCampaignId,
+  onLogsChanged,
+  onNotify,
 }: AdminLogsSectionProps) {
   const [filterCampId, setFilterCampId] = useState<string>(selectedCampaignId);
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [voidingId, setVoidingId] = useState<string | null>(null);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearingBusy, setClearingBusy] = useState(false);
 
   useEffect(() => {
     setFilterCampId(selectedCampaignId);
+    setShowClearConfirm(false);
   }, [selectedCampaignId]);
 
   const fetchLogs = useCallback(async () => {
@@ -330,6 +340,65 @@ export function AdminLogsSection({
     }
   };
 
+  const handleVoidLog = async (log: AdminLogItem) => {
+    if (
+      !confirm(
+        `確定要作廢「${log.displayTitle} · ${log.prizeLabel}」並自動回補 1 件庫存嗎？`
+      )
+    ) {
+      return;
+    }
+    setVoidingId(log.id);
+    try {
+      const res = await fetch(
+        `/api/admin/logs?logId=${encodeURIComponent(log.id)}&restoreStock=true`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || '作廢失敗');
+        return;
+      }
+      await fetchLogs();
+      await onLogsChanged?.();
+      onNotify?.(
+        data.restoredPrize ? '已作廢紀錄並回補 1 件庫存' : '已作廢該筆抽獎紀錄'
+      );
+    } finally {
+      setVoidingId(null);
+    }
+  };
+
+  const handleClearLogs = async (refillStock: boolean) => {
+    setClearingBusy(true);
+    try {
+      const res = await fetch(
+        `/api/admin/logs?clearCampaignId=${encodeURIComponent(filterCampId)}&refillStock=${refillStock ? 'true' : 'false'}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || '清空紀錄失敗');
+        return;
+      }
+      setShowClearConfirm(false);
+      await fetchLogs();
+      await onLogsChanged?.();
+      onNotify?.(
+        refillStock
+          ? `已清空 ${data.deletedCount ?? 0} 筆紀錄並補滿庫存`
+          : `已清空 ${data.deletedCount ?? 0} 筆抽獎紀錄`
+      );
+    } finally {
+      setClearingBusy(false);
+    }
+  };
+
+  const selectedFilterName =
+    filterCampId === 'ALL'
+      ? '全部活動'
+      : campaigns.find((c) => c.id === filterCampId)?.name || '本檔活動';
+
   const csvHref =
     filterCampId === 'ALL'
       ? '/api/admin/logs?format=csv'
@@ -353,11 +422,14 @@ export function AdminLogsSection({
                 label: c.tierLabel ? `[${c.tierLabel}] ${c.name}` : c.name,
               })),
             ]}
-            onChange={(val) => setFilterCampId(val)}
+            onChange={(val) => {
+              setFilterCampId(val);
+              setShowClearConfirm(false);
+            }}
           />
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
             type="button"
             onClick={fetchLogs}
@@ -374,8 +446,55 @@ export function AdminLogsSection({
             <Download className="w-3.5 h-3.5 shrink-0" />
             <span className="whitespace-nowrap">匯出 CSV</span>
           </a>
+
+          {logs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowClearConfirm((v) => !v)}
+              className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-3 text-xs font-bold text-red-300 transition cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="whitespace-nowrap">清空紀錄</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {showClearConfirm && logs.length > 0 && (
+        <div className="mb-4 rounded-xl border border-red-500/35 bg-red-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-red-100">
+            確定清空「<strong className="text-white">{selectedFilterName}</strong>」目前顯示範圍的抽獎明細？
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              disabled={clearingBusy}
+              onClick={() => handleClearLogs(false)}
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-3 text-xs font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
+            >
+              {clearingBusy && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+              <span>僅清空紀錄</span>
+            </button>
+            <button
+              type="button"
+              disabled={clearingBusy}
+              onClick={() => handleClearLogs(true)}
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <span>清空並補滿庫存</span>
+            </button>
+            <button
+              type="button"
+              disabled={clearingBusy}
+              onClick={() => setShowClearConfirm(false)}
+              className="h-8 inline-flex items-center rounded-lg border border-white/15 bg-black/40 hover:bg-white/10 px-3 text-xs font-medium text-zinc-300 transition cursor-pointer whitespace-nowrap"
+            >
+              <span>取消</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="py-14 flex items-center justify-center text-sm text-zinc-400 gap-2">
@@ -388,7 +507,7 @@ export function AdminLogsSection({
         </div>
       ) : (
         <div className="overflow-x-auto -mx-2 px-2">
-          <table className="w-full min-w-[640px] text-left text-xs border-collapse">
+          <table className="w-full min-w-[720px] text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-white/10 text-[#9c9a92]">
                 <th className="py-2.5 pr-3 font-bold whitespace-nowrap">抽獎時間</th>
@@ -396,12 +515,14 @@ export function AdminLogsSection({
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">活動名稱</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">中獎項目</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">剩餘庫存</th>
-                <th className="py-2.5 pl-3 font-bold whitespace-nowrap">試算表同步</th>
+                <th className="py-2.5 px-3 font-bold whitespace-nowrap">試算表同步</th>
+                <th className="py-2.5 pl-3 font-bold text-right whitespace-nowrap">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] text-zinc-200">
               {logs.map((log) => {
                 const lightSwatch = isLightHex(log.prizeColor);
+                const isVoiding = voidingId === log.id;
                 return (
                   <tr key={log.id} className="hover:bg-white/[0.02]">
                     <td className="py-3 pr-3 font-mono text-zinc-400 whitespace-nowrap">
@@ -440,7 +561,7 @@ export function AdminLogsSection({
                         <span>{log.remainingAfterSpin}</span>
                       )}
                     </td>
-                    <td className="py-3 pl-3 whitespace-nowrap">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {log.sheetSyncStatus === 'synced' ? (
                         <span className="inline-flex items-center rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-bold text-emerald-300 whitespace-nowrap">
                           已同步
@@ -471,6 +592,21 @@ export function AdminLogsSection({
                           未綁定
                         </span>
                       )}
+                    </td>
+                    <td className="py-3 pl-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={isVoiding}
+                        onClick={() => handleVoidLog(log)}
+                        className="h-7 inline-flex items-center gap-1 rounded-md border border-[#343330] bg-white/[0.03] hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-200 px-2.5 text-[11px] font-bold text-[#c7c3b8] transition cursor-pointer whitespace-nowrap"
+                      >
+                        {isVoiding ? (
+                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                        ) : (
+                          <RotateCcw className="w-3 h-3 shrink-0" />
+                        )}
+                        <span>作廢回補</span>
+                      </button>
                     </td>
                   </tr>
                 );

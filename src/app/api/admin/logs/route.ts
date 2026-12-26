@@ -1,6 +1,11 @@
+import { metric } from '@vercel/functions';
 import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '@/lib/auth';
-import { listAdminSpinLogs } from '@/lib/db';
+import {
+  clearCampaignSpinLogs,
+  listAdminSpinLogs,
+  voidSpinLog,
+} from '@/lib/db';
 import { formatTaipeiDateTime } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -76,5 +81,41 @@ export async function GET(request: Request) {
       { error: err instanceof Error ? err.message : '讀取中獎紀錄失敗' },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: '未授權存取' }, { status: 401 });
+  }
+  const startedAt = performance.now();
+  try {
+    const { searchParams } = new URL(request.url);
+    const logId = searchParams.get('logId');
+    const clearCampaignId = searchParams.get('clearCampaignId');
+
+    if (logId) {
+      const restoreStock = searchParams.get('restoreStock') !== 'false';
+      const result = await voidSpinLog(logId, restoreStock);
+      metric('spin.voided', 1, { action: 'single_void', outcome: 'success' });
+      return NextResponse.json({ ok: true, ...result });
+    }
+
+    if (clearCampaignId) {
+      const refillStock = searchParams.get('refillStock') === 'true';
+      const result = await clearCampaignSpinLogs(clearCampaignId, refillStock);
+      metric('spin.voided', 1, { action: 'bulk_clear', outcome: 'success' });
+      return NextResponse.json({ ok: true, ...result });
+    }
+
+    return NextResponse.json({ error: '缺少欲作廢的紀錄或活動編號' }, { status: 400 });
+  } catch (err) {
+    metric('spin.voided', 1, { action: 'unknown', outcome: 'error' });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : '刪除紀錄失敗' },
+      { status: 400 }
+    );
+  } finally {
+    metric('spin.void_duration_ms', performance.now() - startedAt);
   }
 }

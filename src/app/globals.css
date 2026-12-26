@@ -242,3 +242,63 @@
     transparent 9px
   );
 }
+
+@keyframes rsJackpotFlash {
+  0% {
+    opacity: 0.58;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.RS-jackpot-flash {
+  animation: rsJackpotFlash 0.65s ease-out forwards;
+}
+
+/* Landscape Tablet & Widescreen Dual-Column Split Arcade Layout */
+@media (orientation: landscape) and (min-width: 960px) {
+  .RS-kiosk-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    align-items: stretch;
+    padding-bottom: 0;
+  }
+
+  .RS-kiosk-wheel-pane {
+    height: 100%;
+    display: flex;
+    align-items: stretch;
+  }
+
+  .RS-kiosk-wheel-pane .RS-wheel-well {
+    height: 100%;
+    min-height: 430px;
+    border-bottom-width: 0;
+    border-right: 1px solid #383733;
+    align-items: center;
+  }
+
+  .RS-kiosk-wheel-pane .RS-wheel-stage {
+    width: 100%;
+    height: 100%;
+  }
+
+  .RS-kiosk-wheel-pane .RS-wheel-disc {
+    top: 50%;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    width: min(46vw, 510px, 73dvh);
+  }
+
+  .RS-kiosk-wheel-pane .RS-wheel-top-fade {
+    display: none;
+  }
+
+  .RS-kiosk-control-pane {
+    height: 100%;
+    justify-content: center;
+    gap: 0.65rem;
+    padding: 1rem 1.25rem;
+  }
+}

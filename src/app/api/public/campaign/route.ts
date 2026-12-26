@@ -7,7 +7,8 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const slug = searchParams.get('slug') || undefined;
-    const payload = await getPublicKioskPayload(slug);
+    const headerToken = request.headers.get('x-kiosk-token');
+    const payload = await getPublicKioskPayload(slug, headerToken);
     return NextResponse.json(payload);
   } catch (err) {
     return NextResponse.json(
