@@ -71,9 +71,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
       if (savedTierId && kioskList.some((c) => c.id === savedTierId)) {
         setSelectedCampaignId(savedTierId);
-        if (!autoReturn) {
-          setShowTierLobby(false);
-        }
+      }
+      if (!autoReturn) {
+        setShowTierLobby(false);
       }
     } catch {
       // Ignore storage access errors in private/restricted webviews
