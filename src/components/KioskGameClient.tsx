@@ -25,6 +25,7 @@ import { WinnerTicker } from './WinnerTicker';
 import { WinningModal, type WinningModalData } from './WinningModal';
 import { soundEngine } from '@/lib/sound';
 import type {
+  KioskHistorySyncState,
   PrizeIconKey,
   PublicCampaignItem,
   PublicCampaignPayload,
@@ -38,6 +39,8 @@ interface KioskGameClientProps {
 
 interface LocalRecentWinItem {
   id: string;
+  campaignId?: string;
+  createdAt?: string;
   displayTitle: string;
   campaignName: string;
   tierLabel: string;
@@ -47,6 +50,25 @@ interface LocalRecentWinItem {
   prizeColor: string;
   isJackpot?: boolean;
   spinTimeFormatted: string;
+}
+
+function filterRecentHistoryByServerSync(
+  items: LocalRecentWinItem[],
+  sync?: KioskHistorySyncState
+): LocalRecentWinItem[] {
+  if (!sync) return items;
+  const voidedSet = new Set(sync.voidedIds ?? []);
+  return items.filter((item) => {
+    if (voidedSet.has(item.id)) return false;
+    if (sync.clearedAt) {
+      if (!item.createdAt || item.createdAt <= sync.clearedAt) return false;
+    }
+    if (item.campaignId && sync.clearedCampaigns?.[item.campaignId]) {
+      const campClearedAt = sync.clearedCampaigns[item.campaignId];
+      if (!item.createdAt || item.createdAt <= campClearedAt) return false;
+    }
+    return true;
+  });
 }
 
 const RECENT_HISTORY_STORAGE_KEY = 'rs_kiosk_recent_history';
@@ -126,7 +148,15 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       if (rawHistory) {
         const parsed = JSON.parse(rawHistory);
         if (Array.isArray(parsed)) {
-          setRecentLocalWins(parsed.slice(0, 5));
+          const reconciled = filterRecentHistoryByServerSync(
+            parsed.slice(0, 5),
+            initialData.historySync
+          );
+          setRecentLocalWins(reconciled);
+          window.localStorage.setItem(
+            RECENT_HISTORY_STORAGE_KEY,
+            JSON.stringify(reconciled)
+          );
         }
       }
     } catch {
@@ -177,6 +207,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     campaignId: string;
     campaignName: string;
     tierLabel: string;
+    createdAt: string;
     modalData: WinningModalData;
     tickerItem: PublicTickerItem | null;
   } | null>(null);
@@ -186,6 +217,24 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     if (kioskList.length === 0) return null;
     return kioskList.find((c) => c.id === selectedCampaignId) ?? kioskList[0];
   }, [kioskList, selectedCampaignId]);
+
+  useEffect(() => {
+    if (!data.historySync) return;
+    setRecentLocalWins((prev) => {
+      const reconciled = filterRecentHistoryByServerSync(prev, data.historySync);
+      if (reconciled.length !== prev.length) {
+        try {
+          window.localStorage.setItem(
+            RECENT_HISTORY_STORAGE_KEY,
+            JSON.stringify(reconciled)
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return reconciled;
+    });
+  }, [data.historySync]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -324,6 +373,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         campaignId: currentCampaign.id,
         campaignName: currentCampaign.name,
         tierLabel: currentCampaign.tierLabel,
+        createdAt: result.record.createdAt,
         modalData,
         tickerItem,
       };
@@ -358,6 +408,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       // Persist to local tablet recent history (latest 5 spins) for counter verification
       const localEntry: LocalRecentWinItem = {
         id: pending.modalData.record.id,
+        campaignId: pending.campaignId,
+        createdAt: pending.createdAt,
         displayTitle: pending.modalData.record.displayTitle,
         campaignName: pending.campaignName,
         tierLabel: pending.tierLabel,

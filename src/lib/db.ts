@@ -10,6 +10,7 @@ import type {
   Campaign,
   CampaignStatus,
   CampaignUpsertInput,
+  KioskHistorySyncState,
   Prize,
   PrizeIconKey,
   PublicCampaignItem,
@@ -76,6 +77,7 @@ interface LocalStoreData {
   spinLogs: Array<SpinLog & { taipeiDate: string }>;
   settings?: {
     requireDeviceAuth?: boolean;
+    historySync?: KioskHistorySyncState;
   };
 }
 
@@ -106,6 +108,11 @@ async function readLocalStoreInner(): Promise<LocalStoreData> {
       spinLogs: Array.isArray(parsed.spinLogs) ? parsed.spinLogs : [],
       settings: {
         requireDeviceAuth: parsed.settings?.requireDeviceAuth ?? true,
+        historySync: parsed.settings?.historySync ?? {
+          clearedAt: null,
+          clearedCampaigns: {},
+          voidedIds: [],
+        },
       },
     };
   } catch {
@@ -420,6 +427,62 @@ export async function setRequireDeviceAuth(enabled: boolean): Promise<void> {
   `;
 }
 
+const DEFAULT_HISTORY_SYNC: KioskHistorySyncState = {
+  clearedAt: null,
+  clearedCampaigns: {},
+  voidedIds: [],
+};
+
+function parseHistorySync(raw: unknown): KioskHistorySyncState {
+  if (!raw || typeof raw !== 'string') return { ...DEFAULT_HISTORY_SYNC };
+  try {
+    const parsed = JSON.parse(raw) as Partial<KioskHistorySyncState>;
+    return {
+      clearedAt: typeof parsed.clearedAt === 'string' ? parsed.clearedAt : null,
+      clearedCampaigns:
+        parsed.clearedCampaigns && typeof parsed.clearedCampaigns === 'object'
+          ? parsed.clearedCampaigns
+          : {},
+      voidedIds: Array.isArray(parsed.voidedIds)
+        ? parsed.voidedIds.filter((x): x is string => typeof x === 'string').slice(0, 30)
+        : [],
+    };
+  } catch {
+    return { ...DEFAULT_HISTORY_SYNC };
+  }
+}
+
+export async function getKioskHistorySync(): Promise<KioskHistorySyncState> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return { ...DEFAULT_HISTORY_SYNC };
+
+  if (mode === 'local-file') {
+    const store = await readLocalStore();
+    return store.settings?.historySync ?? { ...DEFAULT_HISTORY_SYNC };
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT value FROM app_settings WHERE key = 'kiosk_history_sync' LIMIT 1
+  `;
+  if (rows.length === 0) return { ...DEFAULT_HISTORY_SYNC };
+  return parseHistorySync(rows[0].value);
+}
+
+async function updatePgHistorySync(
+  updater: (prev: KioskHistorySyncState) => KioskHistorySyncState
+): Promise<void> {
+  const sql = getSql();
+  const current = await getKioskHistorySync();
+  const next = updater(current);
+  await sql`
+    INSERT INTO app_settings (key, value)
+    VALUES ('kiosk_history_sync', ${JSON.stringify(next)})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+}
+
 // ============================================================================
 // Unified Repository API
 // ============================================================================
@@ -525,10 +588,11 @@ export async function getPublicKioskPayload(
     };
   }
 
-  const [all, requireDeviceAuth, deviceAuthorized] = await Promise.all([
+  const [all, requireDeviceAuth, deviceAuthorized, historySync] = await Promise.all([
     listAllCampaigns(),
     getRequireDeviceAuth(),
     isKioskDeviceAuthorized(headerDeviceToken),
+    getKioskHistorySync(),
   ]);
 
   if (all.length === 0) {
@@ -539,6 +603,7 @@ export async function getPublicKioskPayload(
       storageMode,
       requireDeviceAuth,
       deviceAuthorized,
+      historySync,
     };
   }
 
@@ -552,6 +617,7 @@ export async function getPublicKioskPayload(
         storageMode,
         requireDeviceAuth,
         deviceAuthorized,
+        historySync,
       };
     }
     const logs = await listRecentPublicWins(target.id, 25);
@@ -563,6 +629,7 @@ export async function getPublicKioskPayload(
       storageMode,
       requireDeviceAuth,
       deviceAuthorized,
+      historySync,
     };
   }
 
@@ -584,6 +651,7 @@ export async function getPublicKioskPayload(
     storageMode,
     requireDeviceAuth,
     deviceAuthorized,
+    historySync,
   };
 }
 
@@ -1161,6 +1229,18 @@ export async function voidSpinLog(
         }
       }
 
+      const prevSync = store.settings?.historySync ?? { ...DEFAULT_HISTORY_SYNC };
+      store.settings = {
+        ...store.settings,
+        historySync: {
+          ...prevSync,
+          voidedIds: [logId, ...prevSync.voidedIds.filter((id) => id !== logId)].slice(
+            0,
+            30
+          ),
+        },
+      };
+
       await writeLocalStore(store);
       return { stockRestored };
     });
@@ -1189,6 +1269,11 @@ export async function voidSpinLog(
     stockRestored = updated.length > 0;
   }
 
+  await updatePgHistorySync((prev) => ({
+    ...prev,
+    voidedIds: [logId, ...prev.voidedIds.filter((id) => id !== logId)].slice(0, 30),
+  }));
+
   return { stockRestored };
 }
 
@@ -1198,11 +1283,14 @@ export async function clearCampaignSpinLogs(
 ): Promise<{ deletedCount: number }> {
   const mode = getStorageMode();
   if (mode === 'unconfigured-vercel') return { deletedCount: 0 };
+  const nowIso = new Date().toISOString();
 
   if (mode === 'local-file') {
     return withLocalLock(async () => {
       const store = await readLocalStore();
       const before = store.spinLogs.length;
+      const prevSync = store.settings?.historySync ?? { ...DEFAULT_HISTORY_SYNC };
+
       if (campaignId === 'ALL') {
         store.spinLogs = [];
         if (refillStock) {
@@ -1212,6 +1300,14 @@ export async function clearCampaignSpinLogs(
             })
           );
         }
+        store.settings = {
+          ...store.settings,
+          historySync: {
+            clearedAt: nowIso,
+            clearedCampaigns: {},
+            voidedIds: [],
+          },
+        };
       } else {
         store.spinLogs = store.spinLogs.filter((l) => l.campaignId !== campaignId);
         if (refillStock) {
@@ -1220,6 +1316,16 @@ export async function clearCampaignSpinLogs(
             if (!p.isUnlimited) p.remainingQty = p.totalQty;
           });
         }
+        store.settings = {
+          ...store.settings,
+          historySync: {
+            ...prevSync,
+            clearedCampaigns: {
+              ...prevSync.clearedCampaigns,
+              [campaignId]: nowIso,
+            },
+          },
+        };
       }
       await writeLocalStore(store);
       return { deletedCount: before - store.spinLogs.length };
@@ -1236,6 +1342,11 @@ export async function clearCampaignSpinLogs(
     if (refillStock) {
       await sql`UPDATE prizes SET remaining_qty = total_qty WHERE is_unlimited = FALSE`;
     }
+    await updatePgHistorySync(() => ({
+      clearedAt: nowIso,
+      clearedCampaigns: {},
+      voidedIds: [],
+    }));
   } else {
     const res = await sql`
       DELETE FROM spin_logs WHERE campaign_id = ${campaignId} RETURNING id
@@ -1248,6 +1359,13 @@ export async function clearCampaignSpinLogs(
         WHERE campaign_id = ${campaignId} AND is_unlimited = FALSE
       `;
     }
+    await updatePgHistorySync((prev) => ({
+      ...prev,
+      clearedCampaigns: {
+        ...prev.clearedCampaigns,
+        [campaignId]: nowIso,
+      },
+    }));
   }
 
   return { deletedCount };

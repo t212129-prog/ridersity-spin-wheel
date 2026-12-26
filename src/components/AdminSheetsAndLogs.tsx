@@ -288,22 +288,18 @@ interface AdminLogsSectionProps {
 
 export function AdminLogsSection({
   campaigns,
-  selectedCampaignId,
   onLogsChanged,
   onNotify,
 }: AdminLogsSectionProps) {
-  const [filterCampId, setFilterCampId] = useState<string>(selectedCampaignId);
+  // Default to 'ALL' so test records across EVERY spend tier are immediately visible & deletable!
+  const [filterCampId, setFilterCampId] = useState<string>('ALL');
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [voidingId, setVoidingId] = useState<string | null>(null);
+  const [confirmRowId, setConfirmRowId] = useState<string | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingBusy, setClearingBusy] = useState(false);
-
-  useEffect(() => {
-    setFilterCampId(selectedCampaignId);
-    setShowClearConfirm(false);
-  }, [selectedCampaignId]);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -321,6 +317,27 @@ export function AdminLogsSection({
   useEffect(() => {
     fetchLogs();
   }, [fetchLogs]);
+
+  const purgeLocalKioskHistory = (deletedLogId?: string, clearedCampId?: string) => {
+    try {
+      if (!deletedLogId && (!clearedCampId || clearedCampId === 'ALL')) {
+        window.localStorage.removeItem('rs_kiosk_recent_history');
+        return;
+      }
+      const raw = window.localStorage.getItem('rs_kiosk_recent_history');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      const next = parsed.filter((item: { id?: string; campaignId?: string }) => {
+        if (deletedLogId && item.id === deletedLogId) return false;
+        if (clearedCampId && item.campaignId === clearedCampId) return false;
+        return true;
+      });
+      window.localStorage.setItem('rs_kiosk_recent_history', JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const handleRetryOne = async (logId: string) => {
     setRetryingId(logId);
@@ -340,29 +357,24 @@ export function AdminLogsSection({
     }
   };
 
-  const handleVoidLog = async (log: AdminLogItem) => {
-    if (
-      !confirm(
-        `確定要作廢「${log.displayTitle} · ${log.prizeLabel}」並自動回補 1 件庫存嗎？`
-      )
-    ) {
-      return;
-    }
+  const handleVoidLog = async (log: AdminLogItem, restoreStock: boolean) => {
     setVoidingId(log.id);
     try {
       const res = await fetch(
-        `/api/admin/logs?logId=${encodeURIComponent(log.id)}&restoreStock=true`,
+        `/api/admin/logs?logId=${encodeURIComponent(log.id)}&restoreStock=${restoreStock ? 'true' : 'false'}`,
         { method: 'DELETE' }
       );
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || '作廢失敗');
+        alert(data.error || '刪除失敗');
         return;
       }
+      purgeLocalKioskHistory(log.id);
+      setConfirmRowId(null);
       await fetchLogs();
       await onLogsChanged?.();
       onNotify?.(
-        data.stockRestored ? '已作廢紀錄並回補 1 件庫存' : '已作廢該筆抽獎紀錄'
+        data.stockRestored ? '已刪除此筆紀錄並回補 1 件庫存' : '已刪除此筆抽獎紀錄'
       );
     } finally {
       setVoidingId(null);
@@ -381,13 +393,14 @@ export function AdminLogsSection({
         alert(data.error || '清空紀錄失敗');
         return;
       }
+      purgeLocalKioskHistory(undefined, filterCampId);
       setShowClearConfirm(false);
       await fetchLogs();
       await onLogsChanged?.();
       onNotify?.(
         refillStock
           ? `已清空 ${data.deletedCount ?? 0} 筆紀錄並補滿庫存`
-          : `已清空 ${data.deletedCount ?? 0} 筆抽獎紀錄`
+          : `已清空 ${data.deletedCount ?? 0} 筆測試紀錄`
       );
     } finally {
       setClearingBusy(false);
@@ -425,6 +438,7 @@ export function AdminLogsSection({
             onChange={(val) => {
               setFilterCampId(val);
               setShowClearConfirm(false);
+              setConfirmRowId(null);
             }}
           />
         </div>
@@ -451,38 +465,41 @@ export function AdminLogsSection({
             <button
               type="button"
               onClick={() => setShowClearConfirm((v) => !v)}
-              className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-3 text-xs font-bold text-red-300 transition cursor-pointer whitespace-nowrap"
+              className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/15 hover:bg-red-500/25 px-3.5 text-xs font-bold text-red-200 transition cursor-pointer whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span className="whitespace-nowrap">清空紀錄</span>
+              <span className="whitespace-nowrap">清空測試紀錄</span>
             </button>
           )}
         </div>
       </div>
 
       {showClearConfirm && logs.length > 0 && (
-        <div className="mb-4 rounded-xl border border-red-500/35 bg-red-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 rounded-xl border border-red-500/40 bg-red-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-red-100">
-            確定清空「<strong className="text-white">{selectedFilterName}</strong>」目前顯示範圍的抽獎明細？
+            確定刪除「<strong className="text-white">{selectedFilterName}</strong>」的全部抽獎紀錄？（前台得獎榜單與平板近期紀錄也會同步清除）
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              disabled={clearingBusy}
-              onClick={() => handleClearLogs(false)}
-              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-3 text-xs font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
-            >
-              {clearingBusy && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
-              <span>僅清空紀錄</span>
-            </button>
             <button
               type="button"
               disabled={clearingBusy}
               onClick={() => handleClearLogs(true)}
               className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
             >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              {clearingBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              )}
               <span>清空並補滿庫存</span>
+            </button>
+            <button
+              type="button"
+              disabled={clearingBusy}
+              onClick={() => handleClearLogs(false)}
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-3 text-xs font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
+            >
+              <span>僅清空紀錄</span>
             </button>
             <button
               type="button"
@@ -507,7 +524,7 @@ export function AdminLogsSection({
         </div>
       ) : (
         <div className="overflow-x-auto -mx-2 px-2">
-          <table className="w-full min-w-[720px] text-left text-xs border-collapse">
+          <table className="w-full min-w-[680px] text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-white/10 text-[#9c9a92]">
                 <th className="py-2.5 pr-3 font-bold whitespace-nowrap">抽獎時間</th>
@@ -516,13 +533,16 @@ export function AdminLogsSection({
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">中獎項目</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">剩餘庫存</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">試算表同步</th>
-                <th className="py-2.5 pl-3 font-bold text-right whitespace-nowrap">操作</th>
+                <th className="py-2.5 pl-3 font-bold text-right whitespace-nowrap">刪除／回補</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] text-zinc-200">
               {logs.map((log) => {
                 const lightSwatch = isLightHex(log.prizeColor);
                 const isVoiding = voidingId === log.id;
+                const isConfirmingThis = confirmRowId === log.id;
+                const hasFiniteStock = log.remainingAfterSpin !== null;
+
                 return (
                   <tr key={log.id} className="hover:bg-white/[0.02]">
                     <td className="py-3 pr-3 font-mono text-zinc-400 whitespace-nowrap">
@@ -594,19 +614,50 @@ export function AdminLogsSection({
                       )}
                     </td>
                     <td className="py-3 pl-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={isVoiding}
-                        onClick={() => handleVoidLog(log)}
-                        className="h-7 inline-flex items-center gap-1 rounded-md border border-[#343330] bg-white/[0.03] hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-200 px-2.5 text-[11px] font-bold text-[#c7c3b8] transition cursor-pointer whitespace-nowrap"
-                      >
-                        {isVoiding ? (
-                          <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                        ) : (
-                          <RotateCcw className="w-3 h-3 shrink-0" />
-                        )}
-                        <span>作廢回補</span>
-                      </button>
+                      {isConfirmingThis ? (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {hasFiniteStock && (
+                            <button
+                              type="button"
+                              disabled={isVoiding}
+                              onClick={() => handleVoidLog(log, true)}
+                              className="h-7 inline-flex items-center gap-1 rounded-md bg-[#e60012] hover:bg-[#ff1a2b] px-2 text-[11px] font-bold text-white transition cursor-pointer whitespace-nowrap"
+                            >
+                              {isVoiding && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
+                              <span>刪除並回補+1</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isVoiding}
+                            onClick={() => handleVoidLog(log, false)}
+                            className="h-7 inline-flex items-center gap-1 rounded-md border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-2 text-[11px] font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
+                          >
+                            {isVoiding && !hasFiniteStock && (
+                              <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                            )}
+                            <span>{hasFiniteStock ? '僅刪除' : '確認刪除'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isVoiding}
+                            onClick={() => setConfirmRowId(null)}
+                            className="h-7 inline-flex items-center rounded-md border border-white/15 bg-black/40 hover:bg-white/10 px-2 text-[11px] text-zinc-300 transition cursor-pointer whitespace-nowrap"
+                          >
+                            <span>取消</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isVoiding}
+                          onClick={() => setConfirmRowId(log.id)}
+                          className="h-7 inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-2.5 text-[11px] font-bold text-red-200 transition cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3 h-3 shrink-0" />
+                          <span>{hasFiniteStock ? '刪除／回補' : '刪除'}</span>
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

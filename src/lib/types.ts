@@ -105,6 +105,12 @@ export interface PublicCampaignItem {
   recentWins: PublicTickerItem[];
 }
 
+export interface KioskHistorySyncState {
+  clearedAt: string | null;
+  clearedCampaigns: Record<string, string>;
+  voidedIds: string[];
+}
+
 export interface PublicCampaignPayload {
   campaign: PublicCampaignItem | null;
   kioskCampaigns: PublicCampaignItem[];
@@ -112,6 +118,7 @@ export interface PublicCampaignPayload {
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
   requireDeviceAuth: boolean;
   deviceAuthorized: boolean;
+  historySync?: KioskHistorySyncState;
 }
 
 export interface PrizeInput {
