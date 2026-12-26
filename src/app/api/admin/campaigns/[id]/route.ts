@@ -1,3 +1,4 @@
+import { metric } from '@vercel/functions';
 import { NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '@/lib/auth';
 import {
@@ -24,6 +25,10 @@ export async function PUT(
       return NextResponse.json({ error: '轉盤至少需保留 2 個獎項' }, { status: 400 });
     }
     const updated = await updateCampaign(id, input);
+    metric('admin.campaign_saved', 1, {
+      theme: updated.themeId,
+      outcome: 'success',
+    });
     return NextResponse.json({ campaign: updated });
   } catch (err) {
     return NextResponse.json(

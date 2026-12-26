@@ -6,7 +6,8 @@ import { ArrowRight, RotateCw, ShieldCheck } from 'lucide-react';
 import { isLightHex } from './PartialArcWheel';
 import { MixedMotorsportText } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
-import type { PrizeIconKey } from '@/lib/types';
+import { getThemeConfig } from '@/lib/themes';
+import type { PrizeIconKey, ThemeId } from '@/lib/types';
 
 export interface WinningModalData {
   prize: {
@@ -28,10 +29,16 @@ export interface WinningModalData {
 interface WinningModalProps {
   winData: WinningModalData | null;
   onClose: () => void;
+  themeId?: ThemeId;
 }
 
-export function WinningModal({ winData, onClose }: WinningModalProps) {
+export function WinningModal({
+  winData,
+  onClose,
+  themeId = 'classic',
+}: WinningModalProps) {
   const [canDismiss, setCanDismiss] = useState(false);
+  const theme = getThemeConfig(themeId);
 
   useEffect(() => {
     if (!winData) {
@@ -51,7 +58,7 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
     const timers: Array<ReturnType<typeof setTimeout>> = [unlockTimer];
 
     if (isJackpot) {
-      const goldColors = ['#ffd166', '#e60012', '#fff3c4', '#ff4d00', '#ffffff'];
+      const goldColors = theme.modal.confettiJackpot;
       confetti({
         particleCount: 115,
         spread: 88,
@@ -109,7 +116,7 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
         particleCount: 48,
         spread: 68,
         origin: { y: 0.54 },
-        colors: ['#e60012', '#f2efe9', '#b8b4aa', '#ffffff'],
+        colors: theme.modal.confettiStandard,
         scalar: 1,
         zIndex: 9999,
       });
@@ -118,16 +125,17 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
     return () => {
       timers.forEach((t) => clearTimeout(t));
     };
-  }, [winData]);
+  }, [winData, theme]);
 
   if (!winData) return null;
 
   const isRetry =
     winData.prize.iconKey === 'retry' || winData.prize.label.includes('再轉');
   const isJackpot = Boolean(winData.prize.isJackpot) && !isRetry;
+  const isClassic = theme.id === 'classic';
 
   const rawColor = winData.prize.color;
-  const jewelColor = isLightHex(rawColor) ? '#e60012' : rawColor;
+  const jewelColor = isLightHex(rawColor) ? theme.accent.main : rawColor;
 
   return (
     <div
@@ -141,8 +149,9 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
           aria-hidden="true"
           className="RS-jackpot-flash pointer-events-none fixed inset-0"
           style={{
-            background:
-              'radial-gradient(circle at 50% 45%, rgba(255,222,130,0.42) 0%, rgba(230,0,18,0.22) 45%, transparent 80%)',
+            background: isClassic
+              ? 'radial-gradient(circle at 50% 45%, rgba(255,222,130,0.42) 0%, rgba(230,0,18,0.22) 45%, transparent 80%)'
+              : `radial-gradient(circle at 50% 45%, rgba(255,222,130,0.42) 0%, ${theme.stage.spotPrimary} 45%, transparent 80%)`,
           }}
         />
       )}
@@ -153,8 +162,10 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
           className="w-[620px] h-[620px] rounded-full blur-3xl opacity-65"
           style={{
             background: isJackpot
-              ? 'radial-gradient(circle, rgba(230,0,18,0.66) 0%, rgba(255,175,36,0.38) 38%, rgba(230,0,18,0.1) 66%, transparent 78%)'
-              : 'radial-gradient(circle, rgba(230,0,18,0.38) 0%, rgba(160,156,148,0.16) 42%, transparent 74%)',
+              ? isClassic
+                ? 'radial-gradient(circle, rgba(230,0,18,0.66) 0%, rgba(255,175,36,0.38) 38%, rgba(230,0,18,0.1) 66%, transparent 78%)'
+                : `radial-gradient(circle, ${theme.accent.glow} 0%, rgba(255,175,36,0.38) 38%, transparent 76%)`
+              : theme.modal.standardAura,
           }}
         />
 
@@ -189,19 +200,29 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
           className="relative rounded-2xl p-[2px]"
           style={{
             background: isJackpot
-              ? 'linear-gradient(145deg, #ffe59e 0%, #ff3341 28%, #3a3833 58%, #e6b43c 85%, #fff2c6 100%)'
-              : 'linear-gradient(145deg, #e5e2dc 0%, #52504a 36%, #e60012 72%, #b8b4aa 100%)',
+              ? isClassic
+                ? 'linear-gradient(145deg, #ffe59e 0%, #ff3341 28%, #3a3833 58%, #e6b43c 85%, #fff2c6 100%)'
+                : `linear-gradient(145deg, #ffe59e 0%, ${theme.accent.hi} 28%, #3a3833 58%, #e6b43c 85%, #fff2c6 100%)`
+              : theme.modal.standardRim,
             boxShadow: isJackpot
-              ? '0 38px 95px rgba(0,0,0,0.96), 0 0 80px rgba(230,0,18,0.46), 0 0 34px rgba(230,180,60,0.32)'
-              : '0 34px 80px rgba(0,0,0,0.94), 0 0 42px rgba(230,0,18,0.25)',
+              ? `0 38px 95px rgba(0,0,0,0.96), 0 0 80px ${
+                  isClassic ? 'rgba(230,0,18,0.46)' : theme.accent.glow
+                }, 0 0 34px rgba(230,180,60,0.32)`
+              : `0 34px 80px rgba(0,0,0,0.94), 0 0 42px ${
+                  isClassic ? 'rgba(230,0,18,0.25)' : theme.accent.glow
+                }`,
           }}
         >
           <div
             className="relative rounded-[14px] px-6 pt-16 pb-6 overflow-hidden"
             style={{
               background: isJackpot
-                ? 'radial-gradient(ellipse 90% 55% at 50% 0%, rgba(230,0,18,0.36) 0%, rgba(255,175,45,0.14) 44%, transparent 76%), linear-gradient(175deg, #24211f 0%, #131211 46%, #090908 100%)'
-                : 'radial-gradient(ellipse 85% 50% at 50% 0%, rgba(230,0,18,0.22) 0%, rgba(242,239,233,0.06) 45%, transparent 75%), linear-gradient(175deg, #20201e 0%, #131312 48%, #090908 100%)',
+                ? `radial-gradient(ellipse 90% 55% at 50% 0%, ${
+                    isClassic ? 'rgba(230,0,18,0.36)' : theme.stage.spotPrimary
+                  } 0%, rgba(255,175,45,0.14) 44%, transparent 76%), linear-gradient(175deg, #24211f 0%, #131211 46%, #090908 100%)`
+                : `radial-gradient(ellipse 85% 50% at 50% 0%, ${
+                    isClassic ? 'rgba(230,0,18,0.22)' : theme.stage.spotPrimary
+                  } 0%, rgba(242,239,233,0.06) 45%, transparent 75%), linear-gradient(175deg, #20201e 0%, #131312 48%, #090908 100%)`,
               boxShadow:
                 'inset 0 1px 1px rgba(255,255,255,0.35), inset 0 -12px 28px rgba(0,0,0,0.85)',
             }}
@@ -241,11 +262,15 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
                 }`}
               >
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={
                     isJackpot
-                      ? 'bg-[#ffd166] shadow-[0_0_8px_#ffd166]'
-                      : 'bg-[#ff3341] shadow-[0_0_8px_#ff3341]'
-                  }`}
+                      ? { backgroundColor: '#ffd166', boxShadow: '0 0 8px #ffd166' }
+                      : {
+                          backgroundColor: isClassic ? '#ff3341' : theme.accent.hi,
+                          boxShadow: `0 0 8px ${isClassic ? '#ff3341' : theme.accent.hi}`,
+                        }
+                  }
                 />
                 <MixedMotorsportText
                   text={winData.record.displayTitle}
@@ -263,11 +288,18 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
             {/* Expressive Kicker Label */}
             <div className="relative text-center mb-1.5">
               <span
-                className={`font-mecha italic font-bold text-[10px] sm:text-xs tracking-[0.14em] sm:tracking-[0.24em] whitespace-nowrap ${
+                className="font-mecha italic font-bold text-[10px] sm:text-xs tracking-[0.14em] sm:tracking-[0.24em] whitespace-nowrap"
+                style={
                   isJackpot
-                    ? 'text-[#ffd88a] drop-shadow-[0_0_12px_rgba(230,180,60,0.65)]'
-                    : 'text-[#ff5964] drop-shadow-[0_0_10px_rgba(230,0,18,0.55)]'
-                }`}
+                    ? {
+                        color: '#ffd88a',
+                        filter: 'drop-shadow(0 0 12px rgba(230,180,60,0.65))',
+                      }
+                    : {
+                        color: isClassic ? '#ff5964' : theme.accent.badgeText,
+                        filter: `drop-shadow(0 0 10px ${theme.accent.glow})`,
+                      }
+                }
               >
                 {isJackpot
                   ? '/// GRAND JACKPOT · 狂賀頭獎降臨 ///'
@@ -308,18 +340,20 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
               }}
             >
               <span
-                className={`pointer-events-none absolute inset-y-2.5 left-1.5 w-1 rounded-full ${
-                  isJackpot
-                    ? 'bg-gradient-to-b from-[#ffd88a] via-[#e60012] to-[#780008] shadow-[0_0_10px_rgba(230,0,18,0.8)]'
-                    : 'bg-gradient-to-b from-[#f2efe9] via-[#e60012] to-[#5e0006]'
-                }`}
+                className="pointer-events-none absolute inset-y-2.5 left-1.5 w-1 rounded-full"
+                style={{
+                  background: isJackpot
+                    ? `linear-gradient(180deg, #ffd88a 0%, ${theme.accent.main} 55%, ${theme.accent.ledge} 100%)`
+                    : `linear-gradient(180deg, #f2efe9 0%, ${theme.accent.main} 55%, ${theme.accent.ledge} 100%)`,
+                }}
               />
               <span
-                className={`pointer-events-none absolute inset-y-2.5 right-1.5 w-1 rounded-full ${
-                  isJackpot
-                    ? 'bg-gradient-to-b from-[#ffd88a] via-[#e60012] to-[#780008] shadow-[0_0_10px_rgba(230,0,18,0.8)]'
-                    : 'bg-gradient-to-b from-[#f2efe9] via-[#e60012] to-[#5e0006]'
-                }`}
+                className="pointer-events-none absolute inset-y-2.5 right-1.5 w-1 rounded-full"
+                style={{
+                  background: isJackpot
+                    ? `linear-gradient(180deg, #ffd88a 0%, ${theme.accent.main} 55%, ${theme.accent.ledge} 100%)`
+                    : `linear-gradient(180deg, #f2efe9 0%, ${theme.accent.main} 55%, ${theme.accent.ledge} 100%)`,
+                }}
               />
 
               <div className="font-mecha italic text-[10px] tracking-[0.1em] sm:tracking-[0.22em] text-[#9e9a90] uppercase mb-1 whitespace-nowrap">
@@ -341,8 +375,16 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
               className={`group relative w-full rounded-xl px-6 py-4 overflow-hidden transition-all duration-150 select-none whitespace-nowrap ${
                 !canDismiss
                   ? 'bg-gradient-to-b from-[#2f2e2b] to-[#1c1b19] text-[#c7c3b8] border-t border-white/15 shadow-[0_4px_0_#0d0d0c] cursor-wait'
-                  : 'cursor-pointer bg-gradient-to-b from-[#ff424e] via-[#e60012] to-[#99000b] text-white border-t border-white/45 shadow-[0_6px_0_#4f0005,0_16px_32px_rgba(230,0,18,0.55),inset_0_1px_1px_rgba(255,255,255,0.5)] hover:brightness-110 active:translate-y-[4px] active:shadow-[0_2px_0_#4f0005,0_8px_16px_rgba(230,0,18,0.45)]'
+                  : 'cursor-pointer text-white border-t border-white/45 hover:brightness-110 active:translate-y-[4px]'
               }`}
+              style={
+                canDismiss
+                  ? {
+                      background: `linear-gradient(180deg, ${theme.accent.hi} 0%, ${theme.accent.main} 50%, ${theme.accent.lo} 100%)`,
+                      boxShadow: `0 6px 0 ${theme.accent.ledge}, 0 16px 32px ${theme.accent.glow}, inset 0 1px 1px rgba(255,255,255,0.5)`,
+                    }
+                  : undefined
+              }
             >
               {canDismiss && (
                 <span
@@ -393,9 +435,9 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
                   <stop offset="100%" stopColor="#7d5608" />
                 </linearGradient>
                 <linearGradient id="wingRedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#ff4d5a" />
-                  <stop offset="50%" stopColor="#e60012" />
-                  <stop offset="100%" stopColor="#6e0007" />
+                  <stop offset="0%" stopColor={theme.accent.hi} />
+                  <stop offset="50%" stopColor={theme.accent.main} />
+                  <stop offset="100%" stopColor={theme.accent.ledge} />
                 </linearGradient>
               </defs>
               <polygon points="8,24 82,34 76,43 18,35" fill="url(#wingGoldGrad)" />
@@ -420,14 +462,16 @@ export function WinningModal({ winData, onClose }: WinningModalProps) {
                 ? 'linear-gradient(145deg, #fff5cf 0%, #e6b43c 45%, #6e4c06 80%, #ffe599 100%)'
                 : 'linear-gradient(145deg, #ffffff 0%, #b8b4aa 45%, #3d3c38 82%, #e6dfd1 100%)',
               boxShadow: isJackpot
-                ? '0 14px 28px rgba(0,0,0,0.9), 0 0 32px rgba(230,0,18,0.62)'
-                : '0 14px 26px rgba(0,0,0,0.88), 0 0 22px rgba(230,0,18,0.35)',
+                ? `0 14px 28px rgba(0,0,0,0.9), 0 0 32px ${theme.accent.glow}`
+                : `0 14px 26px rgba(0,0,0,0.88), 0 0 22px ${theme.accent.glow}`,
             }}
           >
             <div
               className="relative w-full h-full rounded-full border-2 border-black/80 flex items-center justify-center overflow-hidden"
               style={{
-                background: `radial-gradient(circle at 35% 28%, #ff6b75 0%, ${jewelColor} 48%, #1c0305 100%)`,
+                background: isClassic
+                  ? `radial-gradient(circle at 35% 28%, #ff6b75 0%, ${jewelColor} 48%, #1c0305 100%)`
+                  : `radial-gradient(circle at 35% 28%, ${theme.accent.hi} 0%, ${jewelColor} 48%, #110d10 100%)`,
                 boxShadow:
                   'inset 0 3px 6px rgba(255,255,255,0.5), inset 0 -6px 12px rgba(0,0,0,0.75)',
               }}

@@ -18,6 +18,16 @@ export type SheetSyncStatus = 'synced' | 'pending' | 'failed' | 'skipped';
 
 export type DrawHaltReason = 'NONE' | 'ALL_DEPLETED' | 'NORMAL_DEPLETED';
 
+export type ThemeId =
+  | 'classic'
+  | 'lunar-gold'
+  | 'cyber-neon'
+  | 'summer-apex'
+  | 'winter-alpine'
+  | 'phantom-halloween'
+  | 'mid-autumn'
+  | 'valentine-rose';
+
 export interface Prize {
   id: string;
   campaignId: string;
@@ -46,6 +56,7 @@ export interface Campaign {
   status: CampaignStatus;
   isActive: boolean;
   sheetWebhookUrl: string;
+  themeId: ThemeId;
   prizes: Prize[];
   createdAt: string;
   updatedAt: string;
@@ -89,6 +100,7 @@ export interface PublicCampaignItem {
   subtitle: string;
   rulesText: string;
   status: CampaignStatus;
+  themeId: ThemeId;
   canDraw: boolean;
   haltReason: DrawHaltReason;
   prizes: Array<{
@@ -118,6 +130,7 @@ export interface PublicCampaignPayload {
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
   requireDeviceAuth: boolean;
   deviceAuthorized: boolean;
+  lobbyThemeId?: ThemeId;
   historySync?: KioskHistorySyncState;
   appVersion?: string;
 }
@@ -148,5 +161,6 @@ export interface CampaignUpsertInput {
   status: CampaignStatus;
   isActive?: boolean;
   sheetWebhookUrl: string;
+  themeId?: ThemeId;
   prizes: PrizeInput[];
 }

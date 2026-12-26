@@ -4,7 +4,8 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { splitMotorsportTokens } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
 import { soundEngine } from '@/lib/sound';
-import type { PrizeIconKey } from '@/lib/types';
+import { getThemeConfig } from '@/lib/themes';
+import type { PrizeIconKey, ThemeId } from '@/lib/types';
 
 export interface WheelSliceItem {
   id: string;
@@ -24,6 +25,7 @@ interface PartialArcWheelProps {
   onSpinFinish?: () => void;
   viewMode?: 'partial-arc' | 'full-preview';
   compactStage?: boolean;
+  themeId?: ThemeId;
 }
 
 function round3(n: number): number {
@@ -178,9 +180,12 @@ export function PartialArcWheel({
   onSpinFinish,
   viewMode = 'partial-arc',
   compactStage = false,
+  themeId = 'classic',
 }: PartialArcWheelProps) {
   const rawUid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const idPrefix = `rs_${rawUid}`;
+  const theme = getThemeConfig(themeId);
+  const wTheme = theme.wheel;
 
   const [rotationDeg, setRotationDeg] = useState(0);
   const [pointerKick, setPointerKick] = useState(0);
@@ -312,9 +317,9 @@ export function PartialArcWheel({
         </linearGradient>
 
         <linearGradient id={`${idPrefix}_redFlange`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#ff4755" />
-          <stop offset="45%" stopColor="#e60012" />
-          <stop offset="100%" stopColor="#780008" />
+          <stop offset="0%" stopColor={wTheme.flangeStops[0]} />
+          <stop offset="45%" stopColor={wTheme.flangeStops[1]} />
+          <stop offset="100%" stopColor={wTheme.flangeStops[2]} />
         </linearGradient>
 
         <linearGradient id={`${idPrefix}_brakeSteel`} x1="0%" y1="15%" x2="100%" y2="85%">
@@ -327,10 +332,10 @@ export function PartialArcWheel({
         </linearGradient>
 
         <radialGradient id={`${idPrefix}_bobbinRed`} cx="35%" cy="30%" r="70%">
-          <stop offset="0%" stopColor="#ff7580" />
-          <stop offset="38%" stopColor="#e60012" />
-          <stop offset="85%" stopColor="#800009" />
-          <stop offset="100%" stopColor="#3d0004" />
+          <stop offset="0%" stopColor={wTheme.bobbinStops[0]} />
+          <stop offset="38%" stopColor={wTheme.bobbinStops[1]} />
+          <stop offset="85%" stopColor={wTheme.bobbinStops[2]} />
+          <stop offset="100%" stopColor={wTheme.bobbinStops[3]} />
         </radialGradient>
 
         <radialGradient id={`${idPrefix}_chromePin`} cx="32%" cy="28%" r="70%">
@@ -442,7 +447,7 @@ export function PartialArcWheel({
               y2={p2.y}
               stroke={
                 inRedline
-                  ? '#ff1f30'
+                  ? wTheme.redlineTick
                   : isCardinal
                     ? '#dfdcd4'
                     : isMajor
@@ -499,10 +504,10 @@ export function PartialArcWheel({
             : idx % 2 === shiftPhase % 2;
           const inBottomZone = deg >= 60 && deg <= 120;
           const ledColor = inBottomZone
-            ? '#ff2938'
+            ? wTheme.shiftLeds[0]
             : idx % 4 === 0
-              ? '#ff6a00'
-              : '#fff3d1';
+              ? wTheme.shiftLeds[1]
+              : wTheme.shiftLeds[2];
 
           return (
             <g
@@ -561,8 +566,11 @@ export function PartialArcWheel({
           const soldOutScale = count >= 11 ? 0.72 : count >= 9 ? 0.84 : 1;
           const inkColor = lightSlice ? '#121211' : slice.textColor || '#f2efe9';
           const indexTagColor = lightSlice
-            ? '#d90011'
-            : slice.color.toLowerCase() === '#e60012'
+            ? theme.id === 'classic'
+              ? '#d90011'
+              : theme.accent.main
+            : slice.color.toLowerCase() === '#e60012' ||
+                slice.color.toLowerCase() === theme.accent.main.toLowerCase()
               ? 'rgba(255,255,255,0.88)'
               : '#a8a59c';
 
@@ -697,7 +705,7 @@ export function PartialArcWheel({
                       y1="145.5"
                       x2="14"
                       y2="145.5"
-                      stroke={lightSlice ? '#e60012' : inkColor}
+                      stroke={lightSlice ? theme.accent.main : inkColor}
                       strokeOpacity={lightSlice ? '0.9' : '0.4'}
                       strokeWidth="1.8"
                     />
@@ -904,7 +912,14 @@ export function PartialArcWheel({
                 stroke="#111110"
                 strokeWidth="1.4"
               />
-              <circle cx={pos.x} cy={pos.y} r="3" fill="#121211" stroke="#450005" strokeWidth="0.8" />
+              <circle
+                cx={pos.x}
+                cy={pos.y}
+                r="3"
+                fill="#121211"
+                stroke={theme.id === 'classic' ? '#450005' : wTheme.bobbinStops[3]}
+                strokeWidth="0.8"
+              />
             </g>
           );
         })}
@@ -933,8 +948,8 @@ export function PartialArcWheel({
         transform={`translate(0, 247) rotate(${round3(pointerKick)})`}
         filter={`url(#${idPrefix}_caliperShadow)`}
       >
-        <polygon points="0,-54 -16,-3 -10,12 0,12" fill="#ff3341" />
-        <polygon points="0,-54 16,-3 10,12 0,12" fill="#9e000b" />
+        <polygon points="0,-54 -16,-3 -10,12 0,12" fill={wTheme.caliperLeft} />
+        <polygon points="0,-54 16,-3 10,12 0,12" fill={wTheme.caliperRight} />
         <polygon
           points="0,-54 16,-3 10,12 -10,12 -16,-3"
           fill="none"
@@ -971,16 +986,14 @@ export function PartialArcWheel({
       <div
         className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-[min(115vw,660px)] h-[340px] rounded-full blur-3xl opacity-55"
         style={{
-          background:
-            'radial-gradient(circle, rgba(230,0,18,0.48) 0%, rgba(255,90,0,0.18) 52%, transparent 76%)',
+          background: `radial-gradient(circle, ${wTheme.wellGlowPrimary} 0%, ${wTheme.wellGlowSecondary} 52%, transparent 76%)`,
         }}
       />
 
       <div
         className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[300px] h-12 rounded-full blur-2xl opacity-65"
         style={{
-          background:
-            'radial-gradient(ellipse at center, rgba(255,50,30,0.55) 0%, transparent 75%)',
+          background: `radial-gradient(ellipse at center, ${wTheme.bottomBeam} 0%, transparent 75%)`,
         }}
       />
 
@@ -995,7 +1008,12 @@ export function PartialArcWheel({
       </div>
       <div className="hidden xl:flex pointer-events-none absolute top-4 right-6 flex-col items-end gap-0.5 font-tech text-[10px] tracking-widest text-[#7c7a72]">
         <span>TARGET // 180-SOUTH</span>
-        <span className="text-[#ff3341] drop-shadow-[0_0_8px_rgba(230,0,18,0.6)]">
+        <span
+          style={{
+            color: theme.id === 'classic' ? '#ff3341' : theme.accent.badgeText,
+            filter: `drop-shadow(0 0 8px ${theme.accent.glow})`,
+          }}
+        >
           REDLINE ACTIVE
         </span>
       </div>
@@ -1023,8 +1041,9 @@ export function PartialArcWheel({
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px]"
         style={{
-          background:
-            'linear-gradient(90deg, transparent 5%, rgba(255,255,255,0.22) 35%, rgba(255,90,70,0.55) 50%, rgba(255,255,255,0.22) 65%, transparent 95%)',
+          background: `linear-gradient(90deg, transparent 5%, rgba(255,255,255,0.22) 35%, ${
+            theme.id === 'classic' ? 'rgba(255,90,70,0.55)' : wTheme.bottomBeam
+          } 50%, rgba(255,255,255,0.22) 65%, transparent 95%)`,
         }}
       />
     </div>

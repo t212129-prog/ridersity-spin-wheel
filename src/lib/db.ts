@@ -5,6 +5,7 @@ import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { isKioskDeviceAuthorized } from './auth';
 import { buildDefaultSeedCampaigns } from './default-data';
 import { computePrizeProbabilities, drawPrizeWithJackpotLock } from './probability';
+import { isValidThemeId } from './themes';
 import { formatKnightSeq, formatTaipeiTimeShort, getTaipeiDateKey } from './time';
 import { getAppBuildVersion } from './version';
 import type {
@@ -18,6 +19,7 @@ import type {
   PublicCampaignPayload,
   SheetSyncStatus,
   SpinLog,
+  ThemeId,
 } from './types';
 
 function getDatabaseUrl(): string | undefined {
@@ -79,6 +81,7 @@ interface LocalStoreData {
   settings?: {
     requireDeviceAuth?: boolean;
     adminPasswordHash?: string | null;
+    lobbyThemeId?: ThemeId;
     historySync?: KioskHistorySyncState;
   };
 }
@@ -99,6 +102,7 @@ async function readLocalStoreInner(): Promise<LocalStoreData> {
         ...c,
         tierLabel: c.tierLabel ?? '',
         sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+        themeId: isValidThemeId(c.themeId) ? c.themeId : 'classic',
         prizes: (c.prizes ?? []).map((p) => ({
           ...p,
           isJackpot:
@@ -111,6 +115,9 @@ async function readLocalStoreInner(): Promise<LocalStoreData> {
       settings: {
         requireDeviceAuth: parsed.settings?.requireDeviceAuth ?? true,
         adminPasswordHash: parsed.settings?.adminPasswordHash ?? null,
+        lobbyThemeId: isValidThemeId(parsed.settings?.lobbyThemeId)
+          ? parsed.settings.lobbyThemeId
+          : 'classic',
         historySync: parsed.settings?.historySync ?? {
           clearedAt: null,
           clearedCampaigns: {},
@@ -199,6 +206,7 @@ async function ensurePostgresReady(): Promise<void> {
         status TEXT NOT NULL DEFAULT 'active',
         is_active BOOLEAN NOT NULL DEFAULT TRUE,
         sheet_webhook_url TEXT NOT NULL DEFAULT '',
+        theme_id TEXT NOT NULL DEFAULT 'classic',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
@@ -206,6 +214,7 @@ async function ensurePostgresReady(): Promise<void> {
 
     await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS tier_label TEXT NOT NULL DEFAULT ''`;
     await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0`;
+    await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS theme_id TEXT NOT NULL DEFAULT 'classic'`;
 
     await sql`
       CREATE TABLE IF NOT EXISTS prizes (
@@ -345,6 +354,7 @@ function mapRowToCampaign(row: Record<string, unknown>, prizes: Prize[]): Campai
     status: (row.status as CampaignStatus) || 'active',
     isActive: Boolean(row.is_active),
     sheetWebhookUrl: String(row.sheet_webhook_url ?? ''),
+    themeId: isValidThemeId(row.theme_id) ? row.theme_id : 'classic',
     prizes: sorted,
     createdAt:
       row.created_at instanceof Date
@@ -504,6 +514,64 @@ export async function setAllCampaignsWebhookUrl(
   return updated.length;
 }
 
+export async function getLobbyThemeId(): Promise<ThemeId> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return 'classic';
+
+  if (mode === 'local-file') {
+    const store = await readLocalStore();
+    return isValidThemeId(store.settings?.lobbyThemeId)
+      ? store.settings.lobbyThemeId
+      : 'classic';
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT value FROM app_settings WHERE key = 'kiosk_theme_id' LIMIT 1
+  `;
+  const val = rows[0]?.value ? String(rows[0].value) : null;
+  return isValidThemeId(val) ? val : 'classic';
+}
+
+export async function setAllCampaignsThemeId(themeId: ThemeId): Promise<number> {
+  const safeTheme: ThemeId = isValidThemeId(themeId) ? themeId : 'classic';
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return 0;
+  const now = new Date().toISOString();
+
+  if (mode === 'local-file') {
+    return withLocalLock(async () => {
+      const store = await readLocalStore();
+      store.campaigns = store.campaigns.map((c) => ({
+        ...c,
+        themeId: safeTheme,
+        updatedAt: now,
+      }));
+      store.settings = {
+        ...store.settings,
+        lobbyThemeId: safeTheme,
+      };
+      await writeLocalStore(store);
+      return store.campaigns.length;
+    });
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  await sql`
+    INSERT INTO app_settings (key, value)
+    VALUES ('kiosk_theme_id', ${safeTheme})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+  const updated = await sql`
+    UPDATE campaigns
+    SET theme_id = ${safeTheme}, updated_at = ${now}
+    RETURNING id
+  `;
+  return updated.length;
+}
+
 const DEFAULT_HISTORY_SYNC: KioskHistorySyncState = {
   clearedAt: null,
   clearedCampaigns: {},
@@ -623,6 +691,7 @@ function toPublicCampaignItem(camp: Campaign, logs: SpinLog[]): PublicCampaignIt
     subtitle: camp.subtitle,
     rulesText: camp.rulesText,
     status: camp.status,
+    themeId: isValidThemeId(camp.themeId) ? camp.themeId : 'classic',
     canDraw: prob.canDraw,
     haltReason: prob.haltReason,
     prizes: camp.prizes.map((p) => ({
@@ -667,12 +736,14 @@ export async function getPublicKioskPayload(
     };
   }
 
-  const [all, requireDeviceAuth, deviceAuthorized, historySync] = await Promise.all([
-    listAllCampaigns(),
-    getRequireDeviceAuth(),
-    isKioskDeviceAuthorized(headerDeviceToken),
-    getKioskHistorySync(),
-  ]);
+  const [all, requireDeviceAuth, deviceAuthorized, historySync, lobbyThemeId] =
+    await Promise.all([
+      listAllCampaigns(),
+      getRequireDeviceAuth(),
+      isKioskDeviceAuthorized(headerDeviceToken),
+      getKioskHistorySync(),
+      getLobbyThemeId(),
+    ]);
 
   if (all.length === 0) {
     return {
@@ -682,6 +753,7 @@ export async function getPublicKioskPayload(
       storageMode,
       requireDeviceAuth,
       deviceAuthorized,
+      lobbyThemeId,
       historySync,
       appVersion,
     };
@@ -697,6 +769,7 @@ export async function getPublicKioskPayload(
         storageMode,
         requireDeviceAuth,
         deviceAuthorized,
+        lobbyThemeId,
         historySync,
         appVersion,
       };
@@ -710,6 +783,7 @@ export async function getPublicKioskPayload(
       storageMode,
       requireDeviceAuth,
       deviceAuthorized,
+      lobbyThemeId: item.themeId,
       historySync,
       appVersion,
     };
@@ -726,6 +800,12 @@ export async function getPublicKioskPayload(
   );
 
   const primary = items[0] ?? null;
+  // If all active tiers share the same theme, use it on the lobby too!
+  const allSameTheme =
+    items.length > 0 && items.every((i) => i.themeId === items[0].themeId)
+      ? items[0].themeId
+      : lobbyThemeId;
+
   return {
     campaign: primary,
     kioskCampaigns: items,
@@ -733,6 +813,7 @@ export async function getPublicKioskPayload(
     storageMode,
     requireDeviceAuth,
     deviceAuthorized,
+    lobbyThemeId: allSameTheme,
     historySync,
     appVersion,
   };
@@ -785,6 +866,9 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
 
   const makeActive = input.isActive !== undefined ? Boolean(input.isActive) : true;
   const tierLabel = (input.tierLabel ?? '').trim();
+  const safeThemeId: ThemeId = isValidThemeId(input.themeId)
+    ? input.themeId
+    : 'classic';
 
   if (mode === 'local-file') {
     return withLocalLock(async () => {
@@ -800,6 +884,7 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
         status: input.status || 'active',
         isActive: makeActive,
         sheetWebhookUrl: input.sheetWebhookUrl.trim(),
+        themeId: safeThemeId,
         prizes,
         createdAt: now,
         updatedAt: now,
@@ -816,12 +901,12 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
   await sql`
     INSERT INTO campaigns (
       id, slug, tier_label, sort_order, name, subtitle, rules_text,
-      status, is_active, sheet_webhook_url, created_at, updated_at
+      status, is_active, sheet_webhook_url, theme_id, created_at, updated_at
     ) VALUES (
       ${id}, ${slug}, ${tierLabel}, ${nextSortOrder},
       ${input.name.trim() || '未命名抽獎活動'}, ${input.subtitle.trim()},
       ${input.rulesText.trim()}, ${input.status || 'active'}, ${makeActive},
-      ${input.sheetWebhookUrl.trim()}, ${now}, ${now}
+      ${input.sheetWebhookUrl.trim()}, ${safeThemeId}, ${now}, ${now}
     )
   `;
 
@@ -909,6 +994,10 @@ export async function updateCampaign(
         return p;
       });
 
+      const nextThemeId: ThemeId = isValidThemeId(input.themeId)
+        ? input.themeId
+        : existing.themeId || 'classic';
+
       const updated: Campaign = {
         ...existing,
         tierLabel:
@@ -921,6 +1010,7 @@ export async function updateCampaign(
         status: input.status || existing.status,
         isActive: input.isActive !== undefined ? Boolean(input.isActive) : existing.isActive,
         sheetWebhookUrl: input.sheetWebhookUrl.trim(),
+        themeId: nextThemeId,
         prizes: mergedPrizes,
         updatedAt: now,
       };
@@ -933,6 +1023,8 @@ export async function updateCampaign(
   await ensurePostgresReady();
   const sql = getSql();
 
+  const pgThemeId = isValidThemeId(input.themeId) ? input.themeId : null;
+
   await sql`
     UPDATE campaigns
     SET
@@ -944,6 +1036,7 @@ export async function updateCampaign(
       status = ${input.status || 'active'},
       is_active = COALESCE(${input.isActive ?? null}, is_active),
       sheet_webhook_url = ${input.sheetWebhookUrl.trim()},
+      theme_id = COALESCE(${pgThemeId}, theme_id),
       updated_at = ${now}
     WHERE id = ${id}
   `;
@@ -1001,6 +1094,7 @@ export async function duplicateCampaign(id: string): Promise<Campaign> {
     status: 'active',
     isActive: true,
     sheetWebhookUrl: source.sheetWebhookUrl,
+    themeId: source.themeId,
     prizes: source.prizes.map((p, idx) => ({
       sortOrder: idx,
       label: p.label,

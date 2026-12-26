@@ -33,6 +33,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
       status: 'active',
       isActive: true,
       sheetWebhookUrl: '',
+      themeId: 'classic',
       createdAt: now,
       updatedAt: now,
       prizes: [
@@ -145,6 +146,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
       status: 'active',
       isActive: true,
       sheetWebhookUrl: '',
+      themeId: 'classic',
       createdAt: now,
       updatedAt: now,
       prizes: [
@@ -273,6 +275,7 @@ export function buildDefaultSeedCampaigns(): Campaign[] {
       status: 'active',
       isActive: true,
       sheetWebhookUrl: '',
+      themeId: 'classic',
       createdAt: now,
       updatedAt: now,
       prizes: [

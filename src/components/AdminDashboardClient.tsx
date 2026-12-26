@@ -6,14 +6,15 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Check,
   CheckCircle2,
   ChevronDown,
   Copy,
   Crown,
   Eye,
   FileSpreadsheet,
-  FileText,
   KeyRound,
+  Layers,
   ListOrdered,
   Loader2,
   Lock,
@@ -34,6 +35,7 @@ import { PRIZE_ICON_OPTIONS, PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
 import { WHEEL_COLOR_PRESETS } from '@/lib/default-data';
 import { computePrizeProbabilities } from '@/lib/probability';
+import { KIOSK_THEME_LIST, getThemeConfig } from '@/lib/themes';
 import { broadcastKioskSync } from '@/lib/version';
 import type {
   Campaign,
@@ -41,6 +43,7 @@ import type {
   CampaignUpsertInput,
   PrizeIconKey,
   PrizeInput,
+  ThemeId,
 } from '@/lib/types';
 
 interface AdminDashboardClientProps {
@@ -304,6 +307,10 @@ export function AdminDashboardClient({
   const [draftStatus, setDraftStatus] = useState<CampaignStatus>(
     selectedCampaign?.status ?? 'active'
   );
+  const [draftThemeId, setDraftThemeId] = useState<ThemeId>(
+    selectedCampaign?.themeId ?? 'classic'
+  );
+  const [applyingThemeAll, setApplyingThemeAll] = useState(false);
   const [draftWebhookUrl, setDraftWebhookUrl] = useState(
     selectedCampaign?.sheetWebhookUrl ?? ''
   );
@@ -356,6 +363,7 @@ export function AdminDashboardClient({
     setDraftSubtitle(camp.subtitle);
     setDraftRules(camp.rulesText);
     setDraftStatus(camp.status);
+    setDraftThemeId(camp.themeId ?? 'classic');
     setDraftWebhookUrl(camp.sheetWebhookUrl);
     setDraftPrizes(
       camp.prizes.map((p, idx) => ({
@@ -595,6 +603,26 @@ export function AdminDashboardClient({
   const probBreakdown = computePrizeProbabilities(draftPrizes);
   const totalConfiguredWeight = probBreakdown.totalConfiguredWeight;
   const selectedCampIdx = campaigns.findIndex((c) => c.id === selectedCampaign?.id);
+  const activeDraftTheme = getThemeConfig(draftThemeId);
+  const mergedColorSwatches = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ bg: string; text: string; name: string }> = [];
+    for (const s of activeDraftTheme.recommendedSlices) {
+      const k = s.bg.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push({ bg: s.bg, text: s.text, name: `${activeDraftTheme.badge}推薦色` });
+      }
+    }
+    for (const preset of WHEEL_COLOR_PRESETS) {
+      const k = preset.bg.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(preset);
+      }
+    }
+    return out;
+  }, [activeDraftTheme]);
 
   const updatePrizeField = <K extends keyof PrizeInput>(
     index: number,
@@ -726,6 +754,91 @@ export function AdminDashboardClient({
     setDirty(true);
   };
 
+  const handleApplyRecommendedThemeSlices = () => {
+    const palette = activeDraftTheme.recommendedSlices;
+    if (!palette.length) return;
+    setDraftPrizes((prev) =>
+      prev.map((p, idx) => {
+        const swatch = palette[idx % palette.length];
+        return {
+          ...p,
+          color: swatch.bg,
+          textColor: swatch.text,
+        };
+      })
+    );
+    setDirty(true);
+    setToast(`已套用「${activeDraftTheme.name}」推薦扇形配色，請點擊右上儲存變更`);
+    setTimeout(() => setToast(null), 2800);
+  };
+
+  const handleApplyThemeToAllCampaigns = async () => {
+    if (applyingThemeAll) return;
+    setApplyingThemeAll(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ applyThemeToAll: draftThemeId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        alert(data.error || '全館套用主題失敗');
+        return;
+      }
+      setCampaigns((prev) =>
+        prev.map((c) => ({ ...c, themeId: draftThemeId }))
+      );
+      if (selectedCampaign) {
+        const hasOtherDraftEdits =
+          draftTierLabel !== (selectedCampaign.tierLabel ?? '') ||
+          draftName !== selectedCampaign.name ||
+          draftSubtitle !== selectedCampaign.subtitle ||
+          draftRules !== selectedCampaign.rulesText ||
+          draftStatus !== selectedCampaign.status ||
+          draftWebhookUrl !== selectedCampaign.sheetWebhookUrl ||
+          JSON.stringify(
+            draftPrizes.map((p) => ({
+              id: p.id,
+              label: p.label,
+              description: p.description,
+              iconKey: p.iconKey,
+              color: p.color,
+              textColor: p.textColor,
+              weight: p.weight,
+              isUnlimited: p.isUnlimited,
+              totalQty: p.totalQty,
+              remainingQty: p.remainingQty,
+              showInTicker: p.showInTicker,
+              isJackpot: p.isJackpot,
+            }))
+          ) !==
+            JSON.stringify(
+              selectedCampaign.prizes.map((p) => ({
+                id: p.id,
+                label: p.label,
+                description: p.description,
+                iconKey: p.iconKey,
+                color: p.color,
+                textColor: p.textColor,
+                weight: p.weight,
+                isUnlimited: p.isUnlimited,
+                totalQty: p.totalQty,
+                remainingQty: p.remainingQty,
+                showInTicker: p.showInTicker,
+                isJackpot: p.isJackpot,
+              }))
+            );
+        if (!hasOtherDraftEdits) {
+          setDirty(false);
+        }
+      }
+      showToast(`全館檔期已同步套用「${activeDraftTheme.name}」`);
+    } finally {
+      setApplyingThemeAll(false);
+    }
+  };
+
   const handleSaveCampaign = async () => {
     if (!selectedCampaign) return;
     setSaving(true);
@@ -736,6 +849,7 @@ export function AdminDashboardClient({
         subtitle: draftSubtitle,
         rulesText: draftRules,
         status: draftStatus,
+        themeId: draftThemeId,
         sheetWebhookUrl: draftWebhookUrl,
         prizes: draftPrizes.map((p, idx) => {
           const safeTotal = Math.max(1, Math.floor(Number(p.totalQty) || 1));
@@ -788,6 +902,7 @@ export function AdminDashboardClient({
           rulesText: '每筆符合資格之門市消費即可參與轉盤乙次，獎項限當場核銷領取。',
           status: 'active',
           isActive: true,
+          themeId: selectedCampaign?.themeId ?? 'classic',
           sheetWebhookUrl: sharedWebhook,
           prizes: buildStarterPrizes(),
         }),
@@ -1161,6 +1276,17 @@ export function AdminDashboardClient({
                         {draftTierLabel}
                       </span>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="inline-flex items-center gap-1.5 rounded border border-white/15 bg-black/45 hover:bg-white/[0.08] px-2 py-0.5 text-[11px] font-bold text-[#d4d0c8] transition cursor-pointer whitespace-nowrap"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: activeDraftTheme.previewSwatches[0] }}
+                      />
+                      <span>{activeDraftTheme.badge}</span>
+                    </button>
                   </div>
                   <p className="text-xs text-[#8f8d86] mt-0.5">
                     共 {draftPrizes.length} 個獎項 · 權重總和{' '}
@@ -1227,7 +1353,7 @@ export function AdminDashboardClient({
                 {(
                   [
                     { key: 'prizes', label: '獎品與機率', icon: Sliders },
-                    { key: 'settings', label: '活動設定', icon: FileText },
+                    { key: 'settings', label: '主題與設定', icon: Palette },
                     { key: 'sheets', label: '試算表同步', icon: FileSpreadsheet },
                     { key: 'logs', label: '中獎明細', icon: ListOrdered },
                   ] as const
@@ -1318,6 +1444,7 @@ export function AdminDashboardClient({
                         targetPrizeIndex={null}
                         spinTriggerId={0}
                         viewMode="full-preview"
+                        themeId={draftThemeId}
                       />
                     </div>
                   )}
@@ -1628,7 +1755,7 @@ export function AdminDashboardClient({
                                   <span className="text-xs font-bold text-[#9c9a92] mr-1">
                                     配色
                                   </span>
-                                  {WHEEL_COLOR_PRESETS.map((swatch) => (
+                                  {mergedColorSwatches.map((swatch) => (
                                     <button
                                       key={swatch.bg}
                                       type="button"
@@ -1713,9 +1840,124 @@ export function AdminDashboardClient({
                 </div>
               )}
 
-              {/* ==================== TAB 2: CAMPAIGN BASIC SETTINGS ==================== */}
+              {/* ==================== TAB 2: THEME SKINNING & CAMPAIGN BASIC SETTINGS ==================== */}
               {activeTab === 'settings' && (
-                <div className="p-4 sm:p-6 space-y-5">
+                <div className="p-4 sm:p-6 space-y-6">
+                  {/* 8-Theme Festival & Brand Skinning Selector */}
+                  <div className="rounded-xl border border-[#2a2926] bg-[#0f0f0e] p-4 space-y-3.5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Palette className="w-4 h-4 text-[#e6b43c] shrink-0" />
+                          <h2 className="text-sm font-black text-white whitespace-nowrap">
+                            櫃檯視覺主題換膚
+                          </h2>
+                        </div>
+                        <p className="text-xs text-[#8f8d86] mt-1">
+                          切換舞台光影、3D 碟盤陽極金屬、啟動鍵與中獎彈窗氛圍；切換主題不會覆蓋您自訂的扇形顏色。
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleApplyRecommendedThemeSlices}
+                          className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#343330] bg-[#171715] hover:bg-white/[0.07] px-3 text-xs font-bold text-[#e6dfd1] transition cursor-pointer whitespace-nowrap"
+                        >
+                          <Palette className="w-3.5 h-3.5 shrink-0" />
+                          <span>套用主題推薦扇形色</span>
+                        </button>
+
+                        {campaigns.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={applyingThemeAll}
+                            onClick={handleApplyThemeToAllCampaigns}
+                            className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-45 px-3 text-xs font-bold text-emerald-200 transition cursor-pointer whitespace-nowrap"
+                          >
+                            {applyingThemeAll ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            ) : (
+                              <Layers className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>全館檔期同步此主題</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      {KIOSK_THEME_LIST.map((themeItem) => {
+                        const selected = draftThemeId === themeItem.id;
+                        return (
+                          <button
+                            key={themeItem.id}
+                            type="button"
+                            onClick={() => {
+                              if (draftThemeId !== themeItem.id) {
+                                setDraftThemeId(themeItem.id);
+                                setDirty(true);
+                              }
+                            }}
+                            className={`group relative rounded-lg border p-3 text-left transition-all cursor-pointer overflow-hidden ${
+                              selected
+                                ? 'bg-[#1a1918]'
+                                : 'border-[#2a2926] bg-[#141413] hover:border-[#46443f]'
+                            }`}
+                            style={
+                              selected
+                                ? {
+                                    borderColor: themeItem.accent.hi,
+                                    boxShadow: `0 0 18px ${themeItem.accent.glow}`,
+                                  }
+                                : undefined
+                            }
+                          >
+                            {/* Mini Stage Preview Banner */}
+                            <div
+                              className="h-9 w-full rounded-md border border-white/10 px-2.5 flex items-center justify-between mb-2.5 overflow-hidden"
+                              style={{
+                                background: `radial-gradient(ellipse 90% 90% at 25% 20%, ${themeItem.stage.spotPrimary} 0%, transparent 75%), linear-gradient(135deg, ${themeItem.stage.bgTop} 0%, ${themeItem.stage.bgMid} 100%)`,
+                              }}
+                            >
+                              <div className="flex items-center -space-x-1">
+                                {themeItem.previewSwatches.map((hex, sIdx) => (
+                                  <span
+                                    key={sIdx}
+                                    className="w-4 h-4 rounded-full border border-white/40 shadow"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                              </div>
+
+                              {selected && (
+                                <span
+                                  className="w-5 h-5 rounded-full flex items-center justify-center text-white shadow"
+                                  style={{ backgroundColor: themeItem.accent.main }}
+                                >
+                                  <Check className="w-3 h-3 stroke-[3]" />
+                                </span>
+                              )}
+                            </div>
+
+                            <div
+                              className="font-tech text-[10px] font-bold tracking-wider whitespace-nowrap mb-0.5"
+                              style={{ color: themeItem.accent.badgeText }}
+                            >
+                              {themeItem.badge}
+                            </div>
+                            <div className="text-xs font-black text-white truncate">
+                              {themeItem.name}
+                            </div>
+                            <div className="text-[11px] text-[#8f8d86] truncate mt-0.5">
+                              {themeItem.occasion}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                     <div className="sm:col-span-4">
                       <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">

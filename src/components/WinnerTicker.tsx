@@ -211,8 +211,18 @@ export function WinnerTicker({
         {/* Top Machined Metallic Header Bar */}
         <div className="flex items-center justify-between px-3 py-1.5 mb-1 rounded-sm bg-gradient-to-b from-[#282825] to-[#191917] border border-black/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-1.5 h-3.5 rounded-[1px] bg-gradient-to-b from-[#ff4755] to-[#b5000d] shadow-[0_0_8px_rgba(230,0,18,0.65)] shrink-0" />
-            <span className="font-display italic font-extrabold text-xs tracking-[0.16em] text-[#ff3b47] whitespace-nowrap">
+            <span
+              className="w-1.5 h-3.5 rounded-[1px] shrink-0"
+              style={{
+                background:
+                  'linear-gradient(180deg, var(--rs-accent-hi, #ff4755) 0%, var(--rs-accent-lo, #b5000d) 100%)',
+                boxShadow: '0 0 8px var(--rs-accent-glow, rgba(230,0,18,0.65))',
+              }}
+            />
+            <span
+              className="font-display italic font-extrabold text-xs tracking-[0.16em] whitespace-nowrap"
+              style={{ color: 'var(--rs-accent-badge, #ff3b47)' }}
+            >
               PIT BOARD
             </span>
             <span className="text-[#4a4944]">/</span>
@@ -222,7 +232,13 @@ export function WinnerTicker({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#ff2a38] shadow-[0_0_8px_#ff2a38] animate-pulse" />
+            <span
+              className="inline-block w-1.5 h-1.5 rounded-full animate-pulse"
+              style={{
+                backgroundColor: 'var(--rs-accent-hi, #ff2a38)',
+                boxShadow: '0 0 8px var(--rs-accent-hi, #ff2a38)',
+              }}
+            />
             <span className="font-tech text-[10px] tracking-[0.12em] -mr-[0.12em] text-[#9c9a92] whitespace-nowrap">
               LIVE FEED
             </span>
@@ -236,7 +252,7 @@ export function WinnerTicker({
             items.length === 0
               ? {
                   background:
-                    'radial-gradient(ellipse 90% 55% at 50% 0%, rgba(230,0,18,0.12) 0%, rgba(230,180,60,0.04) 45%, transparent 75%), linear-gradient(180deg, #0b0b0a 0%, #0e0e0d 55%, #080807 100%)',
+                    'radial-gradient(ellipse 90% 55% at 50% 0%, var(--rs-spot-primary, rgba(230,0,18,0.12)) 0%, rgba(230,180,60,0.04) 45%, transparent 75%), linear-gradient(180deg, #0b0b0a 0%, #0e0e0d 55%, #080807 100%)',
                 }
               : undefined
           }
@@ -251,7 +267,10 @@ export function WinnerTicker({
                     等待首位幸運騎士開抽
                   </span>
                 </div>
-                <span className="font-tech text-[10px] font-bold text-[#ff5964] whitespace-nowrap shrink-0">
+                <span
+                  className="font-tech text-[10px] font-bold whitespace-nowrap shrink-0"
+                  style={{ color: 'var(--rs-accent-badge, #ff5964)' }}
+                >
                   {availableShowcaseCount > 0
                     ? `${availableShowcaseCount} REWARDS ACTIVE`
                     : 'STANDBY'}

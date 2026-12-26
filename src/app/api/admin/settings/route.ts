@@ -12,9 +12,11 @@ import {
 } from '@/lib/auth';
 import {
   getRequireDeviceAuth,
+  setAllCampaignsThemeId,
   setRequireDeviceAuth,
   setStoredAdminPasswordHash,
 } from '@/lib/db';
+import { isValidThemeId } from '@/lib/themes';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +42,25 @@ export async function PUT(request: Request) {
       revokeCurrentDevice?: boolean;
       currentPassword?: string;
       newPassword?: string;
+      applyThemeToAll?: string;
     };
+
+    // Handle 1-Click Whole-Store Theme Sync across all campaigns & Entrance Lobby
+    if (typeof body.applyThemeToAll === 'string') {
+      if (!isValidThemeId(body.applyThemeToAll)) {
+        return NextResponse.json({ error: '無效的主題編號' }, { status: 400 });
+      }
+      const updatedCount = await setAllCampaignsThemeId(body.applyThemeToAll);
+      metric('admin.theme_applied_all', 1, {
+        theme: body.applyThemeToAll,
+        outcome: 'success',
+      });
+      return NextResponse.json({
+        ok: true,
+        themeId: body.applyThemeToAll,
+        updatedCount,
+      });
+    }
 
     // Handle Admin Password Change
     if (typeof body.newPassword === 'string') {

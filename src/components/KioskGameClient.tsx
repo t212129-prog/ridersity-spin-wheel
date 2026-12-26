@@ -24,6 +24,7 @@ import { RidersityLogo } from './RidersityLogo';
 import { WinnerTicker } from './WinnerTicker';
 import { WinningModal, type WinningModalData } from './WinningModal';
 import { soundEngine } from '@/lib/sound';
+import { getThemeConfig, getThemeCssVars } from '@/lib/themes';
 import {
   KIOSK_SYNC_CHANNEL,
   KIOSK_SYNC_STORAGE_KEY,
@@ -645,8 +646,20 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
   const featuredPrizeNames =
     currentCampaign?.prizes.filter((p) => p.isAvailable).map((p) => p.label) ?? [];
 
+  const activeTheme = useMemo(() => {
+    if (hasMultiTiers && showTierLobby) {
+      return getThemeConfig(data.lobbyThemeId ?? currentCampaign?.themeId);
+    }
+    return getThemeConfig(currentCampaign?.themeId ?? data.lobbyThemeId);
+  }, [hasMultiTiers, showTierLobby, data.lobbyThemeId, currentCampaign?.themeId]);
+
+  const themeCssVars = useMemo(() => getThemeCssVars(activeTheme), [activeTheme]);
+
   return (
-    <div className="RS-paddock-bg min-h-dvh flex flex-col justify-between overflow-x-hidden relative">
+    <div
+      className="RS-paddock-bg min-h-dvh flex flex-col justify-between overflow-x-hidden relative"
+      style={themeCssVars as React.CSSProperties}
+    >
       {/* Brushed Dark-Metal Architectural Header Bar */}
       <header
         className="w-full bg-gradient-to-b from-[#171715] to-[#0a0a09] border-b border-[#2e2d29] h-14 sm:h-15 flex items-stretch justify-between shrink-0 z-30"
@@ -660,7 +673,13 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           </div>
 
           <div className="hidden md:flex items-center gap-3 px-4 font-tech text-[11px] tracking-widest text-[#8c8980]">
-            <span className="inline-block w-2 h-2 rounded-[1px] bg-[#ff2433] shadow-[0_0_8px_#e60012]" />
+            <span
+              className="inline-block w-2 h-2 rounded-[1px]"
+              style={{
+                backgroundColor: activeTheme.accent.hi,
+                boxShadow: `0 0 8px ${activeTheme.accent.main}`,
+              }}
+            />
             <span>TAINAN GARAGE // HELMET &amp; RIDING GEAR</span>
           </div>
 
@@ -682,9 +701,14 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               onClick={() => setShowTierLobby((v) => !v)}
               className={`px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 showTierLobby
-                  ? 'bg-[#e60012] text-white'
+                  ? 'text-white'
                   : 'text-[#f2efe9] hover:bg-white/[0.06]'
               }`}
+              style={
+                showTierLobby
+                  ? { backgroundColor: activeTheme.accent.main }
+                  : undefined
+              }
             >
               <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
               <span className="whitespace-nowrap">滿額選單</span>
@@ -752,6 +776,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             <div className="w-fit min-w-full flex items-center justify-center gap-2">
               {kioskList.map((tier, idx) => {
                 const active = tier.id === currentCampaign?.id && !showTierLobby;
+                const tierTheme = getThemeConfig(tier.themeId);
                 return (
                   <button
                     key={tier.id}
@@ -760,9 +785,17 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     onClick={() => handleSelectTier(tier.id)}
                     className={`relative flex-1 min-w-[105px] max-w-[210px] rounded-[4px] px-3 py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap ${
                       active
-                        ? 'bg-gradient-to-b from-[#ff3341] via-[#e60012] to-[#a3000c] text-white border border-white/30 shadow-[0_3px_0_#590006,0_6px_16px_rgba(230,0,18,0.4)]'
+                        ? 'text-white border border-white/30'
                         : 'bg-gradient-to-b from-[#232320] to-[#161614] text-[#b8b4aa] border border-[#383733] hover:border-[#5c5a54] hover:text-white'
                     }`}
+                    style={
+                      active
+                        ? {
+                            background: `linear-gradient(180deg, ${tierTheme.accent.hi} 0%, ${tierTheme.accent.main} 52%, ${tierTheme.accent.lo} 100%)`,
+                            boxShadow: `0 3px 0 ${tierTheme.accent.ledge}, 0 6px 16px ${tierTheme.accent.glow}`,
+                          }
+                        : undefined
+                    }
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mecha italic font-bold text-[10px] tracking-widest opacity-80">
@@ -834,7 +867,13 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           <main className="RS-kiosk-stage relative flex-1 flex flex-col items-center justify-between pb-6 sm:pb-8 min-w-0">
             {/* SWITCHER MODE 2: Full-Stage Multi-Tier Entrance Lobby */}
             {hasMultiTiers && showTierLobby && (
-              <div className="absolute inset-0 z-20 bg-[#080807]/95 backdrop-blur-md flex flex-col items-center p-4 sm:p-6 overflow-y-auto animate-fadeIn">
+              <div
+                className="absolute inset-0 z-20 backdrop-blur-md flex flex-col items-center p-4 sm:p-6 overflow-y-auto animate-fadeIn"
+                style={{
+                  backgroundColor: 'rgba(8, 8, 7, 0.92)',
+                  backgroundImage: `radial-gradient(ellipse 75% 45% at 50% 10%, ${activeTheme.stage.spotPrimary} 0%, transparent 72%)`,
+                }}
+              >
                 <div className="w-full max-w-4xl mx-auto my-auto">
                   <div className="relative flex flex-col items-center text-center pt-3 sm:pt-4 mb-7">
                     <div
@@ -843,7 +882,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     >
                       SELECT TIER
                     </div>
-                    <div className="relative z-10 inline-flex items-center gap-2 rounded-[2px] bg-gradient-to-b from-[#ff3341] to-[#b5000d] px-3 py-0.5 font-mecha italic font-bold text-xs tracking-[0.22em] text-white shadow mb-2.5">
+                    <div
+                      className="relative z-10 inline-flex items-center gap-2 rounded-[2px] px-3 py-0.5 font-mecha italic font-bold text-xs tracking-[0.22em] text-white shadow mb-2.5"
+                      style={{
+                        background: `linear-gradient(180deg, ${activeTheme.accent.hi} 0%, ${activeTheme.accent.lo} 100%)`,
+                      }}
+                    >
                       RIDERSITY PADDOCK
                     </div>
                     <h2 className="RS-silver-3d relative z-10 -skew-x-6 text-2xl sm:text-4xl font-black tracking-wide px-2">
@@ -862,6 +906,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     }`}
                   >
                     {kioskList.map((tier, idx) => {
+                      const tierTheme = getThemeConfig(tier.themeId);
                       const displayPrizes = tier.prizes.filter(
                         (p) => p.iconKey !== 'retry' && !p.label.includes('再轉')
                       );
@@ -870,14 +915,19 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           key={tier.id}
                           type="button"
                           onClick={() => handleSelectTier(tier.id)}
-                          className="RS-metal-panel group w-full h-full text-left rounded-lg border border-[#3a3935] hover:border-[#ff3341] p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all hover:-translate-y-1 cursor-pointer min-w-0"
+                          className="RS-metal-panel group w-full h-full text-left rounded-lg border border-[#3a3935] hover:border-white/40 p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all hover:-translate-y-1 cursor-pointer min-w-0"
                         >
                           {/* Slot 0: Fixed-Height Tier Badge Header (28px) */}
                           <div className="h-7 flex items-center justify-between gap-2 mb-3 shrink-0">
                             <span className="font-mecha italic text-[11px] font-bold tracking-widest text-[#8f8d86] whitespace-nowrap">
                               {`TIER 0${idx + 1}`}
                             </span>
-                            <span className="rounded-[3px] bg-gradient-to-b from-[#ff3b47] to-[#b8000e] px-2 lg:px-2.5 py-0.5 text-[11px] lg:text-xs font-black text-white shadow whitespace-nowrap -skew-x-3">
+                            <span
+                              className="rounded-[3px] px-2 lg:px-2.5 py-0.5 text-[11px] lg:text-xs font-black text-white shadow whitespace-nowrap -skew-x-3"
+                              style={{
+                                background: `linear-gradient(180deg, ${tierTheme.accent.hi} 0%, ${tierTheme.accent.lo} 100%)`,
+                              }}
+                            >
                               <MixedMotorsportText text={tier.tierLabel || `級距 ${idx + 1}`} />
                             </span>
                           </div>
@@ -886,7 +936,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           <div className="h-7 w-full flex items-center justify-start text-left overflow-hidden mb-1.5 shrink-0">
                             <h3
                               title={tier.name}
-                              className="w-full truncate pr-1 text-[15px] lg:text-[18px] font-black tracking-tight text-white -skew-x-3 group-hover:text-[#ffd8db] transition leading-7"
+                              className="w-full truncate pr-1 text-[15px] lg:text-[18px] font-black tracking-tight text-white -skew-x-3 transition leading-7"
                             >
                               <MixedMotorsportText text={tier.name} />
                             </h3>
@@ -948,7 +998,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           </div>
 
                           {/* Slot 4: Aligned Bottom Action Footer */}
-                          <div className="w-full pt-3 border-t border-white/10 flex items-center justify-between text-xs font-black text-[#ff4755] group-hover:text-white transition shrink-0">
+                          <div
+                            className="w-full pt-3 border-t border-white/10 flex items-center justify-between text-xs font-black group-hover:!text-white transition shrink-0"
+                            style={{ color: tierTheme.accent.badgeText }}
+                          >
                             <span className="whitespace-nowrap">
                               {!tier.canDraw
                                 ? tier.haltReason === 'NORMAL_DEPLETED'
@@ -972,14 +1025,22 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                       onClick={() => handleToggleAutoReturn(!returnToLobbyAfterWin)}
                       className={`inline-flex items-center gap-3 rounded-lg border px-4 py-2.5 text-xs font-bold transition cursor-pointer select-none ${
                         returnToLobbyAfterWin
-                          ? 'border-[#e60012]/60 bg-[#1f0d0f] text-[#f2efe9]'
+                          ? 'bg-black/65 text-[#f2efe9]'
                           : 'border-[#3a3935] bg-[#141413] text-[#b8b4aa] hover:border-[#57554f]'
                       }`}
+                      style={
+                        returnToLobbyAfterWin
+                          ? { borderColor: activeTheme.accent.main }
+                          : undefined
+                      }
                     >
                       <span
-                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                          returnToLobbyAfterWin ? 'bg-[#e60012]' : 'bg-[#343330]'
-                        }`}
+                        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+                        style={{
+                          backgroundColor: returnToLobbyAfterWin
+                            ? activeTheme.accent.main
+                            : '#343330',
+                        }}
                       >
                         <span
                           className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
@@ -1008,6 +1069,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 onSpinFinish={handleWheelStop}
                 viewMode="partial-arc"
                 compactStage={hasMultiTiers}
+                themeId={activeTheme.id}
               />
             </div>
 
@@ -1025,10 +1087,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 <div className="relative flex items-center justify-center gap-3 mb-1">
                   <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#4a4842]" />
                   <span
-                    className="rounded-[2px] bg-gradient-to-b from-[#ff3341] via-[#e60012] to-[#a8000c] text-white font-mecha italic font-bold text-[11px] tracking-[0.18em] px-2.5 py-0.5 border border-white/20 whitespace-nowrap"
+                    className="rounded-[2px] text-white font-mecha italic font-bold text-[11px] tracking-[0.18em] px-2.5 py-0.5 border border-white/20 whitespace-nowrap"
                     style={{
-                      boxShadow:
-                        '0 4px 14px rgba(230,0,18,0.45), inset 0 1px 0 rgba(255,255,255,0.4)',
+                      background: `linear-gradient(180deg, ${activeTheme.accent.hi} 0%, ${activeTheme.accent.main} 52%, ${activeTheme.accent.lo} 100%)`,
+                      boxShadow: `0 4px 14px ${activeTheme.accent.glow}, inset 0 1px 0 rgba(255,255,255,0.4)`,
                     }}
                   >
                     {currentCampaign.tierLabel
@@ -1091,9 +1153,17 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                       isDeviceLocked
                         ? 'bg-gradient-to-b from-[#332919] to-[#1e180e] text-[#f3cf7a] cursor-pointer border-t border-[#e6b43c]/45 shadow-[0_5px_0_#0f0c06,0_10px_24px_rgba(0,0,0,0.65)] hover:brightness-110 active:translate-y-[3px]'
                         : canSpin
-                          ? 'bg-gradient-to-b from-[#ff3d4a] via-[#e60012] to-[#a8000c] text-white cursor-pointer border-t border-white/40 shadow-[0_6px_0_#590006,0_14px_30px_rgba(230,0,18,0.5),inset_0_1px_1px_rgba(255,255,255,0.45)] hover:brightness-108 active:translate-y-[4px] active:shadow-[0_2px_0_#590006,0_6px_16px_rgba(230,0,18,0.4)]'
+                          ? 'text-white cursor-pointer border-t border-white/40 hover:brightness-108 active:translate-y-[4px]'
                           : 'bg-gradient-to-b from-[#2c2c29] to-[#1e1e1c] text-[#787670] border-t border-white/10 shadow-[0_4px_0_#0d0d0c] cursor-not-allowed'
                     }`}
+                    style={
+                      !isDeviceLocked && canSpin
+                        ? {
+                            background: `linear-gradient(180deg, ${activeTheme.accent.hi} 0%, ${activeTheme.accent.main} 52%, ${activeTheme.accent.lo} 100%)`,
+                            boxShadow: `0 6px 0 ${activeTheme.accent.ledge}, 0 14px 30px ${activeTheme.accent.glow}, inset 0 1px 1px rgba(255,255,255,0.45)`,
+                          }
+                        : undefined
+                    }
                   >
                     {canSpin && (
                       <span
@@ -1173,7 +1243,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         </aside>
       </div>
 
-      <WinningModal winData={activeWinModal} onClose={handleCloseModal} />
+      <WinningModal
+        winData={activeWinModal}
+        onClose={handleCloseModal}
+        themeId={activeTheme.id}
+      />
 
       {/* Counter Local Recent Spins Lookup Modal (#5) */}
       {showRecentHistory && (
@@ -1355,7 +1429,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           >
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <span className="w-1.5 h-4 bg-gradient-to-b from-[#ff3b47] to-[#b5000d]" />
+                <span
+                  className="w-1.5 h-4"
+                  style={{
+                    background: `linear-gradient(180deg, ${activeTheme.accent.hi} 0%, ${activeTheme.accent.lo} 100%)`,
+                  }}
+                />
                 <h3 className="text-base font-black text-[#f2efe9]">活動規則說明</h3>
               </div>
               <button
