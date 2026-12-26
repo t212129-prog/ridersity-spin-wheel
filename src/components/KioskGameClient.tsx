@@ -449,7 +449,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   </div>
 
                   <div
-                    className={`grid grid-cols-1 gap-3.5 lg:gap-4 ${
+                    className={`grid grid-cols-1 items-stretch gap-3.5 lg:gap-4 ${
                       kioskList.length === 2
                         ? 'md:grid-cols-2 max-w-2xl mx-auto'
                         : 'md:grid-cols-3'
@@ -464,59 +464,64 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           key={tier.id}
                           type="button"
                           onClick={() => handleSelectTier(tier.id)}
-                          className="RS-metal-panel group text-left rounded-lg border border-[#3a3935] hover:border-[#ff3341] p-4 lg:p-5 flex flex-col justify-between transition-all hover:-translate-y-1 cursor-pointer min-w-0"
+                          className="RS-metal-panel group w-full h-full text-left rounded-lg border border-[#3a3935] hover:border-[#ff3341] p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all hover:-translate-y-1 cursor-pointer min-w-0"
                         >
-                          <div>
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                              <span className="font-mecha italic text-[11px] font-bold tracking-widest text-[#8f8d86] whitespace-nowrap">
-                                {`TIER 0${idx + 1}`}
-                              </span>
-                              <span className="rounded-[3px] bg-gradient-to-b from-[#ff3b47] to-[#b8000e] px-2 lg:px-2.5 py-0.5 text-[11px] lg:text-xs font-black text-white shadow whitespace-nowrap -skew-x-3">
-                                <MixedMotorsportText text={tier.tierLabel || `級距 ${idx + 1}`} />
-                              </span>
-                            </div>
+                          {/* Slot 0: Fixed-Height Tier Badge Header (28px) */}
+                          <div className="h-7 flex items-center justify-between gap-2 mb-3 shrink-0">
+                            <span className="font-mecha italic text-[11px] font-bold tracking-widest text-[#8f8d86] whitespace-nowrap">
+                              {`TIER 0${idx + 1}`}
+                            </span>
+                            <span className="rounded-[3px] bg-gradient-to-b from-[#ff3b47] to-[#b8000e] px-2 lg:px-2.5 py-0.5 text-[11px] lg:text-xs font-black text-white shadow whitespace-nowrap -skew-x-3">
+                              <MixedMotorsportText text={tier.tierLabel || `級距 ${idx + 1}`} />
+                            </span>
+                          </div>
 
-                            <h3 className="text-base lg:text-xl font-black text-white mb-1 -skew-x-3 group-hover:text-[#ffd8db] transition leading-snug">
+                          {/* Slot 1: Fixed-Height Title Block — Top-Left Aligned */}
+                          <div className="h-[52px] lg:h-[56px] flex items-start justify-start text-left overflow-hidden mb-2 shrink-0">
+                            <h3 className="text-base lg:text-[19px] font-black text-white -skew-x-3 group-hover:text-[#ffd8db] transition leading-[1.35] line-clamp-2 [overflow-wrap:anywhere]">
                               <MixedMotorsportText text={tier.name} />
                             </h3>
-                            {tier.subtitle && (
-                              <p className="text-xs text-[#9c9a92] line-clamp-2 mb-4 [overflow-wrap:anywhere]">
-                                {tier.subtitle}
-                              </p>
-                            )}
+                          </div>
 
-                            {/* Featured Prizes Preview Chips */}
-                            <div className="space-y-1.5 mb-5">
-                              <div className="font-tech text-[10px] tracking-wider text-[#7c7a72]">
-                                FEATURED REWARDS
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {availablePrizes.slice(0, 4).map((p) => {
-                                  const lightChip = isLightHex(p.color);
-                                  return (
+                          {/* Slot 2: Fixed-Height Description Block — Top-Left Aligned */}
+                          <div className="h-[38px] flex items-start justify-start text-left overflow-hidden mb-3.5 shrink-0">
+                            <p className="text-xs text-[#9c9a92] leading-[18px] line-clamp-2 [overflow-wrap:anywhere]">
+                              {tier.subtitle || ''}
+                            </p>
+                          </div>
+
+                          {/* Slot 3: Uniform Expandable Rewards Block — Top-Left Aligned */}
+                          <div className="flex-1 min-h-[96px] w-full pt-3 pb-4 border-t border-white/[0.08] flex flex-col items-start justify-start text-left">
+                            <div className="font-tech text-[10px] tracking-wider text-[#7c7a72] mb-2 shrink-0">
+                              FEATURED REWARDS
+                            </div>
+                            <div className="w-full flex flex-wrap content-start items-start justify-start gap-1.5">
+                              {availablePrizes.map((p) => {
+                                const lightChip = isLightHex(p.color);
+                                return (
+                                  <span
+                                    key={p.id}
+                                    className="max-w-full inline-flex items-center gap-1 rounded bg-black/55 border border-white/10 px-2 py-1 text-[11px] font-bold text-[#f2efe9]"
+                                  >
                                     <span
-                                      key={p.id}
-                                      className="max-w-full inline-flex items-center gap-1 rounded bg-black/55 border border-white/10 px-2 py-1 text-[11px] font-bold text-[#f2efe9]"
+                                      className="w-3.5 h-3.5 rounded-[2px] flex items-center justify-center shrink-0"
+                                      style={{ backgroundColor: p.color }}
                                     >
-                                      <span
-                                        className="w-3.5 h-3.5 rounded-[2px] flex items-center justify-center shrink-0"
-                                        style={{ backgroundColor: p.color }}
-                                      >
-                                        <PrizeIcon
-                                          iconKey={p.iconKey}
-                                          size={10}
-                                          color={lightChip ? '#111110' : '#ffffff'}
-                                        />
-                                      </span>
-                                      <span className="truncate max-w-[165px]">{p.label}</span>
+                                      <PrizeIcon
+                                        iconKey={p.iconKey}
+                                        size={10}
+                                        color={lightChip ? '#111110' : '#ffffff'}
+                                      />
                                     </span>
-                                  );
-                                })}
-                              </div>
+                                    <span className="truncate max-w-[165px]">{p.label}</span>
+                                  </span>
+                                );
+                              })}
                             </div>
                           </div>
 
-                          <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs font-black text-[#ff4755] group-hover:text-white transition">
+                          {/* Slot 4: Aligned Bottom Action Footer */}
+                          <div className="w-full pt-3 border-t border-white/10 flex items-center justify-between text-xs font-black text-[#ff4755] group-hover:text-white transition shrink-0">
                             <span className="whitespace-nowrap">進入此級距轉盤</span>
                             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform shrink-0" />
                           </div>
