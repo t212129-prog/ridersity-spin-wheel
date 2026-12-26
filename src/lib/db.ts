@@ -1277,6 +1277,116 @@ export async function voidSpinLog(
   return { stockRestored };
 }
 
+export async function voidMultipleSpinLogs(
+  logIds: string[],
+  restoreStock = true
+): Promise<{ deletedCount: number; restoredUnits: number }> {
+  const cleanIds = Array.from(
+    new Set(logIds.map((id) => String(id).trim()).filter(Boolean))
+  );
+  if (cleanIds.length === 0) {
+    return { deletedCount: 0, restoredUnits: 0 };
+  }
+
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') {
+    return { deletedCount: 0, restoredUnits: 0 };
+  }
+
+  if (mode === 'local-file') {
+    return withLocalLock(async () => {
+      const store = await readLocalStore();
+      const idSet = new Set(cleanIds);
+      const removedLogs = store.spinLogs.filter((l) => idSet.has(l.id));
+      if (removedLogs.length === 0) {
+        return { deletedCount: 0, restoredUnits: 0 };
+      }
+
+      store.spinLogs = store.spinLogs.filter((l) => !idSet.has(l.id));
+
+      let restoredUnits = 0;
+      if (restoreStock) {
+        for (const target of removedLogs) {
+          if (target.remainingAfterSpin === null) continue;
+          const camp = store.campaigns.find((c) => c.id === target.campaignId);
+          const prize = camp?.prizes.find((p) => p.id === target.prizeId);
+          if (prize && !prize.isUnlimited) {
+            const before = prize.remainingQty;
+            prize.remainingQty = Math.min(prize.totalQty, prize.remainingQty + 1);
+            if (prize.remainingQty > before) {
+              restoredUnits += prize.remainingQty - before;
+            }
+          }
+        }
+      }
+
+      const deletedIds = removedLogs.map((l) => l.id);
+      const prevSync = store.settings?.historySync ?? { ...DEFAULT_HISTORY_SYNC };
+      store.settings = {
+        ...store.settings,
+        historySync: {
+          ...prevSync,
+          voidedIds: [
+            ...deletedIds,
+            ...prevSync.voidedIds.filter((id) => !idSet.has(id)),
+          ].slice(0, 50),
+        },
+      };
+
+      await writeLocalStore(store);
+      return { deletedCount: removedLogs.length, restoredUnits };
+    });
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+
+  const deletedRows = await sql`
+    DELETE FROM spin_logs
+    WHERE id = ANY(${cleanIds})
+    RETURNING *
+  `;
+  if (deletedRows.length === 0) {
+    return { deletedCount: 0, restoredUnits: 0 };
+  }
+
+  let restoredUnits = 0;
+  if (restoreStock) {
+    const countByPrizeId = new Map<string, number>();
+    for (const row of deletedRows) {
+      if (row.remaining_after_spin === null || row.remaining_after_spin === undefined) {
+        continue;
+      }
+      const pid = String(row.prize_id);
+      countByPrizeId.set(pid, (countByPrizeId.get(pid) ?? 0) + 1);
+    }
+
+    for (const [prizeId, delta] of countByPrizeId.entries()) {
+      const updated = await sql`
+        UPDATE prizes
+        SET remaining_qty = LEAST(total_qty, GREATEST(0, remaining_qty + ${delta}))
+        WHERE id = ${prizeId} AND is_unlimited = FALSE
+        RETURNING id
+      `;
+      if (updated.length > 0) {
+        restoredUnits += delta;
+      }
+    }
+  }
+
+  const deletedIds = deletedRows.map((r) => String(r.id));
+  const deletedSet = new Set(deletedIds);
+  await updatePgHistorySync((prev) => ({
+    ...prev,
+    voidedIds: [
+      ...deletedIds,
+      ...prev.voidedIds.filter((id) => !deletedSet.has(id)),
+    ].slice(0, 50),
+  }));
+
+  return { deletedCount: deletedRows.length, restoredUnits };
+}
+
 export async function clearCampaignSpinLogs(
   campaignId: string,
   refillStock = false

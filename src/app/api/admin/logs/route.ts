@@ -4,6 +4,7 @@ import { isAdminAuthenticated } from '@/lib/auth';
 import {
   clearCampaignSpinLogs,
   listAdminSpinLogs,
+  voidMultipleSpinLogs,
   voidSpinLog,
 } from '@/lib/db';
 import { formatTaipeiDateTime } from '@/lib/time';
@@ -105,6 +106,21 @@ export async function DELETE(request: Request) {
       const refillStock = searchParams.get('refillStock') === 'true';
       const result = await clearCampaignSpinLogs(clearCampaignId, refillStock);
       metric('spin.voided', 1, { action: 'bulk_clear', outcome: 'success' });
+      return NextResponse.json({ ok: true, ...result });
+    }
+
+    const body = (await request.json().catch(() => null)) as {
+      logIds?: string[];
+      restoreStock?: boolean;
+    } | null;
+
+    if (body && Array.isArray(body.logIds) && body.logIds.length > 0) {
+      const restoreStock = body.restoreStock !== false;
+      const result = await voidMultipleSpinLogs(body.logIds, restoreStock);
+      metric('spin.voided', result.deletedCount || 1, {
+        action: 'batch_void',
+        outcome: 'success',
+      });
       return NextResponse.json({ ok: true, ...result });
     }
 

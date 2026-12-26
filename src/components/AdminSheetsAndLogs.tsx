@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -9,6 +9,7 @@ import {
   Download,
   FileSpreadsheet,
   Loader2,
+  Minus,
   RefreshCw,
   RotateCcw,
   Send,
@@ -301,6 +302,14 @@ export function AdminLogsSection({
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingBusy, setClearingBusy] = useState(false);
 
+  // Multi-select batch state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [batchConfirmMode, setBatchConfirmMode] = useState<
+    null | 'restore' | 'delete_only'
+  >(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const lastClickedIdxRef = useRef<number | null>(null);
+
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
@@ -308,7 +317,16 @@ export function AdminLogsSection({
       const res = await fetch(`/api/admin/logs${qs}`, { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      setLogs(data.logs ?? []);
+      const nextLogs = (data.logs ?? []) as AdminLogItem[];
+      setLogs(nextLogs);
+      const validSet = new Set(nextLogs.map((l) => l.id));
+      setSelectedIds((prev) => {
+        const filtered = new Set<string>();
+        prev.forEach((id) => {
+          if (validSet.has(id)) filtered.add(id);
+        });
+        return filtered;
+      });
     } finally {
       setLoading(false);
     }
@@ -318,9 +336,12 @@ export function AdminLogsSection({
     fetchLogs();
   }, [fetchLogs]);
 
-  const purgeLocalKioskHistory = (deletedLogId?: string, clearedCampId?: string) => {
+  const purgeLocalKioskHistory = (
+    deletedLogIds?: string[],
+    clearedCampId?: string
+  ) => {
     try {
-      if (!deletedLogId && (!clearedCampId || clearedCampId === 'ALL')) {
+      if (!deletedLogIds && (!clearedCampId || clearedCampId === 'ALL')) {
         window.localStorage.removeItem('rs_kiosk_recent_history');
         return;
       }
@@ -328,8 +349,9 @@ export function AdminLogsSection({
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return;
+      const delSet = deletedLogIds ? new Set(deletedLogIds) : null;
       const next = parsed.filter((item: { id?: string; campaignId?: string }) => {
-        if (deletedLogId && item.id === deletedLogId) return false;
+        if (delSet && item.id && delSet.has(item.id)) return false;
         if (clearedCampId && item.campaignId === clearedCampId) return false;
         return true;
       });
@@ -337,6 +359,73 @@ export function AdminLogsSection({
     } catch {
       // Ignore storage errors
     }
+  };
+
+  const selectedLogs = useMemo(
+    () => logs.filter((l) => selectedIds.has(l.id)),
+    [logs, selectedIds]
+  );
+  const allVisibleSelected = logs.length > 0 && selectedLogs.length === logs.length;
+  const someVisibleSelected =
+    selectedLogs.length > 0 && selectedLogs.length < logs.length;
+  const selectedFiniteCount = useMemo(
+    () => selectedLogs.filter((l) => l.remainingAfterSpin !== null).length,
+    [selectedLogs]
+  );
+  const webhookCampIdSet = useMemo(
+    () =>
+      new Set(
+        campaigns.filter((c) => Boolean(c.sheetWebhookUrl.trim())).map((c) => c.id)
+      ),
+    [campaigns]
+  );
+  const selectedUnsyncedWithWebhookCount = useMemo(
+    () =>
+      selectedLogs.filter(
+        (l) => l.sheetSyncStatus !== 'synced' && webhookCampIdSet.has(l.campaignId)
+      ).length,
+    [selectedLogs, webhookCampIdSet]
+  );
+
+  const handleToggleSelectAll = () => {
+    setBatchConfirmMode(null);
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(logs.map((l) => l.id)));
+    }
+  };
+
+  const handleToggleSelectRow = (
+    idx: number,
+    logId: string,
+    shiftKey: boolean
+  ) => {
+    setBatchConfirmMode(null);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      const shouldSelect = !next.has(logId);
+
+      if (
+        shiftKey &&
+        lastClickedIdxRef.current !== null &&
+        lastClickedIdxRef.current >= 0 &&
+        lastClickedIdxRef.current < logs.length
+      ) {
+        const start = Math.min(lastClickedIdxRef.current, idx);
+        const end = Math.max(lastClickedIdxRef.current, idx);
+        for (let i = start; i <= end; i++) {
+          if (shouldSelect) next.add(logs[i].id);
+          else next.delete(logs[i].id);
+        }
+      } else {
+        if (shouldSelect) next.add(logId);
+        else next.delete(logId);
+      }
+
+      lastClickedIdxRef.current = idx;
+      return next;
+    });
   };
 
   const handleRetryOne = async (logId: string) => {
@@ -369,7 +458,7 @@ export function AdminLogsSection({
         alert(data.error || '刪除失敗');
         return;
       }
-      purgeLocalKioskHistory(log.id);
+      purgeLocalKioskHistory([log.id]);
       setConfirmRowId(null);
       await fetchLogs();
       await onLogsChanged?.();
@@ -378,6 +467,62 @@ export function AdminLogsSection({
       );
     } finally {
       setVoidingId(null);
+    }
+  };
+
+  const handleBatchDelete = async (restoreStock: boolean) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBatchBusy(true);
+    try {
+      const res = await fetch('/api/admin/logs', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ logIds: ids, restoreStock }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || '批量刪除失敗');
+        return;
+      }
+      purgeLocalKioskHistory(ids);
+      setSelectedIds(new Set());
+      setBatchConfirmMode(null);
+      await fetchLogs();
+      await onLogsChanged?.();
+      onNotify?.(
+        restoreStock && (data.restoredUnits ?? 0) > 0
+          ? `已批量刪除 ${data.deletedCount ?? ids.length} 筆紀錄，並回補 ${data.restoredUnits} 件庫存`
+          : `已批量刪除 ${data.deletedCount ?? ids.length} 筆抽獎紀錄`
+      );
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleBatchRetrySheets = async () => {
+    const ids = selectedLogs
+      .filter(
+        (l) => l.sheetSyncStatus !== 'synced' && webhookCampIdSet.has(l.campaignId)
+      )
+      .map((l) => l.id);
+    if (ids.length === 0) return;
+    setBatchBusy(true);
+    try {
+      const res = await fetch('/api/admin/sheets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'retry_batch', logIds: ids }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || '批量補傳失敗');
+        return;
+      }
+      await fetchLogs();
+      onNotify?.(`批量補傳完成：成功同步 ${data.syncedCount ?? 0} / ${data.attempted ?? ids.length} 筆`);
+    } finally {
+      setBatchBusy(false);
     }
   };
 
@@ -394,6 +539,8 @@ export function AdminLogsSection({
         return;
       }
       purgeLocalKioskHistory(undefined, filterCampId);
+      setSelectedIds(new Set());
+      setBatchConfirmMode(null);
       setShowClearConfirm(false);
       await fetchLogs();
       await onLogsChanged?.();
@@ -437,6 +584,8 @@ export function AdminLogsSection({
             ]}
             onChange={(val) => {
               setFilterCampId(val);
+              setSelectedIds(new Set());
+              setBatchConfirmMode(null);
               setShowClearConfirm(false);
               setConfirmRowId(null);
             }}
@@ -464,15 +613,119 @@ export function AdminLogsSection({
           {logs.length > 0 && (
             <button
               type="button"
-              onClick={() => setShowClearConfirm((v) => !v)}
+              onClick={() => {
+                setShowClearConfirm((v) => !v);
+                setBatchConfirmMode(null);
+              }}
               className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/15 hover:bg-red-500/25 px-3.5 text-xs font-bold text-red-200 transition cursor-pointer whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span className="whitespace-nowrap">清空測試紀錄</span>
+              <span className="whitespace-nowrap">清空全部</span>
             </button>
           )}
         </div>
       </div>
+
+      {/* Multi-Select Batch Action Toolbar */}
+      {selectedLogs.length > 0 && (
+        <div className="mb-4 rounded-xl border border-[#e60012]/50 bg-[#1c1011] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 flex-wrap text-xs">
+            <span className="font-black text-white whitespace-nowrap">
+              已勾選 {selectedLogs.length} 筆紀錄
+            </span>
+            {!allVisibleSelected && (
+              <button
+                type="button"
+                onClick={handleToggleSelectAll}
+                className="text-[#ffd88a] hover:underline font-bold cursor-pointer whitespace-nowrap"
+              >
+                全選目前 {logs.length} 筆
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedIds(new Set());
+                setBatchConfirmMode(null);
+              }}
+              className="text-[#9c9a92] hover:text-white cursor-pointer whitespace-nowrap"
+            >
+              取消選取
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {batchConfirmMode ? (
+              <>
+                <span className="text-xs text-red-200 font-bold whitespace-nowrap mr-1">
+                  {batchConfirmMode === 'restore'
+                    ? `確定刪除 ${selectedLogs.length} 筆並回補 ${selectedFiniteCount} 件限量庫存？`
+                    : `確定僅刪除這 ${selectedLogs.length} 筆紀錄？`}
+                </span>
+                <button
+                  type="button"
+                  disabled={batchBusy}
+                  onClick={() =>
+                    handleBatchDelete(batchConfirmMode === 'restore')
+                  }
+                  className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+                >
+                  {batchBusy && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>確認執行</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={batchBusy}
+                  onClick={() => setBatchConfirmMode(null)}
+                  className="h-8 inline-flex items-center rounded-lg border border-white/15 bg-black/40 hover:bg-white/10 px-3 text-xs text-zinc-300 transition cursor-pointer whitespace-nowrap"
+                >
+                  <span>返回</span>
+                </button>
+              </>
+            ) : (
+              <>
+                {selectedUnsyncedWithWebhookCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    onClick={handleBatchRetrySheets}
+                    className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
+                  >
+                    {batchBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>批量補傳試算表 ({selectedUnsyncedWithWebhookCount})</span>
+                  </button>
+                )}
+
+                {selectedFiniteCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    onClick={() => setBatchConfirmMode('restore')}
+                    className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>批量刪除並回補庫存</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={batchBusy}
+                  onClick={() => setBatchConfirmMode('delete_only')}
+                  className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-3 text-xs font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{selectedFiniteCount > 0 ? '批量僅刪除' : '批量刪除所選'}</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {showClearConfirm && logs.length > 0 && (
         <div className="mb-4 rounded-xl border border-red-500/40 bg-red-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -524,27 +777,69 @@ export function AdminLogsSection({
         </div>
       ) : (
         <div className="overflow-x-auto -mx-2 px-2">
-          <table className="w-full min-w-[680px] text-left text-xs border-collapse">
+          <table className="w-full min-w-[710px] text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-white/10 text-[#9c9a92]">
+                <th className="py-2.5 pr-2 w-9">
+                  <button
+                    type="button"
+                    aria-label="全選目前列表"
+                    onClick={handleToggleSelectAll}
+                    className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition cursor-pointer ${
+                      allVisibleSelected || someVisibleSelected
+                        ? 'border-[#e60012] bg-[#e60012] text-white'
+                        : 'border-[#4a4842] bg-[#0b0b0a] hover:border-zinc-300'
+                    }`}
+                  >
+                    {allVisibleSelected ? (
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    ) : someVisibleSelected ? (
+                      <Minus className="w-3 h-3 stroke-[3]" />
+                    ) : null}
+                  </button>
+                </th>
                 <th className="py-2.5 pr-3 font-bold whitespace-nowrap">抽獎時間</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">當日編號</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">活動名稱</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">中獎項目</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">剩餘庫存</th>
                 <th className="py-2.5 px-3 font-bold whitespace-nowrap">試算表同步</th>
-                <th className="py-2.5 pl-3 font-bold text-right whitespace-nowrap">刪除／回補</th>
+                <th className="py-2.5 pl-3 font-bold text-right whitespace-nowrap">單筆操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] text-zinc-200">
-              {logs.map((log) => {
+              {logs.map((log, idx) => {
                 const lightSwatch = isLightHex(log.prizeColor);
                 const isVoiding = voidingId === log.id;
                 const isConfirmingThis = confirmRowId === log.id;
                 const hasFiniteStock = log.remainingAfterSpin !== null;
+                const isChecked = selectedIds.has(log.id);
 
                 return (
-                  <tr key={log.id} className="hover:bg-white/[0.02]">
+                  <tr
+                    key={log.id}
+                    className={`transition-colors ${
+                      isChecked ? 'bg-[#e60012]/[0.08]' : 'hover:bg-white/[0.02]'
+                    }`}
+                  >
+                    <td
+                      className="py-3 pr-2 w-9 cursor-pointer select-none"
+                      onClick={(e) =>
+                        handleToggleSelectRow(idx, log.id, e.shiftKey)
+                      }
+                    >
+                      <span
+                        role="checkbox"
+                        aria-checked={isChecked}
+                        className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition ${
+                          isChecked
+                            ? 'border-[#e60012] bg-[#e60012] text-white'
+                            : 'border-[#4a4842] bg-[#0b0b0a] hover:border-zinc-300'
+                        }`}
+                      >
+                        {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                      </span>
+                    </td>
                     <td className="py-3 pr-3 font-mono text-zinc-400 whitespace-nowrap">
                       {log.formattedTime}
                     </td>

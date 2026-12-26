@@ -20,10 +20,11 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as {
-      action?: 'test' | 'retry_one' | 'retry_campaign';
+      action?: 'test' | 'retry_one' | 'retry_batch' | 'retry_campaign';
       webhookUrl?: string;
       campaignName?: string;
       logId?: string;
+      logIds?: string[];
       campaignId?: string;
     };
 
@@ -56,6 +57,25 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: res.error || '補傳失敗' }, { status: 400 });
       }
       return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === 'retry_batch' && Array.isArray(body.logIds)) {
+      const uniqueIds = Array.from(new Set(body.logIds.filter(Boolean))).slice(0, 200);
+      let attempted = 0;
+      let syncedCount = 0;
+      for (const id of uniqueIds) {
+        const item = await getSpinLogById(id);
+        if (!item || !item.webhookUrl) continue;
+        attempted++;
+        const res = await pushSpinToGoogleSheet(item.webhookUrl, item.log);
+        await updateSpinSheetStatus(
+          item.log.id,
+          res.ok ? 'synced' : 'failed',
+          res.ok ? null : res.error || '補傳失敗'
+        );
+        if (res.ok) syncedCount++;
+      }
+      return NextResponse.json({ ok: true, attempted, syncedCount });
     }
 
     if (body.action === 'retry_campaign' && body.campaignId) {
