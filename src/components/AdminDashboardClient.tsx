@@ -20,6 +20,8 @@ import {
   Lock,
   LogOut,
   Palette,
+  Pencil,
+  Play,
   Plus,
   RotateCcw,
   Save,
@@ -41,6 +43,7 @@ import {
   ADMIN_MAIN_WINDOW_NAME,
   KIOSK_MAIN_WINDOW_NAME,
   KIOSK_PREVIEW_WINDOW_NAME,
+  KIOSK_SYNC_CHANNEL,
   broadcastKioskSync,
   focusOrOpenSiblingTab,
 } from '@/lib/version';
@@ -59,11 +62,22 @@ interface AdminDashboardClientProps {
   initialCampaigns: Campaign[];
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
   initialRequireDeviceAuth?: boolean;
+  initialAutoReturnToLobby?: boolean;
   initialDeviceAuthorized?: boolean;
   initialLobbyThemeSetting?: LobbyThemeSetting;
+  initialSelectedCampaignId?: string;
 }
 
 type AdminTab = 'prizes' | 'settings' | 'sheets' | 'logs';
+type OperationalStateKey = 'live' | 'paused' | 'hidden';
+
+function toOperationalStateKey(
+  isActive: boolean,
+  status: CampaignStatus
+): OperationalStateKey {
+  if (!isActive) return 'hidden';
+  return status === 'active' ? 'live' : 'paused';
+}
 
 function pickContrastTextColor(hexBg: string): string {
   return isLightHex(hexBg) ? '#111111' : '#ffffff';
@@ -319,8 +333,10 @@ export function AdminDashboardClient({
   initialCampaigns,
   storageMode: initialStorageMode,
   initialRequireDeviceAuth = true,
+  initialAutoReturnToLobby = true,
   initialDeviceAuthorized = false,
   initialLobbyThemeSetting = 'auto',
+  initialSelectedCampaignId,
 }: AdminDashboardClientProps) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [passwordInput, setPasswordInput] = useState('');
@@ -329,6 +345,9 @@ export function AdminDashboardClient({
 
   const [requireDeviceAuth, setRequireDeviceAuth] = useState(
     initialRequireDeviceAuth
+  );
+  const [autoReturnToLobby, setAutoReturnToLobby] = useState(
+    initialAutoReturnToLobby
   );
   const [deviceAuthorized, setDeviceAuthorized] = useState(
     initialDeviceAuthorized
@@ -345,11 +364,16 @@ export function AdminDashboardClient({
   const [storageMode, setStorageMode] = useState(initialStorageMode);
   const [campaigns, setCampaigns] = useState<Campaign[]>(initialCampaigns);
   const [selectedId, setSelectedId] = useState<string>(
-    initialCampaigns.find((c) => c.isActive)?.id ?? initialCampaigns[0]?.id ?? ''
+    initialCampaigns.find((c) => c.id === initialSelectedCampaignId)?.id ??
+      initialCampaigns.find((c) => c.isActive)?.id ??
+      initialCampaigns[0]?.id ??
+      ''
   );
   const [activeTab, setActiveTab] = useState<AdminTab>('prizes');
   const [expandedPrizeIdx, setExpandedPrizeIdx] = useState<number | null>(0);
   const [showWheelPreview, setShowWheelPreview] = useState<boolean>(false);
+  const [editingHeaderMeta, setEditingHeaderMeta] = useState<boolean>(false);
+  const headerTierInputRef = useRef<HTMLInputElement>(null);
 
   const selectedCampaign = useMemo(
     () => campaigns.find((c) => c.id === selectedId) ?? campaigns[0] ?? null,
@@ -459,6 +483,9 @@ export function AdminDashboardClient({
     if (typeof data.requireDeviceAuth === 'boolean') {
       setRequireDeviceAuth(data.requireDeviceAuth);
     }
+    if (typeof data.autoReturnToLobby === 'boolean') {
+      setAutoReturnToLobby(data.autoReturnToLobby);
+    }
     if (
       typeof data.lobbyThemeSetting === 'string' &&
       (data.lobbyThemeSetting === 'auto' ||
@@ -493,6 +520,31 @@ export function AdminDashboardClient({
     }
 
     loadCampaignIntoDraft(nextCamp);
+  };
+
+  const handleToggleAutoReturnToLobby = async () => {
+    setDeviceSettingBusy(true);
+    try {
+      const nextVal = !autoReturnToLobby;
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autoReturnToLobby: nextVal }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || '更新核銷後回選單設定失敗');
+        return;
+      }
+      setAutoReturnToLobby(Boolean(data.autoReturnToLobby));
+      showToast(
+        nextVal
+          ? '已開啟：核銷後自動回滿額選單'
+          : '已關閉：核銷後停留於同一轉盤'
+      );
+    } finally {
+      setDeviceSettingBusy(false);
+    }
   };
 
   const handleToggleRequireDeviceAuth = async () => {
@@ -604,17 +656,11 @@ export function AdminDashboardClient({
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
-    if (
-      authenticated &&
-      dirty &&
-      !confirm(
-        '目前尚有未儲存的修改，櫃檯頁將顯示「上次已儲存」的設定。\n\n建議按「取消」先點選右上角「儲存變更」，或按「確定」直接開啟目前櫃檯畫面。'
-      )
-    ) {
-      e.preventDefault();
-      return;
+    if (authenticated && dirty && selectedCampaign && !saving) {
+      void handleSaveCampaign();
+    } else {
+      broadcastKioskSync();
     }
-    broadcastKioskSync();
     const handled = focusOrOpenSiblingTab({
       url: '/',
       windowName: KIOSK_MAIN_WINDOW_NAME,
@@ -633,14 +679,8 @@ export function AdminDashboardClient({
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
-    if (
-      dirty &&
-      !confirm(
-        '目前尚有未儲存的修改，預覽單頁將顯示「上次已儲存」的設定。\n\n建議按「取消」先點選右上角「儲存變更」，或按「確定」直接開啟預覽。'
-      )
-    ) {
-      e.preventDefault();
-      return;
+    if (authenticated && dirty && selectedCampaign && !saving) {
+      void handleSaveCampaign();
     }
     const targetPath = `/c/${slug}`;
     const handled = focusOrOpenSiblingTab({
@@ -897,6 +937,28 @@ export function AdminDashboardClient({
       },
     ]);
     setExpandedPrizeIdx(newIndex);
+    setDirty(true);
+  };
+
+  const handleDuplicatePrize = (index: number) => {
+    const src = draftPrizes[index];
+    if (!src) return;
+    const baseLabel = (src.label || `獎項${index + 1}`).trim();
+    const dupLabel =
+      baseLabel.length <= 11 ? `${baseLabel}副本` : baseLabel.slice(0, 14);
+    const insertIdx = index + 1;
+    setDraftPrizes((prev) => {
+      const next = [...prev];
+      next.splice(insertIdx, 0, {
+        ...src,
+        id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        label: dupLabel,
+        remainingQty: src.isUnlimited ? 999 : src.totalQty,
+        stockModified: true,
+      });
+      return next.map((p, idx) => ({ ...p, sortOrder: idx }));
+    });
+    setExpandedPrizeIdx(insertIdx);
     setDirty(true);
   };
 
@@ -1184,11 +1246,87 @@ export function AdminDashboardClient({
         return;
       }
       await reloadCampaigns(selectedCampaign.id);
+      setEditingHeaderMeta(false);
       showToast('設定已儲存生效');
     } finally {
       setSaving(false);
     }
   };
+
+  // Support Cmd/Ctrl+S instant save & Kiosk-to-Admin cross-tab campaign focus
+  const saveFnRef = useRef(handleSaveCampaign);
+  saveFnRef.current = handleSaveCampaign;
+  const campaignsRef = useRef(campaigns);
+  campaignsRef.current = campaigns;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (dirtyRef.current && !saving) {
+          void saveFnRef.current();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authenticated, saving]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const focusCampaignFromKiosk = (campId?: string) => {
+      if (!campId || campId === selectedIdRef.current) return;
+      const target = campaignsRef.current.find((c) => c.id === campId);
+      if (!target) return;
+      if (dirtyRef.current) {
+        setToast(
+          `櫃檯目前位於「${target.tierLabel || target.name}」（本頁尚有未儲存修改，請先儲存後切換）`
+        );
+        setTimeout(() => setToast(null), 3200);
+        return;
+      }
+      loadCampaignIntoDraft(target);
+      setEditingHeaderMeta(false);
+      setToast(`已自動定位至櫃檯當前活動「${target.tierLabel || target.name}」`);
+      setTimeout(() => setToast(null), 2400);
+    };
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        bc = new BroadcastChannel(KIOSK_SYNC_CHANNEL);
+        bc.onmessage = (ev) => {
+          if (ev.data?.type === 'FOCUS_CAMPAIGN') {
+            focusCampaignFromKiosk(ev.data.campaignId);
+          }
+        };
+      }
+    } catch {
+      bc = null;
+    }
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'rs_admin_focus_campaign' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as { campaignId?: string };
+          focusCampaignFromKiosk(parsed.campaignId);
+        } catch {
+          // Ignore malformed JSON
+        }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      bc?.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authenticated]);
 
   const handleCreateCampaign = async () => {
     if (busyRef.current) return;
@@ -1223,7 +1361,9 @@ export function AdminDashboardClient({
       }
       await reloadCampaigns(data.campaign.id);
       setActiveTab('prizes');
-      showToast('已新增活動檔期');
+      setEditingHeaderMeta(true);
+      setTimeout(() => headerTierInputRef.current?.select(), 60);
+      showToast('已新增活動檔期，可於上方直接修改級距與標題');
     } finally {
       busyRef.current = false;
       setBusyAction(false);
@@ -1251,28 +1391,48 @@ export function AdminDashboardClient({
         return;
       }
       await reloadCampaigns(data.campaign.id);
-      showToast('已複製活動檔期');
+      setEditingHeaderMeta(true);
+      setTimeout(() => headerTierInputRef.current?.select(), 60);
+      showToast('已複製活動檔期，可於上方直接修改級距與標題');
     } finally {
       setBusyAction(false);
     }
   };
 
-  const handleToggleKioskActive = async (camp: Campaign) => {
+  const handleChangeOperationalState = async (
+    camp: Campaign,
+    nextStateKey: OperationalStateKey
+  ) => {
     setBusyAction(true);
     try {
-      const nextActive = !camp.isActive;
+      const nextActive = nextStateKey !== 'hidden';
+      const nextStatus: CampaignStatus =
+        nextStateKey === 'live' ? 'active' : 'paused';
       const res = await fetch(`/api/admin/campaigns/${camp.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'toggle_kiosk', isActive: nextActive }),
+        body: JSON.stringify({
+          action: 'set_operational_state',
+          isActive: nextActive,
+          status: nextStatus,
+        }),
       });
+      const data = await res.json();
       if (!res.ok) {
-        const err = await res.json();
-        alert(err.error || '切換上架狀態失敗');
+        alert(data.error || '更新上架與開放狀態失敗');
         return;
       }
+      if (camp.id === selectedCampaign?.id) {
+        setDraftStatus(nextStatus);
+      }
       await reloadCampaigns(selectedCampaign?.id, { preserveDraft: true });
-      showToast(nextActive ? '已上架至櫃檯平板' : '已從櫃檯平板下架');
+      showToast(
+        nextStateKey === 'live'
+          ? '已設為：櫃檯上架並開放抽獎'
+          : nextStateKey === 'paused'
+            ? '已設為：櫃檯顯示但暫停抽獎'
+            : '已從櫃檯平板下架隱藏'
+      );
     } finally {
       setBusyAction(false);
     }
@@ -1320,6 +1480,28 @@ export function AdminDashboardClient({
       setBusyAction(false);
     }
   };
+
+  const duplicateActiveTierLabels = Array.from(
+    campaigns
+      .filter((c) => c.isActive)
+      .reduce((acc, c) => {
+        const lbl = (
+          c.id === selectedCampaign?.id ? draftTierLabel : c.tierLabel
+        ).trim();
+        if (!lbl) return acc;
+        acc.set(lbl, (acc.get(lbl) ?? 0) + 1);
+        return acc;
+      }, new Map<string, number>())
+      .entries()
+  )
+    .filter(([, cnt]) => cnt >= 2)
+    .map(([lbl]) => lbl);
+
+  const currentOperationalState: OperationalStateKey = selectedCampaign
+    ? toOperationalStateKey(selectedCampaign.isActive, selectedCampaign.status)
+    : 'live';
+  const themeUnsavedOnThisCamp =
+    Boolean(selectedCampaign) && draftThemeId !== selectedCampaign?.themeId;
 
   return (
     <div className="min-h-dvh bg-[#0c0c0b] text-[#f2efe9] flex flex-col">
@@ -1370,8 +1552,12 @@ export function AdminDashboardClient({
           </p>
         </div>
       ) : (
-        <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-5 space-y-4">
-          {/* Global Kiosk Device Authorization Lock & Password Management Bar */}
+        <main
+          className={`flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-5 space-y-4 ${
+            dirty ? 'pb-24' : ''
+          }`}
+        >
+          {/* Global Kiosk Device Authorization Lock, Auto-Return & Password Management Bar */}
           <div className="rounded-xl border border-[#262624] bg-[#141413] overflow-hidden">
             <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -1382,45 +1568,43 @@ export function AdminDashboardClient({
                 />
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-white flex items-center gap-2 flex-wrap">
-                    <span className="whitespace-nowrap">門市櫃檯設備鎖</span>
+                    <span className="whitespace-nowrap">櫃檯全域控管</span>
                     <span className="text-[11px] font-normal text-[#8f8d86]">
                       {requireDeviceAuth
-                        ? '僅完成授權的門市平板可啟動轉盤，防止外部訪客遠端偷抽庫存'
-                        : '目前已開放所有連線裝置直接抽獎'}
+                        ? '已啟用門市平板授權鎖'
+                        : '目前開放所有連線裝置抽獎'}
+                      {campaigns.length > 1
+                        ? autoReturnToLobby
+                          ? ' · 核銷後自動回滿額選單'
+                          : ' · 核銷後停留同一轉盤'
+                        : ''}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <div className="flex items-center gap-3 shrink-0 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowPasswordDrawer((v) => !v);
-                    setPwdError(null);
-                  }}
-                  className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                    showPasswordDrawer
-                      ? 'border-[#e60012] bg-[#e60012]/15 text-white'
-                      : 'border-[#343330] bg-[#0b0b0a] text-[#d4d0c8] hover:bg-white/5'
-                  }`}
-                >
-                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                  <span>修改密碼</span>
-                </button>
-
-                <button
-                  type="button"
+                  role="switch"
+                  aria-checked={autoReturnToLobby}
                   disabled={deviceSettingBusy}
-                  onClick={handleToggleThisDeviceAuth}
-                  className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                    deviceAuthorized
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                      : 'border-[#343330] bg-[#0b0b0a] text-[#d4d0c8] hover:bg-white/5'
-                  }`}
+                  onClick={handleToggleAutoReturnToLobby}
+                  title="多檔活動上架時，客人核銷完是否自動跳回滿額級距大廳（避免下一位客人誤抽錯門檻）"
+                  className="inline-flex items-center gap-2 text-xs font-bold text-[#d4d0c8] cursor-pointer select-none whitespace-nowrap"
                 >
-                  <Tablet className="w-3.5 h-3.5 shrink-0" />
-                  <span>{deviceAuthorized ? '本機已設為櫃檯機' : '授權本機為櫃檯機'}</span>
+                  <span
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      autoReturnToLobby ? 'bg-emerald-500' : 'bg-[#343330]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                        autoReturnToLobby ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                      }`}
+                    />
+                  </span>
+                  <span>核銷回選單</span>
                 </button>
 
                 <button
@@ -1443,6 +1627,36 @@ export function AdminDashboardClient({
                     />
                   </span>
                   <span>{requireDeviceAuth ? '設備鎖開啟' : '設備鎖關閉'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={deviceSettingBusy}
+                  onClick={handleToggleThisDeviceAuth}
+                  className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                    deviceAuthorized
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                      : 'border-[#343330] bg-[#0b0b0a] text-[#d4d0c8] hover:bg-white/5'
+                  }`}
+                >
+                  <Tablet className="w-3.5 h-3.5 shrink-0" />
+                  <span>{deviceAuthorized ? '本機已設為櫃檯機' : '授權本機為櫃檯機'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPasswordDrawer((v) => !v);
+                    setPwdError(null);
+                  }}
+                  className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                    showPasswordDrawer
+                      ? 'border-[#e60012] bg-[#e60012]/15 text-white'
+                      : 'border-[#343330] bg-[#0b0b0a] text-[#d4d0c8] hover:bg-white/5'
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span>修改密碼</span>
                 </button>
               </div>
             </div>
@@ -1525,38 +1739,69 @@ export function AdminDashboardClient({
             )}
           </div>
 
-          {/* 2. Clean Horizontal Campaign Pill Bar (Replaces bulky sidebar cards) */}
+          {/* 2. Clean Horizontal Campaign Pill Bar (Shows Tier + Title + Live Status) */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {campaigns.map((camp) => {
+            {campaigns.map((camp, cIdx) => {
               const isSelected = camp.id === selectedCampaign?.id;
+              const liveTier = isSelected ? draftTierLabel : camp.tierLabel;
+              const liveTitle = isSelected ? draftName : camp.name;
+              const campProb = computePrizeProbabilities(
+                isSelected ? draftPrizes : camp.prizes
+              );
+              const isOut = camp.isActive && !campProb.canDraw;
+              const isPaused = camp.isActive && camp.status !== 'active';
+
               return (
                 <button
                   key={camp.id}
                   type="button"
                   onClick={() => {
+                    if (isSelected) return;
                     if (
                       dirty &&
-                      !isSelected &&
-                      !confirm('目前編輯中的活動尚有未儲存變更，確定要切換嗎？')
+                      !confirm('目前編輯中的活動尚有未儲存變更，確定要放棄並切換檔期嗎？')
                     ) {
                       return;
                     }
+                    setEditingHeaderMeta(false);
                     loadCampaignIntoDraft(camp);
                   }}
-                  className={`h-9 inline-flex items-center gap-2 rounded-lg border px-3.5 text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap ${
+                  className={`h-9 inline-flex items-center gap-2 rounded-lg border px-3 text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap ${
                     isSelected
                       ? 'border-[#e60012] bg-[#e60012]/15 text-white'
-                      : 'border-[#282825] bg-[#141413] text-[#9c9a92] hover:text-white hover:border-[#3d3c38]'
+                      : 'border-[#282825] bg-[#141413] text-[#b8b4aa] hover:text-white hover:border-[#3d3c38]'
                   }`}
                 >
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
-                      camp.isActive
-                        ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]'
-                        : 'bg-zinc-600'
+                      !camp.isActive
+                        ? 'bg-zinc-600'
+                        : isOut
+                          ? 'bg-red-400 shadow-[0_0_6px_#f87171]'
+                          : isPaused
+                            ? 'bg-amber-400'
+                            : 'bg-emerald-400 shadow-[0_0_6px_#34d399]'
                     }`}
                   />
-                  <span>{camp.tierLabel || camp.name}</span>
+                  <span>{liveTier || `檔期 ${cIdx + 1}`}</span>
+                  {liveTitle && liveTitle !== liveTier && (
+                    <span className="hidden sm:inline text-[11px] font-medium text-[#8f8d86] max-w-[115px] truncate">
+                      · {liveTitle}
+                    </span>
+                  )}
+                  {!camp.isActive ? (
+                    <span className="rounded bg-white/[0.07] px-1.5 py-0.2 text-[10px] font-bold text-[#8f8d86]">
+                      下架
+                    </span>
+                  ) : isOut ? (
+                    <span className="rounded bg-red-500/20 px-1.5 py-0.2 text-[10px] font-bold text-red-300">
+                      待補貨
+                    </span>
+                  ) : isPaused ? (
+                    <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-bold text-amber-300">
+                      暫停
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -1572,90 +1817,239 @@ export function AdminDashboardClient({
             </button>
           </div>
 
+          {duplicateActiveTierLabels.length > 0 && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  目前有多檔上架活動使用相同的級距短標「
+                  <strong className="text-white">
+                    {duplicateActiveTierLabels.join('、')}
+                  </strong>
+                  」，建議區分不同門檻名稱以免櫃檯選錯。
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingHeaderMeta(true);
+                  setTimeout(() => headerTierInputRef.current?.select(), 40);
+                }}
+                className="h-7 inline-flex items-center gap-1 rounded-md bg-amber-400 hover:brightness-105 px-2.5 text-[11px] font-black text-[#171206] transition cursor-pointer whitespace-nowrap"
+              >
+                <Pencil className="w-3 h-3 shrink-0" />
+                <span>修改本檔級距名稱</span>
+              </button>
+            </div>
+          )}
+
           {selectedCampaign && (
             <div className="rounded-xl border border-[#262624] bg-[#141413] overflow-hidden shadow-xl">
-              {/* 3. Unified Campaign Summary & Single Save Header */}
-              <div className="px-4 sm:px-6 py-4 border-b border-[#242422] flex flex-wrap items-center justify-between gap-3 bg-[#171715]">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <h1 className="text-base sm:text-lg font-black text-white truncate">
-                      {draftName || selectedCampaign.name}
-                    </h1>
-                    {draftTierLabel && (
-                      <span className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-bold text-[#e6dfd1] whitespace-nowrap">
-                        {draftTierLabel}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('settings')}
-                      className="inline-flex items-center gap-1.5 rounded border border-white/15 bg-black/45 hover:bg-white/[0.08] px-2 py-0.5 text-[11px] font-bold text-[#d4d0c8] transition cursor-pointer whitespace-nowrap"
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: activeDraftTheme.previewSwatches[0] }}
-                      />
-                      <span>{activeDraftTheme.badge}</span>
-                    </button>
-                  </div>
-                  <p className="text-xs text-[#8f8d86] mt-0.5">
-                    共 {draftPrizes.length} 個獎項 · 權重總和{' '}
-                    <span
-                      className={
-                        Math.abs(totalConfiguredWeight - 100) < 0.05
-                          ? 'text-emerald-400 font-bold'
-                          : 'text-[#e6b43c] font-bold'
-                      }
-                    >
-                      {Math.round(totalConfiguredWeight * 100) / 100}
-                    </span>
-                  </p>
-                </div>
-
-                {/* Right: Kiosk Publish Switch + Single Primary Save Button */}
-                <div className="flex items-center gap-3 shrink-0">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={selectedCampaign.isActive}
-                    disabled={busyAction}
-                    onClick={() => handleToggleKioskActive(selectedCampaign)}
-                    className="inline-flex items-center gap-2 text-xs font-bold text-[#d4d0c8] cursor-pointer select-none whitespace-nowrap"
-                  >
-                    <span
-                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                        selectedCampaign.isActive ? 'bg-emerald-500' : 'bg-[#343330]'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                          selectedCampaign.isActive ? 'translate-x-[18px]' : 'translate-x-[3px]'
-                        }`}
-                      />
-                    </span>
-                    <span>{selectedCampaign.isActive ? '櫃檯已上架' : '未上架'}</span>
-                  </button>
-
-                  {(activeTab === 'prizes' || activeTab === 'settings') && (
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={handleSaveCampaign}
-                      className={`h-9 inline-flex items-center gap-1.5 rounded-lg px-4 text-xs font-black text-white transition cursor-pointer whitespace-nowrap ${
-                        dirty
-                          ? 'bg-[#e60012] hover:bg-[#ff1a2b] shadow-[0_0_16px_rgba(230,0,18,0.45)]'
-                          : 'bg-[#2c2c29] hover:bg-[#3a3935] text-[#d4d0c8]'
-                      }`}
-                    >
-                      {saving ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      ) : (
-                        <Save className="w-3.5 h-3.5 shrink-0" />
+              {/* 3. Unified Campaign Summary, Inline Quick-Rename & Operational State Header */}
+              <div className="px-4 sm:px-6 py-4 border-b border-[#242422] bg-[#171715] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1
+                        onClick={() => {
+                          setEditingHeaderMeta((v) => !v);
+                          if (!editingHeaderMeta) {
+                            setTimeout(() => headerTierInputRef.current?.focus(), 40);
+                          }
+                        }}
+                        title="點擊快速修改級距短標與活動標題"
+                        className="text-base sm:text-lg font-black text-white truncate cursor-pointer hover:text-[#ffd88a] transition"
+                      >
+                        {draftName || selectedCampaign.name}
+                      </h1>
+                      {draftTierLabel && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingHeaderMeta((v) => !v);
+                            if (!editingHeaderMeta) {
+                              setTimeout(() => headerTierInputRef.current?.select(), 40);
+                            }
+                          }}
+                          className="rounded bg-white/10 hover:bg-white/15 px-2 py-0.5 text-[11px] font-bold text-[#e6dfd1] transition cursor-pointer whitespace-nowrap"
+                        >
+                          {draftTierLabel}
+                        </button>
                       )}
-                      <span>{dirty ? '儲存變更' : '已儲存'}</span>
-                    </button>
-                  )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingHeaderMeta((v) => !v);
+                          if (!editingHeaderMeta) {
+                            setTimeout(() => headerTierInputRef.current?.focus(), 40);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                          editingHeaderMeta
+                            ? 'border-[#e60012] bg-[#e60012]/15 text-white'
+                            : 'border-white/15 bg-black/45 hover:bg-white/[0.08] text-[#b8b4aa] hover:text-white'
+                        }`}
+                      >
+                        <Pencil className="w-2.5 h-2.5 shrink-0" />
+                        <span>改名／級距</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('settings')}
+                        className="inline-flex items-center gap-1.5 rounded border border-white/15 bg-black/45 hover:bg-white/[0.08] px-2 py-0.5 text-[11px] font-bold text-[#d4d0c8] transition cursor-pointer whitespace-nowrap"
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: activeDraftTheme.previewSwatches[0] }}
+                        />
+                        <span>{activeDraftTheme.badge}</span>
+                      </button>
+                    </div>
+                    <p className="text-xs text-[#8f8d86] mt-0.5">
+                      共 {draftPrizes.length} 個獎項 · 權重總和{' '}
+                      <span
+                        className={
+                          Math.abs(totalConfiguredWeight - 100) < 0.05
+                            ? 'text-emerald-400 font-bold'
+                            : 'text-[#e6b43c] font-bold'
+                        }
+                      >
+                        {Math.round(totalConfiguredWeight * 100) / 100}
+                      </span>
+                    </p>
+                  </div>
+
+                  {/* Right: Unified Instant-Save Operational Status + Primary Save Button */}
+                  <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                    <div className="w-[172px] sm:w-[186px]">
+                      <CustomSelect
+                        size="sm"
+                        value={currentOperationalState}
+                        options={[
+                          {
+                            value: 'live',
+                            label: '櫃檯上架 · 開放抽獎',
+                            icon: (
+                              <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                            ),
+                          },
+                          {
+                            value: 'paused',
+                            label: '櫃檯上架 · 暫停抽獎',
+                            icon: (
+                              <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                            ),
+                          },
+                          {
+                            value: 'hidden',
+                            label: '櫃檯下架 · 隱藏入口',
+                            icon: (
+                              <span className="w-2 h-2 rounded-full bg-zinc-500 inline-block" />
+                            ),
+                          },
+                        ]}
+                        onChange={(val) =>
+                          handleChangeOperationalState(
+                            selectedCampaign,
+                            val as OperationalStateKey
+                          )
+                        }
+                      />
+                    </div>
+
+                    {(activeTab === 'prizes' || activeTab === 'settings') && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={handleSaveCampaign}
+                        className={`h-9 inline-flex items-center gap-1.5 rounded-lg px-4 text-xs font-black text-white transition cursor-pointer whitespace-nowrap ${
+                          dirty
+                            ? 'bg-[#e60012] hover:bg-[#ff1a2b] shadow-[0_0_16px_rgba(230,0,18,0.45)]'
+                            : 'bg-[#2c2c29] hover:bg-[#3a3935] text-[#d4d0c8]'
+                        }`}
+                      >
+                        {saving ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        ) : (
+                          <Save className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>{dirty ? '儲存變更' : '已儲存'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {/* Inline Quick-Rename Bar (Accessible from Tab 1 without digging into Tab 2!) */}
+                {editingHeaderMeta && (
+                  <div className="pt-3 border-t border-[#282825] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end animate-fadeIn">
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-bold text-[#9c9a92] mb-1">
+                        櫃檯級距短標
+                      </label>
+                      <input
+                        ref={headerTierInputRef}
+                        type="text"
+                        maxLength={14}
+                        placeholder="如：滿 3,000 元"
+                        value={draftTierLabel}
+                        onChange={(e) => {
+                          setDraftTierLabel(e.target.value);
+                          setDirty(true);
+                        }}
+                        className="h-9 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-xs font-bold text-white focus:border-[#e60012] focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-bold text-[#9c9a92] mb-1">
+                        活動主標題
+                      </label>
+                      <input
+                        type="text"
+                        value={draftName}
+                        onChange={(e) => {
+                          setDraftName(e.target.value);
+                          setDirty(true);
+                        }}
+                        className="h-9 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-xs font-bold text-white focus:border-[#e60012] focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-bold text-[#9c9a92] mb-1">
+                        櫃檯副標題
+                      </label>
+                      <input
+                        type="text"
+                        value={draftSubtitle}
+                        onChange={(e) => {
+                          setDraftSubtitle(e.target.value);
+                          setDirty(true);
+                        }}
+                        className="h-9 w-full rounded-lg border border-[#343330] bg-[#0b0b0a] px-3 text-xs text-white focus:border-[#e60012] focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 flex items-center justify-end gap-1.5">
+                      {dirty ? (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={handleSaveCampaign}
+                          className="h-9 w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-black text-white transition cursor-pointer whitespace-nowrap"
+                        >
+                          {saving && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                          <span>儲存標題</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setEditingHeaderMeta(false)}
+                          className="h-9 w-full inline-flex items-center justify-center rounded-lg border border-[#343330] bg-[#0b0b0a] hover:bg-white/5 px-3 text-xs font-bold text-zinc-300 transition cursor-pointer whitespace-nowrap"
+                        >
+                          <span>收合</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* 4. Focused 4-Tab Bar (Zero clutter per tab!) */}
@@ -1714,6 +2108,16 @@ export function AdminDashboardClient({
                         <Palette className="w-3.5 h-3.5 shrink-0" />
                         <span>{showWheelPreview ? '收合轉盤預覽' : '預覽轉盤配色'}</span>
                       </button>
+
+                      <Link
+                        href={`/c/${selectedCampaign.slug}`}
+                        target={KIOSK_PREVIEW_WINDOW_NAME}
+                        onClick={(e) => handleOpenOrFocusPreview(e, selectedCampaign.slug)}
+                        className="h-8 inline-flex items-center gap-1.5 rounded-md border border-[#32312e] bg-white/[0.03] hover:bg-white/[0.08] px-3 text-xs font-bold text-[#ffd88a] transition whitespace-nowrap"
+                      >
+                        <Play className="w-3 h-3 shrink-0" />
+                        <span>{dirty ? '儲存並試轉' : '試轉預覽'}</span>
+                      </Link>
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
@@ -1861,12 +2265,12 @@ export function AdminDashboardClient({
                               </div>
                             </div>
 
-                            {/* Right: Quick Weight Input + Live % + Stock Summary + Expand Arrow */}
+                            {/* Right: Quick Weight Input + Live % + Mobile-Visible Stock Summary + Expand Arrow */}
                             <div
-                              className="flex items-center gap-2 sm:gap-3 shrink-0"
+                              className="flex items-center gap-1.5 sm:gap-3 shrink-0"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1 sm:gap-1.5">
                                 <NumericDraftInput
                                   allowDecimal
                                   min={0}
@@ -1875,10 +2279,10 @@ export function AdminDashboardClient({
                                   onChange={(nextVal) =>
                                     updatePrizeField(idx, 'weight', nextVal)
                                   }
-                                  className="h-8 w-14 sm:w-16 rounded-md border border-[#343330] bg-[#171715] px-2 text-right text-xs font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
+                                  className="h-8 w-12 sm:w-16 rounded-md border border-[#343330] bg-[#171715] px-1.5 sm:px-2 text-right text-xs font-mono font-bold text-white focus:border-[#e60012] focus:outline-none"
                                 />
                                 <span
-                                  className={`w-14 text-right font-mono text-xs font-bold whitespace-nowrap ${
+                                  className={`w-12 sm:w-14 text-right font-mono text-[11px] sm:text-xs font-bold whitespace-nowrap ${
                                     actualProb <= 0
                                       ? 'text-red-400'
                                       : prize.isJackpot
@@ -1890,18 +2294,19 @@ export function AdminDashboardClient({
                                 </span>
                               </div>
 
-                              <div className="hidden sm:flex items-center justify-end w-20 text-xs font-mono">
+                              <div className="flex items-center justify-end min-w-[40px] sm:w-20 text-[11px] sm:text-xs font-mono">
                                 {prize.isUnlimited ? (
-                                  <span className="rounded bg-white/5 px-2 py-0.5 text-[11px] text-[#9c9a92]">
-                                    無限量
+                                  <span className="rounded bg-white/5 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] text-[#9c9a92] whitespace-nowrap">
+                                    <span className="sm:hidden">無限</span>
+                                    <span className="hidden sm:inline">無限量</span>
                                   </span>
                                 ) : (
                                   <span
-                                    className={
+                                    className={`whitespace-nowrap ${
                                       prize.remainingQty === 0
                                         ? 'text-red-400 font-bold'
                                         : 'text-[#d4d0c8]'
-                                    }
+                                    }`}
                                   >
                                     {prize.remainingQty}/{prize.totalQty}
                                   </span>
@@ -2193,31 +2598,39 @@ export function AdminDashboardClient({
                                   </label>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 ml-auto">
+                                <div className="flex items-center gap-1.5 ml-auto flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDuplicatePrize(idx)}
+                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-[#32312e] bg-[#0b0b0a] hover:bg-white/5 px-2.5 text-xs font-bold text-[#e6dfd1] cursor-pointer whitespace-nowrap"
+                                  >
+                                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                                    <span>複製獎項</span>
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={idx === 0}
                                     onClick={() => handleMovePrize(idx, -1)}
-                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-[#32312e] bg-[#0b0b0a] hover:bg-white/5 disabled:opacity-30 px-2.5 text-xs text-[#d4d0c8] cursor-pointer"
+                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-[#32312e] bg-[#0b0b0a] hover:bg-white/5 disabled:opacity-30 px-2.5 text-xs text-[#d4d0c8] cursor-pointer whitespace-nowrap"
                                   >
-                                    <ArrowUp className="w-3.5 h-3.5" />
+                                    <ArrowUp className="w-3.5 h-3.5 shrink-0" />
                                     <span>上移</span>
                                   </button>
                                   <button
                                     type="button"
                                     disabled={idx === draftPrizes.length - 1}
                                     onClick={() => handleMovePrize(idx, 1)}
-                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-[#32312e] bg-[#0b0b0a] hover:bg-white/5 disabled:opacity-30 px-2.5 text-xs text-[#d4d0c8] cursor-pointer"
+                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-[#32312e] bg-[#0b0b0a] hover:bg-white/5 disabled:opacity-30 px-2.5 text-xs text-[#d4d0c8] cursor-pointer whitespace-nowrap"
                                   >
-                                    <ArrowDown className="w-3.5 h-3.5" />
+                                    <ArrowDown className="w-3.5 h-3.5 shrink-0" />
                                     <span>下移</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleRemovePrize(idx)}
-                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-2.5 text-xs font-bold text-red-300 cursor-pointer"
+                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-2.5 text-xs font-bold text-red-300 cursor-pointer whitespace-nowrap"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                     <span>刪除</span>
                                   </button>
                                 </div>
@@ -2277,6 +2690,22 @@ export function AdminDashboardClient({
                           >
                             <Palette className="w-3.5 h-3.5 shrink-0" />
                             <span>套用推薦扇形色</span>
+                          </button>
+                        )}
+
+                        {themeUnsavedOnThisCamp && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={handleSaveCampaign}
+                            className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-45 px-3 text-xs font-black text-white shadow-[0_0_14px_rgba(230,0,18,0.4)] transition cursor-pointer whitespace-nowrap"
+                          >
+                            {saving ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            ) : (
+                              <Save className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>套用主題至本檔</span>
                           </button>
                         )}
 
@@ -2422,19 +2851,39 @@ export function AdminDashboardClient({
 
                     <div className="sm:col-span-3">
                       <label className="block text-xs font-bold text-[#9c9a92] mb-1.5">
-                        開放狀態
+                        上架與開放狀態
                       </label>
                       <CustomSelect
-                        value={draftStatus}
+                        value={currentOperationalState}
                         options={[
-                          { value: 'active', label: '進行中' },
-                          { value: 'paused', label: '暫停中' },
-                          { value: 'ended', label: '已結束' },
+                          {
+                            value: 'live',
+                            label: '櫃檯上架 · 開放抽獎',
+                            icon: (
+                              <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                            ),
+                          },
+                          {
+                            value: 'paused',
+                            label: '櫃檯上架 · 暫停抽獎',
+                            icon: (
+                              <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                            ),
+                          },
+                          {
+                            value: 'hidden',
+                            label: '櫃檯下架 · 隱藏入口',
+                            icon: (
+                              <span className="w-2 h-2 rounded-full bg-zinc-500 inline-block" />
+                            ),
+                          },
                         ]}
-                        onChange={(nextVal) => {
-                          setDraftStatus(nextVal as CampaignStatus);
-                          setDirty(true);
-                        }}
+                        onChange={(nextVal) =>
+                          handleChangeOperationalState(
+                            selectedCampaign,
+                            nextVal as OperationalStateKey
+                          )
+                        }
                       />
                     </div>
                   </div>
@@ -2479,7 +2928,7 @@ export function AdminDashboardClient({
                         className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#343330] bg-[#0b0b0a] hover:bg-white/5 px-3 text-xs font-bold text-zinc-200 transition whitespace-nowrap"
                       >
                         <Eye className="w-3.5 h-3.5 shrink-0" />
-                        <span>預覽此活動單頁</span>
+                        <span>{dirty ? '儲存並預覽此活動單頁' : '預覽此活動單頁'}</span>
                       </Link>
 
                       <button
@@ -2571,6 +3020,45 @@ export function AdminDashboardClient({
                   />
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Persistent Floating Unsaved Changes Action Dock */}
+          {selectedCampaign && dirty && (
+            <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-xl rounded-2xl border border-[#e60012]/60 bg-[#161212]/95 backdrop-blur-xl px-4 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_28px_rgba(230,0,18,0.28)] flex flex-wrap items-center justify-between gap-3 animate-fadeIn">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-[#ff4755] animate-pulse shrink-0" />
+                <span className="text-xs font-bold text-white truncate">
+                  「{draftTierLabel || draftName || selectedCampaign.name}」有未儲存的修改
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 ml-auto">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    loadCampaignIntoDraft(selectedCampaign);
+                    setEditingHeaderMeta(false);
+                  }}
+                  className="h-8 inline-flex items-center rounded-lg border border-white/15 bg-black/45 hover:bg-white/10 px-3 text-xs font-bold text-zinc-300 transition cursor-pointer whitespace-nowrap"
+                >
+                  <span>放棄修改</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSaveCampaign}
+                  className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-45 px-4 text-xs font-black text-white shadow-md transition cursor-pointer whitespace-nowrap"
+                >
+                  {saving ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>立即儲存變更</span>
+                </button>
+              </div>
             </div>
           )}
         </main>

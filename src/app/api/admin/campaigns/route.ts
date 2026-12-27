@@ -3,6 +3,7 @@ import { isAdminAuthenticated } from '@/lib/auth';
 import {
   createCampaign,
   duplicateCampaign,
+  getAutoReturnToLobby,
   getLobbyThemeSetting,
   getRequireDeviceAuth,
   getStorageMode,
@@ -18,15 +19,18 @@ export async function GET() {
   }
   try {
     const storageMode = getStorageMode();
-    const [campaigns, requireDeviceAuth, lobbyThemeSetting] = await Promise.all([
-      listAllCampaigns(),
-      getRequireDeviceAuth(),
-      getLobbyThemeSetting(),
-    ]);
+    const [campaigns, requireDeviceAuth, autoReturnToLobby, lobbyThemeSetting] =
+      await Promise.all([
+        listAllCampaigns(),
+        getRequireDeviceAuth(),
+        getAutoReturnToLobby(),
+        getLobbyThemeSetting(),
+      ]);
     return NextResponse.json({
       campaigns,
       storageMode,
       requireDeviceAuth,
+      autoReturnToLobby,
       lobbyThemeSetting,
     });
   } catch (err) {

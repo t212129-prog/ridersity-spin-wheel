@@ -25,6 +25,7 @@ import type { Campaign, SpinLog } from '@/lib/types';
 
 interface AdminLogItem extends SpinLog {
   formattedTime: string;
+  taipeiDateKey?: string;
 }
 
 interface AdminSheetsSectionProps {
@@ -355,6 +356,9 @@ export function AdminLogsSection({
 }: AdminLogsSectionProps) {
   // Always follow the currently selected campaign tab so clearing on 6000 NEVER touches 1000/3000!
   const [filterCampId, setFilterCampId] = useState<string>(selectedCampaignId);
+  const [dateRangeFilter, setDateRangeFilter] = useState<'all' | 'today'>('all');
+  const [prizeFilterLabel, setPrizeFilterLabel] = useState<string>('ALL');
+  const [todayTaipeiDate, setTodayTaipeiDate] = useState<string>('');
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
   const [otherCampaignsCount, setOtherCampaignsCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
@@ -374,6 +378,7 @@ export function AdminLogsSection({
 
   useEffect(() => {
     setFilterCampId(selectedCampaignId);
+    setPrizeFilterLabel('ALL');
     setSelectedIds(new Set());
     setBatchConfirmMode(null);
     setShowClearConfirm(false);
@@ -383,12 +388,18 @@ export function AdminLogsSection({
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const qs = filterCampId === 'ALL' ? '' : `?campaignId=${encodeURIComponent(filterCampId)}`;
+      const qs =
+        filterCampId === 'ALL'
+          ? '?limit=300'
+          : `?campaignId=${encodeURIComponent(filterCampId)}&limit=300`;
       const res = await fetch(`/api/admin/logs${qs}`, { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
       const nextLogs = (data.logs ?? []) as AdminLogItem[];
       setLogs(nextLogs);
+      if (typeof data.todayTaipeiDate === 'string') {
+        setTodayTaipeiDate(data.todayTaipeiDate);
+      }
       setOtherCampaignsCount(Number(data.otherCampaignsCount ?? 0));
       const validSet = new Set(nextLogs.map((l) => l.id));
       setSelectedIds((prev) => {
@@ -432,13 +443,83 @@ export function AdminLogsSection({
     }
   };
 
-  const selectedLogs = useMemo(
-    () => logs.filter((l) => selectedIds.has(l.id)),
-    [logs, selectedIds]
+  const todayLogsCount = useMemo(
+    () =>
+      todayTaipeiDate
+        ? logs.filter((l) => l.taipeiDateKey === todayTaipeiDate).length
+        : 0,
+    [logs, todayTaipeiDate]
   );
-  const allVisibleSelected = logs.length > 0 && selectedLogs.length === logs.length;
+
+  const dateFilteredLogs = useMemo(() => {
+    if (dateRangeFilter === 'today' && todayTaipeiDate) {
+      return logs.filter((l) => l.taipeiDateKey === todayTaipeiDate);
+    }
+    return logs;
+  }, [logs, dateRangeFilter, todayTaipeiDate]);
+
+  const prizeTallyItems = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        label: string;
+        iconKey: SpinLog['prizeIconKey'];
+        color: string;
+        count: number;
+        isRetry: boolean;
+      }
+    >();
+    for (const l of dateFilteredLogs) {
+      const isRetry =
+        l.prizeIconKey === 'retry' || l.prizeLabel.includes('再轉');
+      const existing = map.get(l.prizeLabel);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(l.prizeLabel, {
+          label: l.prizeLabel,
+          iconKey: l.prizeIconKey,
+          color: l.prizeColor,
+          count: 1,
+          isRetry,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.isRetry !== b.isRetry) return a.isRetry ? 1 : -1;
+      return b.count - a.count;
+    });
+  }, [dateFilteredLogs]);
+
+  const redeemedItemsCount = useMemo(
+    () =>
+      prizeTallyItems
+        .filter((t) => !t.isRetry)
+        .reduce((acc, t) => acc + t.count, 0),
+    [prizeTallyItems]
+  );
+
+  const retrySpinsCount = useMemo(
+    () =>
+      prizeTallyItems
+        .filter((t) => t.isRetry)
+        .reduce((acc, t) => acc + t.count, 0),
+    [prizeTallyItems]
+  );
+
+  const visibleLogs = useMemo(() => {
+    if (prizeFilterLabel === 'ALL') return dateFilteredLogs;
+    return dateFilteredLogs.filter((l) => l.prizeLabel === prizeFilterLabel);
+  }, [dateFilteredLogs, prizeFilterLabel]);
+
+  const selectedLogs = useMemo(
+    () => visibleLogs.filter((l) => selectedIds.has(l.id)),
+    [visibleLogs, selectedIds]
+  );
+  const allVisibleSelected =
+    visibleLogs.length > 0 && selectedLogs.length === visibleLogs.length;
   const someVisibleSelected =
-    selectedLogs.length > 0 && selectedLogs.length < logs.length;
+    selectedLogs.length > 0 && selectedLogs.length < visibleLogs.length;
   const selectedFiniteCount = useMemo(
     () => selectedLogs.filter((l) => l.remainingAfterSpin !== null).length,
     [selectedLogs]
@@ -463,7 +544,7 @@ export function AdminLogsSection({
     if (allVisibleSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(logs.map((l) => l.id)));
+      setSelectedIds(new Set(visibleLogs.map((l) => l.id)));
     }
   };
 
@@ -481,13 +562,13 @@ export function AdminLogsSection({
         shiftKey &&
         lastClickedIdxRef.current !== null &&
         lastClickedIdxRef.current >= 0 &&
-        lastClickedIdxRef.current < logs.length
+        lastClickedIdxRef.current < visibleLogs.length
       ) {
         const start = Math.min(lastClickedIdxRef.current, idx);
         const end = Math.max(lastClickedIdxRef.current, idx);
         for (let i = start; i <= end; i++) {
-          if (shouldSelect) next.add(logs[i].id);
-          else next.delete(logs[i].id);
+          if (shouldSelect) next.add(visibleLogs[i].id);
+          else next.delete(visibleLogs[i].id);
         }
       } else {
         if (shouldSelect) next.add(logId);
@@ -638,24 +719,26 @@ export function AdminLogsSection({
           : selectedCampObj.name
         : '本檔活動';
 
-  const csvHref =
-    filterCampId === 'ALL'
-      ? '/api/admin/logs?format=csv'
-      : `/api/admin/logs?campaignId=${encodeURIComponent(filterCampId)}&format=csv`;
+  const csvHref = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set('format', 'csv');
+    if (filterCampId !== 'ALL') params.set('campaignId', filterCampId);
+    if (dateRangeFilter === 'today') params.set('dateRange', 'today');
+    if (prizeFilterLabel !== 'ALL') params.set('prizeLabel', prizeFilterLabel);
+    return `/api/admin/logs?${params.toString()}`;
+  }, [filterCampId, dateRangeFilter, prizeFilterLabel]);
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <h3 className="text-sm font-bold text-white whitespace-nowrap shrink-0">
-            篩選活動
-          </h3>
+      {/* Top Filter & Actions Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
           <CustomSelect
             size="sm"
             value={filterCampId}
-            className="w-[185px] sm:w-[250px]"
+            className="w-[175px] sm:w-[230px]"
             options={[
-              { value: 'ALL', label: '全部活動' },
+              { value: 'ALL', label: '全部活動檔期' },
               ...campaigns.map((c) => ({
                 value: c.id,
                 label: c.tierLabel ? `[${c.tierLabel}] ${c.name}` : c.name,
@@ -663,12 +746,65 @@ export function AdminLogsSection({
             ]}
             onChange={(val) => {
               setFilterCampId(val);
+              setPrizeFilterLabel('ALL');
               setSelectedIds(new Set());
               setBatchConfirmMode(null);
               setShowClearConfirm(false);
               setConfirmRowId(null);
             }}
           />
+
+          {/* Quick Time Segmented Toggle: All vs Today's Closing Tally */}
+          <div className="h-8 inline-flex items-center rounded-lg border border-[#343330] bg-[#0b0b0a] p-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setDateRangeFilter('today');
+                setSelectedIds(new Set());
+              }}
+              className={`h-full rounded-md px-2.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                dateRangeFilter === 'today'
+                  ? 'bg-[#e60012] text-white'
+                  : 'text-[#9c9a92] hover:text-white'
+              }`}
+            >
+              今日盤點 ({todayLogsCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDateRangeFilter('all');
+                setSelectedIds(new Set());
+              }}
+              className={`h-full rounded-md px-2.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                dateRangeFilter === 'all'
+                  ? 'bg-white/12 text-white'
+                  : 'text-[#9c9a92] hover:text-white'
+              }`}
+            >
+              全部時間 ({logs.length})
+            </button>
+          </div>
+
+          {prizeTallyItems.length > 1 && (
+            <CustomSelect
+              size="sm"
+              value={prizeFilterLabel}
+              className="w-[140px] sm:w-[165px]"
+              options={[
+                { value: 'ALL', label: '全部獎項' },
+                ...prizeTallyItems.map((t) => ({
+                  value: t.label,
+                  label: `${t.label} (${t.count})`,
+                  icon: <PrizeIcon iconKey={t.iconKey} size={16} />,
+                })),
+              ]}
+              onChange={(val) => {
+                setPrizeFilterLabel(val);
+                setSelectedIds(new Set());
+              }}
+            />
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -686,7 +822,9 @@ export function AdminLogsSection({
             className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="whitespace-nowrap">匯出 CSV</span>
+            <span className="whitespace-nowrap">
+              {dateRangeFilter === 'today' ? '匯出今日 CSV' : '匯出 CSV'}
+            </span>
           </a>
 
           {logs.length > 0 && (
@@ -707,6 +845,72 @@ export function AdminLogsSection({
         </div>
       </div>
 
+      {/* Closing-Time Gift & Voucher Reconciliation Summary Card */}
+      {!loading && dateFilteredLogs.length > 0 && (
+        <div className="mb-4 rounded-xl border border-[#282825] bg-[#0e0e0d] p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="font-black text-white whitespace-nowrap">
+                {dateRangeFilter === 'today' ? '今日發放盤點摘要' : '累計發放盤點摘要'}
+              </span>
+              <span className="text-[#9c9a92] whitespace-nowrap">
+                實發禮品／票券{' '}
+                <strong className="text-emerald-400 font-mono">
+                  {redeemedItemsCount}
+                </strong>{' '}
+                件
+              </span>
+              {retrySpinsCount > 0 && (
+                <span className="text-[#8f8d86] whitespace-nowrap">
+                  免費重轉{' '}
+                  <strong className="text-[#e6b43c] font-mono">
+                    {retrySpinsCount}
+                  </strong>{' '}
+                  次
+                </span>
+              )}
+            </div>
+
+            {prizeFilterLabel !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => setPrizeFilterLabel('ALL')}
+                className="text-[11px] font-bold text-[#ffd88a] hover:underline cursor-pointer whitespace-nowrap"
+              >
+                顯示全部獎項
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {prizeTallyItems.map((item) => {
+              const activeChip = prizeFilterLabel === item.label;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => {
+                    setPrizeFilterLabel(activeChip ? 'ALL' : item.label);
+                    setSelectedIds(new Set());
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                    activeChip
+                      ? 'border-[#e60012] bg-[#e60012]/20 text-white'
+                      : 'border-[#2c2b28] bg-[#161615] text-zinc-200 hover:border-[#474641]'
+                  }`}
+                >
+                  <PrizeIcon iconKey={item.iconKey} size={17} />
+                  <span>{item.label}</span>
+                  <span className="rounded bg-white/10 px-1.5 py-0.2 font-mono text-[11px] text-[#ffd88a]">
+                    ×{item.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Multi-Select Batch Action Toolbar */}
       {selectedLogs.length > 0 && (
         <div className="mb-4 rounded-xl border border-[#e60012]/50 bg-[#1c1011] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -720,7 +924,7 @@ export function AdminLogsSection({
                 onClick={handleToggleSelectAll}
                 className="text-[#ffd88a] hover:underline font-bold cursor-pointer whitespace-nowrap"
               >
-                全選目前 {logs.length} 筆
+                全選目前 {visibleLogs.length} 筆
               </button>
             )}
             <button
@@ -862,21 +1066,39 @@ export function AdminLogsSection({
           <Loader2 className="w-4 h-4 animate-spin" />
           <span>載入紀錄中...</span>
         </div>
-      ) : logs.length === 0 ? (
+      ) : visibleLogs.length === 0 ? (
         <div className="py-14 text-center space-y-3">
           <p className="text-sm text-zinc-400">
-            {filterCampId === 'ALL'
-              ? '目前所有活動皆尚無抽獎明細紀錄'
-              : `「${selectedFilterName}」目前尚無抽獎明細紀錄`}
+            {logs.length > 0 && dateRangeFilter === 'today'
+              ? '今日尚無符合條件的抽獎紀錄'
+              : logs.length > 0 && prizeFilterLabel !== 'ALL'
+                ? `尚無「${prizeFilterLabel}」的中獎紀錄`
+                : filterCampId === 'ALL'
+                  ? '目前所有活動皆尚無抽獎明細紀錄'
+                  : `「${selectedFilterName}」目前尚無抽獎明細紀錄`}
           </p>
-          {filterCampId !== 'ALL' && otherCampaignsCount > 0 && (
+          {logs.length > 0 && (dateRangeFilter === 'today' || prizeFilterLabel !== 'ALL') ? (
             <button
               type="button"
-              onClick={() => setFilterCampId('ALL')}
+              onClick={() => {
+                setDateRangeFilter('all');
+                setPrizeFilterLabel('ALL');
+              }}
               className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3.5 text-xs font-bold text-[#ffd88a] transition cursor-pointer whitespace-nowrap"
             >
-              <span>檢視跨檔期全部紀錄（其他轉盤共 {otherCampaignsCount} 筆）</span>
+              <span>重置時間與獎項篩選（共 {logs.length} 筆歷史紀錄）</span>
             </button>
+          ) : (
+            filterCampId !== 'ALL' &&
+            otherCampaignsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilterCampId('ALL')}
+                className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3.5 text-xs font-bold text-[#ffd88a] transition cursor-pointer whitespace-nowrap"
+              >
+                <span>檢視跨檔期全部紀錄（其他轉盤共 {otherCampaignsCount} 筆）</span>
+              </button>
+            )
           )}
         </div>
       ) : (
@@ -912,7 +1134,7 @@ export function AdminLogsSection({
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] text-zinc-200">
-              {logs.map((log, idx) => {
+              {visibleLogs.map((log, idx) => {
                 const lightSwatch = isLightHex(log.prizeColor);
                 const isVoiding = voidingId === log.id;
                 const isConfirmingThis = confirmRowId === log.id;

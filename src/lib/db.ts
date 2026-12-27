@@ -81,6 +81,7 @@ interface LocalStoreData {
   spinLogs: Array<SpinLog & { taipeiDate: string }>;
   settings?: {
     requireDeviceAuth?: boolean;
+    autoReturnToLobby?: boolean;
     adminPasswordHash?: string | null;
     lobbyThemeId?: ThemeId;
     lobbyThemeSetting?: LobbyThemeSetting;
@@ -116,6 +117,7 @@ async function readLocalStoreInner(): Promise<LocalStoreData> {
       spinLogs: Array.isArray(parsed.spinLogs) ? parsed.spinLogs : [],
       settings: {
         requireDeviceAuth: parsed.settings?.requireDeviceAuth ?? true,
+        autoReturnToLobby: parsed.settings?.autoReturnToLobby ?? true,
         adminPasswordHash: parsed.settings?.adminPasswordHash ?? null,
         lobbyThemeId: isValidThemeId(parsed.settings?.lobbyThemeId)
           ? parsed.settings.lobbyThemeId
@@ -461,6 +463,50 @@ export async function setRequireDeviceAuth(enabled: boolean): Promise<void> {
   await sql`
     INSERT INTO app_settings (key, value)
     VALUES ('require_device_auth', ${enabled ? 'true' : 'false'})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+  invalidatePublicSnapshotCache();
+}
+
+export async function getAutoReturnToLobby(): Promise<boolean> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return true;
+
+  if (mode === 'local-file') {
+    const store = await readLocalStore();
+    return store.settings?.autoReturnToLobby ?? true;
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT value FROM app_settings WHERE key = 'kiosk_auto_return_lobby' LIMIT 1
+  `;
+  if (rows.length === 0) return true;
+  return String(rows[0].value) !== 'false';
+}
+
+export async function setAutoReturnToLobby(enabled: boolean): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'unconfigured-vercel') return;
+
+  if (mode === 'local-file') {
+    await withLocalLock(async () => {
+      const store = await readLocalStore();
+      store.settings = {
+        ...store.settings,
+        autoReturnToLobby: enabled,
+      };
+      await writeLocalStore(store);
+    });
+    return;
+  }
+
+  await ensurePostgresReady();
+  const sql = getSql();
+  await sql`
+    INSERT INTO app_settings (key, value)
+    VALUES ('kiosk_auto_return_lobby', ${enabled ? 'true' : 'false'})
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
   `;
   invalidatePublicSnapshotCache();
@@ -855,6 +901,7 @@ function toPublicCampaignItem(camp: Campaign, logs: SpinLog[]): PublicCampaignIt
 interface PublicSnapshotData {
   all: Campaign[];
   requireDeviceAuth: boolean;
+  autoReturnToLobby: boolean;
   adminPasswordHash: string | null;
   historySync: KioskHistorySyncState;
   lobbyThemeSetting: LobbyThemeSetting;
@@ -903,6 +950,7 @@ async function fetchPublicSnapshotUncached(): Promise<PublicSnapshotData> {
     return {
       all,
       requireDeviceAuth: store.settings?.requireDeviceAuth ?? true,
+      autoReturnToLobby: store.settings?.autoReturnToLobby ?? true,
       adminPasswordHash: store.settings?.adminPasswordHash ?? null,
       historySync: store.settings?.historySync ?? { ...DEFAULT_HISTORY_SYNC },
       lobbyThemeSetting: isValidLobbyThemeSetting(
@@ -925,6 +973,7 @@ async function fetchPublicSnapshotUncached(): Promise<PublicSnapshotData> {
       SELECT key, value FROM app_settings
       WHERE key IN (
         'require_device_auth',
+        'kiosk_auto_return_lobby',
         'admin_password_hash',
         'kiosk_history_sync',
         'kiosk_lobby_theme_mode'
@@ -959,6 +1008,8 @@ async function fetchPublicSnapshotUncached(): Promise<PublicSnapshotData> {
 
   const requireDeviceAuth =
     settingsMap.get('require_device_auth') !== 'false';
+  const autoReturnToLobby =
+    settingsMap.get('kiosk_auto_return_lobby') !== 'false';
   const adminPasswordHash = settingsMap.get('admin_password_hash') || null;
   const historySync = settingsMap.has('kiosk_history_sync')
     ? parseHistorySync(settingsMap.get('kiosk_history_sync'))
@@ -983,6 +1034,7 @@ async function fetchPublicSnapshotUncached(): Promise<PublicSnapshotData> {
   return {
     all,
     requireDeviceAuth,
+    autoReturnToLobby,
     adminPasswordHash,
     historySync,
     lobbyThemeSetting,
@@ -1034,6 +1086,7 @@ export async function getPublicKioskPayload(
   const {
     all,
     requireDeviceAuth,
+    autoReturnToLobby,
     adminPasswordHash,
     historySync,
     lobbyThemeSetting,
@@ -1055,6 +1108,7 @@ export async function getPublicKioskPayload(
       storageMode,
       requireDeviceAuth,
       deviceAuthorized,
+      autoReturnToLobby,
       lobbyThemeId: fallbackLobbyTheme,
       historySync,
       appVersion,
@@ -1071,6 +1125,7 @@ export async function getPublicKioskPayload(
         storageMode,
         requireDeviceAuth,
         deviceAuthorized,
+        autoReturnToLobby,
         lobbyThemeId: fallbackLobbyTheme,
         historySync,
         appVersion,
@@ -1085,6 +1140,7 @@ export async function getPublicKioskPayload(
       storageMode,
       requireDeviceAuth,
       deviceAuthorized,
+      autoReturnToLobby,
       lobbyThemeId: item.themeId,
       historySync,
       appVersion,
@@ -1111,6 +1167,7 @@ export async function getPublicKioskPayload(
     storageMode,
     requireDeviceAuth,
     deviceAuthorized,
+    autoReturnToLobby,
     lobbyThemeId: resolvedLobbyThemeId,
     historySync,
     appVersion,
@@ -1412,10 +1469,15 @@ export async function duplicateCampaign(id: string): Promise<Campaign> {
   });
 }
 
-export async function toggleCampaignKioskActive(
+export async function setCampaignOperationalState(
   id: string,
-  nextActive: boolean
+  nextActive: boolean,
+  nextStatus: CampaignStatus
 ): Promise<void> {
+  const safeStatus: CampaignStatus =
+    nextStatus === 'active' || nextStatus === 'paused' || nextStatus === 'ended'
+      ? nextStatus
+      : 'active';
   const all = await listAllCampaigns();
   const target = all.find((c) => c.id === id);
   if (!target) throw new Error('找不到該活動');
@@ -1423,16 +1485,19 @@ export async function toggleCampaignKioskActive(
   if (!nextActive) {
     const otherActiveCount = all.filter((c) => c.id !== id && c.isActive).length;
     if (otherActiveCount === 0) {
-      throw new Error('櫃檯平板至少需保留 1 檔上架中的活動');
+      throw new Error('櫃檯平板至少需保留 1 檔上架中的活動（若需暫停可改選「上架但暫停抽獎」）');
     }
   }
 
+  const now = new Date().toISOString();
   const mode = getStorageMode();
   if (mode === 'local-file') {
     await withLocalLock(async () => {
       const store = await readLocalStore();
       store.campaigns = store.campaigns.map((c) =>
-        c.id === id ? { ...c, isActive: nextActive } : c
+        c.id === id
+          ? { ...c, isActive: nextActive, status: safeStatus, updatedAt: now }
+          : c
       );
       await writeLocalStore(store);
     });
@@ -1441,7 +1506,11 @@ export async function toggleCampaignKioskActive(
 
   await ensurePostgresReady();
   const sql = getSql();
-  await sql`UPDATE campaigns SET is_active = ${nextActive} WHERE id = ${id}`;
+  await sql`
+    UPDATE campaigns
+    SET is_active = ${nextActive}, status = ${safeStatus}, updated_at = ${now}
+    WHERE id = ${id}
+  `;
   invalidatePublicSnapshotCache();
 }
 

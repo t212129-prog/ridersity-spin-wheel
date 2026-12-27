@@ -132,6 +132,7 @@ export interface PublicCampaignPayload {
   storageMode: 'postgres' | 'local-file' | 'unconfigured-vercel';
   requireDeviceAuth: boolean;
   deviceAuthorized: boolean;
+  autoReturnToLobby?: boolean;
   lobbyThemeId?: ThemeId;
   historySync?: KioskHistorySyncState;
   appVersion?: string;

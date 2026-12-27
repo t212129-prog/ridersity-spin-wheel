@@ -16,6 +16,26 @@ export function getAppBuildVersion(): string {
   );
 }
 
+export function broadcastAdminFocusCampaign(campaignId: string): void {
+  if (typeof window === 'undefined' || !campaignId) return;
+  try {
+    window.localStorage.setItem(
+      'rs_admin_focus_campaign',
+      JSON.stringify({ campaignId, ts: Date.now() })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    if ('BroadcastChannel' in window) {
+      const bc = new BroadcastChannel(KIOSK_SYNC_CHANNEL);
+      bc.postMessage({ type: 'FOCUS_CAMPAIGN', campaignId, ts: Date.now() });
+      bc.close();
+    }
+  } catch {
+    // Ignore BroadcastChannel errors
+  }
+}
 /**
  * Broadcasts an instant refresh signal to any open Kiosk tab on the same browser/device.
  */

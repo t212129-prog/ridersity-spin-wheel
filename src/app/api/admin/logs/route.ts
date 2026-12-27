@@ -8,7 +8,7 @@ import {
   voidSpinLog,
 } from '@/lib/db';
 import { pushVoidToGoogleSheet } from '@/lib/sheets-sync';
-import { formatTaipeiDateTime } from '@/lib/time';
+import { formatTaipeiDateTime, getTaipeiDateKey } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,10 +26,22 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const campaignId = searchParams.get('campaignId') || undefined;
+    const dateRange = searchParams.get('dateRange') || 'all';
+    const prizeFilter = searchParams.get('prizeLabel') || '';
     const format = searchParams.get('format');
-    const limit = Math.min(1000, Math.max(10, Number(searchParams.get('limit') || 200)));
+    const limit = Math.min(1000, Math.max(10, Number(searchParams.get('limit') || 300)));
+    const todayTaipeiDate = getTaipeiDateKey();
 
-    const logs = await listAdminSpinLogs(campaignId, limit);
+    const rawLogs = await listAdminSpinLogs(campaignId, limit);
+    const logs = rawLogs.filter((l) => {
+      if (dateRange === 'today' && getTaipeiDateKey(l.createdAt) !== todayTaipeiDate) {
+        return false;
+      }
+      if (prizeFilter && l.prizeLabel !== prizeFilter) {
+        return false;
+      }
+      return true;
+    });
 
     if (format === 'csv') {
       const headers = [
@@ -63,24 +75,27 @@ export async function GET(request: Request) {
           .join(',')
       );
       const csv = `\uFEFF${headers.join(',')}\n${rows.join('\n')}`;
+      const suffix = dateRange === 'today' ? `-${todayTaipeiDate}` : '';
       return new Response(csv, {
         status: 200,
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="ridersity-spin-logs.csv"`,
+          'Content-Disposition': `attachment; filename="ridersity-spin-logs${suffix}.csv"`,
         },
       });
     }
 
     const otherCampaignsCount =
-      campaignId && logs.length === 0
+      campaignId && rawLogs.length === 0
         ? (await listAdminSpinLogs(undefined, 200)).length
         : 0;
 
     return NextResponse.json({
-      logs: logs.map((l) => ({
+      todayTaipeiDate,
+      logs: rawLogs.map((l) => ({
         ...l,
         formattedTime: formatTaipeiDateTime(l.createdAt),
+        taipeiDateKey: getTaipeiDateKey(l.createdAt),
       })),
       otherCampaignsCount,
     });

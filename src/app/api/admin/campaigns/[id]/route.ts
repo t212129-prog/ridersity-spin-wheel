@@ -4,10 +4,10 @@ import { isAdminAuthenticated } from '@/lib/auth';
 import {
   deleteCampaign,
   moveCampaignOrder,
-  toggleCampaignKioskActive,
+  setCampaignOperationalState,
   updateCampaign,
 } from '@/lib/db';
-import type { CampaignUpsertInput } from '@/lib/types';
+import type { CampaignStatus, CampaignUpsertInput } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,13 +48,41 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = (await request.json()) as {
-      action?: 'toggle_kiosk' | 'move_order';
+      action?: 'toggle_kiosk' | 'set_operational_state' | 'move_order';
       isActive?: boolean;
+      status?: CampaignStatus;
       direction?: -1 | 1;
     };
 
+    if (body.action === 'set_operational_state') {
+      const nextActive = Boolean(body.isActive);
+      const nextStatus: CampaignStatus =
+        body.status === 'active' ||
+        body.status === 'paused' ||
+        body.status === 'ended'
+          ? body.status
+          : nextActive
+            ? 'active'
+            : 'paused';
+      await setCampaignOperationalState(id, nextActive, nextStatus);
+      metric('admin.campaign_state_changed', 1, {
+        state: !nextActive ? 'unpublished' : nextStatus,
+        outcome: 'success',
+      });
+      return NextResponse.json({ ok: true, isActive: nextActive, status: nextStatus });
+    }
+
     if (body.action === 'toggle_kiosk') {
-      await toggleCampaignKioskActive(id, Boolean(body.isActive));
+      const nextActive = Boolean(body.isActive);
+      await setCampaignOperationalState(
+        id,
+        nextActive,
+        nextActive ? 'active' : 'paused'
+      );
+      metric('admin.campaign_state_changed', 1, {
+        state: nextActive ? 'active' : 'unpublished',
+        outcome: 'success',
+      });
       return NextResponse.json({ ok: true });
     }
 

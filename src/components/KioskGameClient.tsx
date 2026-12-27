@@ -36,6 +36,7 @@ import {
   KIOSK_PREVIEW_WINDOW_NAME,
   KIOSK_SYNC_CHANNEL,
   KIOSK_SYNC_STORAGE_KEY,
+  broadcastAdminFocusCampaign,
   focusOrOpenSiblingTab,
 } from '@/lib/version';
 import type {
@@ -108,12 +109,13 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
   // Dual switching modes:
   // 1) Top Fixed Tier Switcher Bar (always visible above wheel when >=2 tiers)
-  // 2) Full Entrance Tier Selection Overlay (shown initially + optionally after each redemption)
+  // 2) Full Entrance Tier Selection Overlay (controlled globally from Admin)
+  const globalAutoReturn = data.autoReturnToLobby ?? true;
   const [showTierLobby, setShowTierLobby] = useState<boolean>(
-    !previewSlug && (initialData.kioskCampaigns?.length ?? 0) >= 2
+    !previewSlug &&
+      (initialData.autoReturnToLobby ?? true) &&
+      (initialData.kioskCampaigns?.length ?? 0) >= 2
   );
-  const [returnToLobbyAfterWin, setReturnToLobbyAfterWin] = useState<boolean>(true);
-  const returnToLobbyRef = useRef<boolean>(true);
 
   const deviceTokenRef = useRef<string>('');
   const [showDeviceAuthModal, setShowDeviceAuthModal] = useState(false);
@@ -130,24 +132,6 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       window.name = previewSlug ? KIOSK_PREVIEW_WINDOW_NAME : KIOSK_MAIN_WINDOW_NAME;
     }
   }, [previewSlug]);
-
-  const handleOpenOrFocusAdmin = useCallback(
-    (e: React.MouseEvent<HTMLAnchorElement>) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
-        return;
-      }
-      const handled = focusOrOpenSiblingTab({
-        url: '/admin',
-        windowName: ADMIN_MAIN_WINDOW_NAME,
-        winRef: adminWinRef,
-        matchPathname: (pathname) => pathname.startsWith('/admin'),
-      });
-      if (handled) {
-        e.preventDefault();
-      }
-    },
-    []
-  );
 
   // Track initial app build/deployment version for zero-touch background auto-update
   const loadedVersionRef = useRef<string | undefined>(
@@ -237,34 +221,15 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
     if (previewSlug) return;
     try {
-      const savedAutoReturn = window.localStorage.getItem('rs_kiosk_auto_return');
       const savedTierId = window.localStorage.getItem('rs_kiosk_selected_tier');
-      const autoReturn = savedAutoReturn === null ? true : savedAutoReturn === 'true';
-
-      setReturnToLobbyAfterWin(autoReturn);
-      returnToLobbyRef.current = autoReturn;
-
       if (savedTierId && kioskList.some((c) => c.id === savedTierId)) {
         setSelectedCampaignId(savedTierId);
-      }
-      if (!autoReturn) {
-        setShowTierLobby(false);
       }
     } catch {
       // Ignore storage access errors
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewSlug]);
-
-  const handleToggleAutoReturn = (nextVal: boolean) => {
-    setReturnToLobbyAfterWin(nextVal);
-    returnToLobbyRef.current = nextVal;
-    try {
-      window.localStorage.setItem('rs_kiosk_auto_return', String(nextVal));
-    } catch {
-      // Ignore storage errors
-    }
-  };
 
   const [muted, setMuted] = useState(false);
   const [showRules, setShowRules] = useState(false);
@@ -290,6 +255,34 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     if (kioskList.length === 0) return null;
     return kioskList.find((c) => c.id === selectedCampaignId) ?? kioskList[0];
   }, [kioskList, selectedCampaignId]);
+
+  const adminTargetHref = useMemo(() => {
+    if (currentCampaign && (!hasMultiTiers || !showTierLobby)) {
+      return `/admin?campaignId=${encodeURIComponent(currentCampaign.id)}`;
+    }
+    return '/admin';
+  }, [currentCampaign, hasMultiTiers, showTierLobby]);
+
+  const handleOpenOrFocusAdmin = useCallback(
+    (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      if (currentCampaign && (!hasMultiTiers || !showTierLobby)) {
+        broadcastAdminFocusCampaign(currentCampaign.id);
+      }
+      const handled = focusOrOpenSiblingTab({
+        url: adminTargetHref,
+        windowName: ADMIN_MAIN_WINDOW_NAME,
+        winRef: adminWinRef,
+        matchPathname: (pathname) => pathname.startsWith('/admin'),
+      });
+      if (handled) {
+        e.preventDefault();
+      }
+    },
+    [adminTargetHref, currentCampaign, hasMultiTiers, showTierLobby]
+  );
 
   useEffect(() => {
     if (!data.historySync) return;
@@ -716,7 +709,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     if (!isPreviewMode) {
       refreshCampaign(undefined, true);
     }
-    if (hasMultiTiers && returnToLobbyRef.current && !wasRetry) {
+    if (hasMultiTiers && globalAutoReturn && !wasRetry) {
       setShowTierLobby(true);
     }
   };
@@ -967,7 +960,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           </button>
 
           <Link
-            href="/admin"
+            href={adminTargetHref}
             target={ADMIN_MAIN_WINDOW_NAME}
             onClick={handleOpenOrFocusAdmin}
             aria-label="管理後台"
@@ -1102,14 +1095,14 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 <li>點擊 <strong className="text-white">Create Database</strong> 並選擇 <strong className="text-white">Neon (Serverless Postgres)</strong></li>
                 <li>連結至此專案並 Redeploy 後，系統將自動建立資料表與預設騎士轉盤！</li>
               </ol>
-              <Link
-                href="/admin"
-                target={ADMIN_MAIN_WINDOW_NAME}
-                onClick={handleOpenOrFocusAdmin}
-                className="inline-flex items-center justify-center bg-gradient-to-b from-[#ff2938] to-[#c4000f] px-5 py-2.5 text-sm font-bold text-white shadow-lg transition whitespace-nowrap"
-              >
-                前往管理後台查看狀態
-              </Link>
+                  <Link
+                    href={adminTargetHref}
+                    target={ADMIN_MAIN_WINDOW_NAME}
+                    onClick={handleOpenOrFocusAdmin}
+                    className="inline-flex items-center justify-center bg-gradient-to-b from-[#ff2938] to-[#c4000f] px-5 py-2.5 text-sm font-bold text-white shadow-lg transition whitespace-nowrap"
+                  >
+                    前往管理後台查看狀態
+                  </Link>
             </div>
           </main>
         ) : !currentCampaign ? (
@@ -1132,7 +1125,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 目前尚無啟用中的抽獎活動
               </p>
               <Link
-                href="/admin"
+                href={adminTargetHref}
                 target={ADMIN_MAIN_WINDOW_NAME}
                 onClick={handleOpenOrFocusAdmin}
                 className={`inline-flex items-center justify-center px-5 py-2.5 text-sm font-black shadow-lg whitespace-nowrap ${
@@ -1420,79 +1413,6 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         </button>
                       );
                     })}
-                  </div>
-
-                  {/* Post-Redemption Return Preference Toggle */}
-                  <div className="mt-4 sm:mt-6 flex items-center justify-center pb-2">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={returnToLobbyAfterWin}
-                      onClick={() => handleToggleAutoReturn(!returnToLobbyAfterWin)}
-                      className={`max-w-full inline-flex items-center gap-2.5 sm:gap-3 ${
-                        activeTheme.id === 'classic'
-                          ? 'rounded-lg'
-                          : 'rounded-2xl sm:rounded-full backdrop-blur-md'
-                      } border px-3.5 sm:px-4 py-2 sm:py-2.5 text-[11px] sm:text-xs font-bold transition cursor-pointer select-none text-left ${
-                        activeTheme.id === 'classic'
-                          ? returnToLobbyAfterWin
-                            ? 'bg-black/65 text-[#f2efe9]'
-                            : 'border-[#3a3935] bg-[#141413] text-[#b8b4aa] hover:border-[#57554f]'
-                          : ''
-                      }`}
-                      style={
-                        activeTheme.id === 'classic'
-                          ? returnToLobbyAfterWin
-                            ? { borderColor: activeTheme.accent.main }
-                            : undefined
-                          : activeTheme.isLightPage
-                            ? {
-                                background: 'rgba(255, 255, 255, 0.88)',
-                                color: activeTheme.stage.textPrimary,
-                                borderColor: returnToLobbyAfterWin
-                                  ? activeTheme.accent.main
-                                  : 'rgba(255, 255, 255, 0.95)',
-                                boxShadow: '0 8px 24px rgba(0,0,0,0.1)',
-                              }
-                            : {
-                                background: activeTheme.isFlatPoster
-                                  ? 'rgba(74, 14, 19, 0.92)'
-                                  : 'rgba(14, 16, 32, 0.78)',
-                                color: activeTheme.stage.textPrimary,
-                                borderColor: returnToLobbyAfterWin
-                                  ? activeTheme.panel.borderColor
-                                  : 'rgba(255, 255, 255, 0.22)',
-                                boxShadow: '0 10px 28px rgba(0,0,0,0.35)',
-                              }
-                      }
-                    >
-                      <span
-                        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-                        style={{
-                          backgroundColor: returnToLobbyAfterWin
-                            ? activeTheme.accent.main
-                            : activeTheme.isLightPage
-                              ? 'rgba(0,0,0,0.2)'
-                              : '#343330',
-                        }}
-                      >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                            returnToLobbyAfterWin ? 'translate-x-[18px]' : 'translate-x-[3px]'
-                          }`}
-                        />
-                      </span>
-                      <span className="sm:hidden">
-                        {returnToLobbyAfterWin
-                          ? '每次核銷後：自動回滿額選單'
-                          : '每次核銷後：停留於當前轉盤'}
-                      </span>
-                      <span className="hidden sm:inline">
-                        {returnToLobbyAfterWin
-                          ? '每次核銷後：自動回到此滿額級距選單'
-                          : '每次核銷後：停留在當前轉盤，不自動回選單'}
-                      </span>
-                    </button>
                   </div>
                 </div>
               </div>

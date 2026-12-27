@@ -11,10 +11,12 @@ import {
   verifyAdminPassword,
 } from '@/lib/auth';
 import {
+  getAutoReturnToLobby,
   getLobbyThemeSetting,
   getRequireDeviceAuth,
   isValidLobbyThemeSetting,
   setAllCampaignsThemeId,
+  setAutoReturnToLobby,
   setLobbyThemeSetting,
   setRequireDeviceAuth,
   setStoredAdminPasswordHash,
@@ -27,14 +29,16 @@ export async function GET(request: Request) {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: '未授權存取' }, { status: 401 });
   }
-  const [requireDeviceAuth, deviceAuthorized, lobbyThemeSetting] =
+  const [requireDeviceAuth, autoReturnToLobby, deviceAuthorized, lobbyThemeSetting] =
     await Promise.all([
       getRequireDeviceAuth(),
+      getAutoReturnToLobby(),
       isKioskDeviceAuthorized(request.headers.get('x-kiosk-token')),
       getLobbyThemeSetting(),
     ]);
   return NextResponse.json({
     requireDeviceAuth,
+    autoReturnToLobby,
     deviceAuthorized,
     lobbyThemeSetting,
   });
@@ -47,6 +51,7 @@ export async function PUT(request: Request) {
   try {
     const body = (await request.json()) as {
       requireDeviceAuth?: boolean;
+      autoReturnToLobby?: boolean;
       authorizeCurrentDevice?: boolean;
       revokeCurrentDevice?: boolean;
       currentPassword?: string;
@@ -55,6 +60,18 @@ export async function PUT(request: Request) {
       syncSliceColors?: boolean;
       lobbyThemeSetting?: string;
     };
+
+    if (typeof body.autoReturnToLobby === 'boolean') {
+      await setAutoReturnToLobby(body.autoReturnToLobby);
+      metric('admin.settings_updated', 1, {
+        setting: 'auto_return_lobby',
+        outcome: 'success',
+      });
+      return NextResponse.json({
+        ok: true,
+        autoReturnToLobby: body.autoReturnToLobby,
+      });
+    }
 
     // Handle Explicit Entrance Lobby Theme Setting ('auto' or manual ThemeId)
     if (typeof body.lobbyThemeSetting === 'string') {
@@ -156,6 +173,10 @@ export async function PUT(request: Request) {
 
     if (typeof body.requireDeviceAuth === 'boolean') {
       await setRequireDeviceAuth(body.requireDeviceAuth);
+      metric('admin.settings_updated', 1, {
+        setting: 'require_device_auth',
+        outcome: 'success',
+      });
     }
 
     const requireDeviceAuth = await getRequireDeviceAuth();

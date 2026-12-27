@@ -2,6 +2,7 @@ import React from 'react';
 import { AdminDashboardClient } from '@/components/AdminDashboardClient';
 import { isAdminAuthenticated, isKioskDeviceAuthorized } from '@/lib/auth';
 import {
+  getAutoReturnToLobby,
   getLobbyThemeSetting,
   getRequireDeviceAuth,
   getStorageMode,
@@ -11,20 +12,32 @@ import type { LobbyThemeSetting } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminPage() {
-  const [authenticated, deviceAuthorized] = await Promise.all([
-    isAdminAuthenticated(),
-    isKioskDeviceAuthorized(),
-  ]);
+interface AdminPageProps {
+  searchParams: Promise<{ campaignId?: string | string[] }>;
+}
+
+export default async function AdminPage({ searchParams }: AdminPageProps) {
+  const [resolvedSearchParams, authenticated, deviceAuthorized] =
+    await Promise.all([
+      searchParams,
+      isAdminAuthenticated(),
+      isKioskDeviceAuthorized(),
+    ]);
+  const rawCampParam = resolvedSearchParams?.campaignId;
+  const requestedCampaignId = Array.isArray(rawCampParam)
+    ? rawCampParam[0]
+    : rawCampParam;
+
   const storageMode = getStorageMode();
-  const [campaigns, requireDeviceAuth, lobbyThemeSetting] =
+  const [campaigns, requireDeviceAuth, autoReturnToLobby, lobbyThemeSetting] =
     authenticated && storageMode !== 'unconfigured-vercel'
       ? await Promise.all([
           listAllCampaigns(),
           getRequireDeviceAuth(),
+          getAutoReturnToLobby(),
           getLobbyThemeSetting(),
         ])
-      : [[], true, 'auto' as LobbyThemeSetting];
+      : [[], true, true, 'auto' as LobbyThemeSetting];
 
   return (
     <AdminDashboardClient
@@ -32,8 +45,10 @@ export default async function AdminPage() {
       initialCampaigns={campaigns}
       storageMode={storageMode}
       initialRequireDeviceAuth={requireDeviceAuth}
+      initialAutoReturnToLobby={autoReturnToLobby}
       initialDeviceAuthorized={deviceAuthorized}
       initialLobbyThemeSetting={lobbyThemeSetting}
+      initialSelectedCampaignId={requestedCampaignId}
     />
   );
 }
