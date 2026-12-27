@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { splitMotorsportTokens } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
+import { RIDERSITY_BRAND_RED, RIDERSITY_WING_PATH } from './RidersityLogo';
 import { soundEngine } from '@/lib/sound';
 import { getThemeConfig, type ThemeConfig } from '@/lib/themes';
 import type { PrizeIconKey, ThemeId } from '@/lib/types';
@@ -896,11 +897,8 @@ export function PartialArcWheel({
           <circle cx="0" cy="0" r="56" fill="#0e0e0d" stroke={`url(#${idPrefix}_goldAnod)`} strokeWidth="2.6" />
           <circle cx="0" cy="0" r="47" fill="#181816" stroke="#3b3a36" strokeWidth="1.2" strokeDasharray="6 4" />
 
-          <g transform="translate(-18, -14.5) scale(0.78)">
-            <polygon points="16,6 42,6 38,11 12,11" fill="#ff1e2d" />
-            <polygon points="12,14 36,14 32,19 8,19" fill="#e60012" />
-            <polygon points="8,22 30,22 26,27 4,27" fill="#f2efe9" />
-            <polygon points="4,30 22,30 18,35 0,35" fill="#cfccc4" />
+          <g transform="translate(-19.4, -21.6) scale(0.18)">
+            <path d={RIDERSITY_WING_PATH} fill={RIDERSITY_BRAND_RED} />
           </g>
         </g>
 

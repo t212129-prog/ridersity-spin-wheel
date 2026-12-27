@@ -803,7 +803,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       >
         <div className="flex items-stretch min-w-0">
           <div
-            className="px-2.5 sm:px-5 flex items-center border-r shrink-0"
+            className="px-3 sm:px-5 flex items-center border-r shrink-0"
             style={{
               borderColor:
                 activeTheme.id === 'classic'
@@ -811,19 +811,18 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   : 'rgba(255, 255, 255, 0.18)',
             }}
           >
-            {activeTheme.id === 'lunar-gold' || activeTheme.id === 'valentine-rose' ? (
-              <span className="inline-flex items-center rounded-lg bg-black/35 border border-white/20 px-2 sm:px-2.5 py-0.5 sm:py-1 shadow-inner">
-                <RidersityLogo
-                  height={22}
-                  className="[&_img]:!h-[17px] sm:[&_img]:!h-[22px]"
-                />
-              </span>
-            ) : (
-              <RidersityLogo
-                height={26}
-                className="[&_img]:!h-[19px] sm:[&_img]:!h-[26px]"
-              />
-            )}
+            <RidersityLogo
+              height={30}
+              tone={
+                activeTheme.id === 'lunar-gold' ||
+                activeTheme.id === 'valentine-rose' ||
+                activeTheme.id === 'winter-alpine' ||
+                activeTheme.id === 'summer-apex'
+                  ? 'mono-white'
+                  : 'on-dark'
+              }
+              className="[&_svg]:!h-[23px] sm:[&_svg]:!h-[30px]"
+            />
           </div>
 
           <div

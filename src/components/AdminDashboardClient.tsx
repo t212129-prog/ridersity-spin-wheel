@@ -1427,10 +1427,12 @@ export function AdminDashboardClient({
         </button>
 
         <div className="w-full max-w-sm rounded-2xl border border-adm-line bg-adm-card p-7 shadow-xl">
-          <div className="flex justify-center mb-6">
-            <div className={isLight ? 'rounded-lg bg-[#161514] px-3 py-2 inline-flex' : 'inline-flex'}>
-              <RidersityLogo height={28} />
-            </div>
+          <div className="flex justify-center mb-5">
+            <RidersityLogo
+              variant="stacked"
+              height={84}
+              tone={isLight ? 'on-light' : 'on-dark'}
+            />
           </div>
           <div className="flex items-center justify-center gap-2 text-sm font-bold text-adm-fg mb-5">
             <Lock className="w-4 h-4 text-adm-red shrink-0" />

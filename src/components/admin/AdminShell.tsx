@@ -61,9 +61,10 @@ export function AdminShell({
         <div className="space-y-6">
           <div className="flex items-center gap-2.5 px-1.5 pt-1 min-w-0">
             <div className="min-w-0 flex flex-col">
-              <div className={isLight ? 'rounded-md bg-[#161514] px-2 py-1 inline-flex w-fit' : 'inline-flex w-fit'}>
-                <RidersityLogo height={20} />
-              </div>
+              <RidersityLogo
+                height={34}
+                tone={isLight ? 'on-light' : 'on-dark'}
+              />
               <span className="text-[11px] font-medium text-adm-muted mt-1.5 whitespace-nowrap">
                 轉盤管理後台
               </span>
@@ -128,9 +129,10 @@ export function AdminShell({
       {/* Mobile Thin Top Bar (< 768px) */}
       <header className="md:hidden sticky top-0 z-30 h-12 bg-adm-side/95 backdrop-blur border-b border-adm-line px-3 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className={isLight ? 'rounded bg-[#161514] px-1.5 py-0.5 inline-flex shrink-0' : 'inline-flex shrink-0'}>
-            <RidersityLogo height={18} />
-          </div>
+          <RidersityLogo
+            height={24}
+            tone={isLight ? 'on-light' : 'on-dark'}
+          />
           <span className="text-xs font-bold text-adm-muted truncate">轉盤後台</span>
         </div>
 
