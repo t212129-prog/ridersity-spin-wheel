@@ -1018,16 +1018,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               activeTheme.id === 'classic'
                 ? activeTheme.stage.headerBorder
                 : activeTheme.isLightPage
-                  ? 'rgba(255, 255, 255, 0.75)'
+                  ? 'rgba(255, 255, 255, 0.78)'
                   : 'rgba(255, 255, 255, 0.14)',
             boxShadow:
               activeTheme.id === 'classic'
-                ? '0 8px 20px rgba(0,0,0,0.45)'
-                : '0 8px 24px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.35)',
+                ? '0 6px 16px rgba(0,0,0,0.4)'
+                : '0 4px 16px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.35)',
           }}
         >
-          <div className="max-w-2xl mx-auto overflow-x-auto">
-            <div className="w-fit min-w-full flex items-center justify-center gap-1.5 sm:gap-2.5 py-0.5">
+          <div className="max-w-2xl mx-auto overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -my-1 py-1.5 px-1.5">
+            <div className="w-fit min-w-full flex items-center justify-center gap-1.5 sm:gap-2.5">
               {kioskList.map((tier, idx) => {
                 const active = tier.id === currentCampaign?.id && !showTierLobby;
                 const tierTheme = getThemeConfig(tier.themeId);
@@ -1042,19 +1042,31 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     } px-2.5 sm:px-3 py-1 sm:py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap border`}
                     style={
                       active
-                        ? {
-                            background: tierTheme.button.gradient,
-                            color: tierTheme.button.textColor,
-                            borderColor: 'rgba(255,255,255,0.65)',
-                            boxShadow: `0 3px 0 ${tierTheme.button.ledge}, 0 8px 18px ${tierTheme.button.glow}, inset 0 1px 0 rgba(255,255,255,0.55)`,
-                          }
+                        ? activeTheme.isLightPage
+                          ? {
+                              background: tierTheme.button.gradient,
+                              color: tierTheme.button.textColor,
+                              borderColor: 'rgba(255, 255, 255, 0.75)',
+                              boxShadow:
+                                '0 2px 6px rgba(120, 45, 10, 0.16), 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65)',
+                            }
+                          : {
+                              background: tierTheme.button.gradient,
+                              color: tierTheme.button.textColor,
+                              borderColor:
+                                tierTheme.id === 'classic'
+                                  ? 'rgba(255, 140, 148, 0.45)'
+                                  : 'rgba(255, 255, 255, 0.35)',
+                              boxShadow:
+                                '0 3px 8px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.38)',
+                            }
                         : activeTheme.isLightPage
                           ? {
-                              background: 'rgba(255,255,255,0.88)',
+                              background: 'rgba(255, 255, 255, 0.84)',
                               color: activeTheme.stage.textPrimary,
-                              borderColor: 'rgba(255,255,255,0.95)',
+                              borderColor: 'rgba(130, 80, 45, 0.14)',
                               boxShadow:
-                                '0 3px 0 rgba(0,0,0,0.08), 0 6px 14px rgba(0,0,0,0.06)',
+                                '0 1px 3px rgba(0, 0, 0, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
                             }
                           : {
                               background:
@@ -1063,7 +1075,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                                   : 'rgba(20, 20, 30, 0.72)',
                               color: activeTheme.stage.textPrimary,
                               borderColor: activeTheme.panel.borderColor,
-                              boxShadow: '0 3px 0 rgba(0,0,0,0.35)',
+                              boxShadow:
+                                '0 1px 4px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
                             }
                     }
                   >
