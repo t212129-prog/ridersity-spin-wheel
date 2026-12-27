@@ -1540,7 +1540,8 @@ export function AdminDashboardClient({
       {section === 'campaigns' && (
         <div className="flex-1 flex flex-col lg:flex-row min-h-0">
           {/* Desktop inner campaign list (>= 1024px) */}
-          <aside className="hidden lg:flex lg:w-[220px] lg:shrink-0 border-r border-adm-line bg-adm-side/60 p-3 flex-col gap-2">
+          <aside className="hidden lg:block lg:w-[220px] lg:shrink-0 border-r border-adm-line bg-adm-side/60">
+            <div className="sticky top-0 max-h-dvh overflow-y-auto p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 px-1 pb-1">
               <span className="text-xs font-semibold text-adm-muted whitespace-nowrap">
                 檔期清單 ({campaigns.length})
@@ -1641,6 +1642,7 @@ export function AdminDashboardClient({
                 );
               })}
             </div>
+            </div>
           </aside>
 
           {/* Mobile / Tablet horizontal campaign pill bar (< 1024px) */}
@@ -1700,7 +1702,7 @@ export function AdminDashboardClient({
           ) : (
             <div className="flex-1 flex flex-col min-w-0">
               {/* Sticky Action Bar */}
-              <div className="sticky top-12 md:top-0 z-20 border-b border-adm-line bg-adm-card/95 backdrop-blur px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="sticky top-12 md:top-0 z-20 border-b border-adm-line bg-adm-card px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                 <div className="flex items-center justify-between gap-2 min-w-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
@@ -1950,7 +1952,7 @@ export function AdminDashboardClient({
                 </section>
 
                 {/* ② 獎品與機率 */}
-                <section className="rounded-2xl border border-adm-line bg-adm-card p-4 sm:p-5 space-y-3.5">
+                <section className="@container rounded-2xl border border-adm-line bg-adm-card p-4 sm:p-5 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-adm-red/18 text-xs font-bold text-adm-danger shrink-0">
@@ -1991,16 +1993,16 @@ export function AdminDashboardClient({
                       </span>
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-adm-line bg-adm-sunken px-3.5 py-2.5 text-xs text-adm-fg2 flex flex-wrap items-center gap-1.5">
-                      <span>
+                    <div className="rounded-xl border border-adm-line bg-adm-sunken px-3.5 py-2.5 text-xs text-adm-fg2 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                      <span className="whitespace-nowrap">
                         非保底合計{' '}
                         <strong className="font-mono text-adm-fg">
                           {formatPct(percentStats.othersSum)}%
                         </strong>
                       </span>
-                      <span className="text-adm-subtle">·</span>
+                      <span className="hidden @md:inline text-adm-subtle">·</span>
                       {fallbackPrize ? (
-                        <span>
+                        <span className="whitespace-nowrap">
                           剩下{' '}
                           <strong className="font-mono text-adm-ok">
                             {formatPct(percentStats.fallbackPct)}%
@@ -2016,7 +2018,7 @@ export function AdminDashboardClient({
                   )}
 
                   {/* Desktop column header */}
-                  <div className="hidden sm:flex items-center gap-3 px-3 text-xs text-adm-subtle">
+                  <div className="hidden @2xl:flex items-center gap-3 px-3 text-xs text-adm-subtle">
                     <span className="flex-1 min-w-0">獎項</span>
                     <span className="w-[88px] text-right">機率 %</span>
                     <span className="w-[68px] text-center">保底</span>
@@ -2055,9 +2057,9 @@ export function AdminDashboardClient({
                           }`}
                         >
                           {/* Row summary */}
-                          <div className="p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
-                            {/* Left: Icon + Name + Role Badge */}
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="p-3 flex flex-wrap items-center gap-x-3 gap-y-2.5">
+                            {/* A: Icon + Name + Role Badge */}
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[160px]">
                               <span
                                 className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center border border-adm-line-strong shadow-inner"
                                 style={{ backgroundColor: prize.color }}
@@ -2092,10 +2094,10 @@ export function AdminDashboardClient({
                               </div>
                             </div>
 
-                            {/* Right controls */}
-                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-2 sm:gap-3 pt-2 sm:pt-0 border-t border-adm-line sm:border-t-0 shrink-0">
+                            {/* B: Controls */}
+                            <div className="order-3 @2xl:order-none w-full @2xl:w-auto flex flex-wrap @2xl:flex-nowrap items-center justify-between @2xl:justify-end gap-x-3 gap-y-2 pt-2 @2xl:pt-0 border-t border-adm-line @2xl:border-t-0">
                               {/* Direct % input OR read-only fallback % */}
-                              <div className="w-[88px] flex justify-end shrink-0">
+                              <div className="w-[84px] @2xl:w-[88px] flex justify-end shrink-0">
                                 {isFallback ? (
                                   <div className="h-8 w-full inline-flex items-center justify-end gap-0.5 rounded-lg border border-adm-ok/40 bg-adm-ok/12 px-2.5 text-xs font-mono font-bold text-adm-ok whitespace-nowrap">
                                     <span>{formatPct(percentStats.fallbackPct)}</span>
@@ -2128,7 +2130,7 @@ export function AdminDashboardClient({
                               </div>
 
                               {/* Fallback radio (only for normal prizes) */}
-                              <div className="w-[68px] flex items-center justify-center shrink-0">
+                              <div className="w-auto @2xl:w-[68px] flex items-center justify-center shrink-0">
                                 {canBeFallback ? (
                                   <button
                                     type="button"
@@ -2158,7 +2160,7 @@ export function AdminDashboardClient({
                               </div>
 
                               {/* Stock summary + quick refill */}
-                              <div className="w-[116px] flex items-center justify-end gap-1.5 shrink-0">
+                              <div className="w-auto @2xl:w-[116px] flex items-center justify-end gap-1.5 shrink-0">
                                 {prize.isUnlimited ? (
                                   <span className="text-xs text-adm-muted whitespace-nowrap">
                                     無限
@@ -2186,29 +2188,29 @@ export function AdminDashboardClient({
                                   </>
                                 )}
                               </div>
-
-                              {/* Expand button */}
-                              <button
-                                type="button"
-                                aria-label="展開獎項明細設定"
-                                onClick={() =>
-                                  setExpandedPrizeIdx(expanded ? null : idx)
-                                }
-                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-adm-line-strong bg-adm-card hover:bg-adm-hover text-adm-muted hover:text-adm-fg shrink-0 cursor-pointer"
-                              >
-                                <ChevronDown
-                                  className={`w-4 h-4 transition-transform ${
-                                    expanded ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </button>
                             </div>
+
+                            {/* C: Expand button */}
+                            <button
+                              type="button"
+                              aria-label="展開獎項明細設定"
+                              onClick={() =>
+                                setExpandedPrizeIdx(expanded ? null : idx)
+                              }
+                              className="order-2 @2xl:order-none h-8 w-8 inline-flex items-center justify-center rounded-lg border border-adm-line-strong bg-adm-card hover:bg-adm-hover text-adm-muted hover:text-adm-fg shrink-0 cursor-pointer"
+                            >
+                              <ChevronDown
+                                className={`w-4 h-4 transition-transform ${
+                                  expanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
                           </div>
 
                           {/* Expanded detail drawer */}
                           {expanded && (
                             <div className="border-t border-adm-line bg-adm-card/70 p-4 rounded-b-xl space-y-4">
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div className="grid grid-cols-1 @md:grid-cols-2 gap-3">
                                 <label className="block space-y-1">
                                   <span className="text-xs font-medium text-adm-muted">
                                     輪盤顯示短字
@@ -2241,7 +2243,7 @@ export function AdminDashboardClient({
                                 </label>
                               </div>
 
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+                              <div className="grid grid-cols-1 @md:grid-cols-2 gap-3 items-start">
                                 <div className="space-y-1">
                                   <span className="block text-xs font-medium text-adm-muted">
                                     圖示選擇
@@ -2264,7 +2266,7 @@ export function AdminDashboardClient({
                                   />
                                 </div>
 
-                                <div className="space-y-1 sm:col-span-2 lg:col-span-2">
+                                <div className="space-y-1">
                                   <span className="block text-xs font-medium text-adm-muted">
                                     庫存上限
                                   </span>
@@ -2372,103 +2374,112 @@ export function AdminDashboardClient({
                                     </p>
                                   )}
                                 </div>
+                              </div>
 
-                                <button
-                                  type="button"
-                                  disabled={isRetry}
-                                  onClick={() =>
-                                    updatePrizeField(
-                                      idx,
-                                      'isJackpot',
-                                      !prize.isJackpot
-                                    )
-                                  }
-                                  className={`h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed ${
-                                    prize.isJackpot
-                                      ? 'border-adm-warn/50 bg-adm-warn/15 text-adm-warn'
-                                      : 'border-adm-line-strong bg-adm-raised text-adm-fg2 hover:bg-adm-hover'
-                                  }`}
-                                >
-                                  <Crown className="w-3.5 h-3.5 shrink-0" />
-                                  <span>{prize.isJackpot ? '已設為大獎' : '設為大獎'}</span>
-                                </button>
+                              <div className="space-y-1">
+                                <span className="block text-xs font-medium text-adm-muted">
+                                  獎項屬性
+                                </span>
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={isRetry}
+                                    onClick={() =>
+                                      updatePrizeField(
+                                        idx,
+                                        'isJackpot',
+                                        !prize.isJackpot
+                                      )
+                                    }
+                                    className={`h-9 flex-1 @md:flex-none min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                                      prize.isJackpot
+                                        ? 'border-adm-warn/50 bg-adm-warn/15 text-adm-warn'
+                                        : 'border-adm-line-strong bg-adm-raised text-adm-fg2 hover:bg-adm-hover'
+                                    }`}
+                                  >
+                                    <Crown className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{prize.isJackpot ? '已設為大獎' : '設為大獎'}</span>
+                                  </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updatePrizeField(
-                                      idx,
-                                      'showInTicker',
-                                      !prize.showInTicker
-                                    )
-                                  }
-                                  className={`h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
-                                    prize.showInTicker
-                                      ? 'border-adm-ok/40 bg-adm-ok/15 text-adm-ok'
-                                      : 'border-adm-line-strong bg-adm-raised text-adm-muted hover:bg-adm-hover'
-                                  }`}
-                                >
-                                  <span>
-                                    {prize.showInTicker ? '顯示於榜單：開' : '顯示於榜單：關'}
-                                  </span>
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updatePrizeField(
+                                        idx,
+                                        'showInTicker',
+                                        !prize.showInTicker
+                                      )
+                                    }
+                                    className={`h-9 flex-1 @md:flex-none min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
+                                      prize.showInTicker
+                                        ? 'border-adm-ok/40 bg-adm-ok/15 text-adm-ok'
+                                        : 'border-adm-line-strong bg-adm-raised text-adm-muted hover:bg-adm-hover'
+                                    }`}
+                                  >
+                                    <span>
+                                      {prize.showInTicker ? '顯示於榜單：開' : '顯示於榜單：關'}
+                                    </span>
+                                  </button>
+                                </div>
                               </div>
 
                               {/* Swatches + Row Actions */}
                               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-adm-line">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-xs text-adm-muted mr-1 whitespace-nowrap">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className="text-xs text-adm-muted whitespace-nowrap shrink-0 pt-1">
                                     扇形配色
                                   </span>
-                                  {mergedColorSwatches.map((swatch) => {
-                                    const picked =
-                                      prize.color.toLowerCase() ===
-                                      swatch.bg.toLowerCase();
-                                    return (
-                                      <button
-                                        key={swatch.bg}
-                                        type="button"
-                                        title={swatch.name}
-                                        onClick={() => {
-                                          updatePrizeField(idx, 'color', swatch.bg);
+                                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                    {mergedColorSwatches.map((swatch) => {
+                                      const picked =
+                                        prize.color.toLowerCase() ===
+                                        swatch.bg.toLowerCase();
+                                      return (
+                                        <button
+                                          key={swatch.bg}
+                                          type="button"
+                                          title={swatch.name}
+                                          onClick={() => {
+                                            updatePrizeField(idx, 'color', swatch.bg);
+                                            updatePrizeField(
+                                              idx,
+                                              'textColor',
+                                              swatch.text
+                                            );
+                                          }}
+                                          className={`w-6 h-6 rounded-full border-2 cursor-pointer transition ${
+                                            picked
+                                              ? 'border-adm-red scale-110'
+                                              : 'border-adm-line-strong'
+                                          }`}
+                                          style={{ backgroundColor: swatch.bg }}
+                                        />
+                                      );
+                                    })}
+                                    <label
+                                      title="自訂色碼"
+                                      className="w-6 h-6 rounded-full border border-adm-line-strong overflow-hidden cursor-pointer relative shrink-0"
+                                      style={{ backgroundColor: prize.color }}
+                                    >
+                                      <input
+                                        type="color"
+                                        value={prize.color}
+                                        onChange={(e) => {
+                                          const c = e.target.value;
+                                          updatePrizeField(idx, 'color', c);
                                           updatePrizeField(
                                             idx,
                                             'textColor',
-                                            swatch.text
+                                            pickContrastTextColor(c)
                                           );
                                         }}
-                                        className={`w-6 h-6 rounded-full border-2 cursor-pointer transition ${
-                                          picked
-                                            ? 'border-adm-red scale-110'
-                                            : 'border-adm-line-strong'
-                                        }`}
-                                        style={{ backgroundColor: swatch.bg }}
+                                        className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
                                       />
-                                    );
-                                  })}
-                                  <label
-                                    title="自訂色碼"
-                                    className="w-6 h-6 rounded-full border border-adm-line-strong overflow-hidden cursor-pointer relative shrink-0"
-                                    style={{ backgroundColor: prize.color }}
-                                  >
-                                    <input
-                                      type="color"
-                                      value={prize.color}
-                                      onChange={(e) => {
-                                        const c = e.target.value;
-                                        updatePrizeField(idx, 'color', c);
-                                        updatePrizeField(
-                                          idx,
-                                          'textColor',
-                                          pickContrastTextColor(c)
-                                        );
-                                      }}
-                                      className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
-                                    />
-                                  </label>
+                                    </label>
+                                  </div>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 flex-wrap">
+                                <div className="flex items-center gap-1.5 flex-wrap ml-auto">
                                   <button
                                     type="button"
                                     disabled={idx === 0}
