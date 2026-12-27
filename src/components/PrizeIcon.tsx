@@ -17,18 +17,18 @@ export const PRIZE_ICON_OPTIONS: Array<{ key: PrizeIconKey; label: string }> = [
 ];
 
 export const PRIZE_3D_ASSET_MAP: Record<PrizeIconKey, string> = {
-  helmet: '/prizes/helmet.webp',
-  gloves: '/prizes/gloves.webp',
-  jacket: '/prizes/jacket.webp',
-  intercom: '/prizes/intercom.webp',
-  coupon: '/prizes/coupon.webp',
-  cash: '/prizes/cash.webp',
-  gift: '/prizes/gift.webp',
-  trophy: '/prizes/trophy.webp',
-  star: '/prizes/star.webp',
-  sparkles: '/prizes/sparkles.webp',
-  retry: '/prizes/retry.webp',
-  shield: '/prizes/shield.webp',
+  helmet: '/prizes/helmet.webp?v=2',
+  gloves: '/prizes/gloves.webp?v=2',
+  jacket: '/prizes/jacket.webp?v=2',
+  intercom: '/prizes/intercom.webp?v=2',
+  coupon: '/prizes/coupon.webp?v=2',
+  cash: '/prizes/cash.webp?v=2',
+  gift: '/prizes/gift.webp?v=2',
+  trophy: '/prizes/trophy.webp?v=2',
+  star: '/prizes/star.webp?v=2',
+  sparkles: '/prizes/sparkles.webp?v=2',
+  retry: '/prizes/retry.webp?v=2',
+  shield: '/prizes/shield.webp?v=2',
 };
 
 export function getPrize3DAssetUrl(iconKey: PrizeIconKey): string {
