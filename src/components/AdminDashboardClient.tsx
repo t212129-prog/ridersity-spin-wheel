@@ -2241,7 +2241,7 @@ export function AdminDashboardClient({
                                 </label>
                               </div>
 
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
                                 <div className="space-y-1">
                                   <span className="block text-xs font-medium text-adm-muted">
                                     圖示選擇
@@ -2264,30 +2264,59 @@ export function AdminDashboardClient({
                                   />
                                 </div>
 
-                                <div className="space-y-1">
+                                <div className="space-y-1 sm:col-span-2 lg:col-span-2">
                                   <span className="block text-xs font-medium text-adm-muted">
                                     庫存上限
                                   </span>
-                                  <div className="flex items-center gap-1.5">
+                                  <div
+                                    role="tablist"
+                                    aria-label="庫存上限類型"
+                                    className="grid grid-cols-2 w-full rounded-lg border border-adm-line-strong bg-adm-sunken p-0.5 h-9"
+                                  >
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        updatePrizeField(
-                                          idx,
-                                          'isUnlimited',
-                                          !prize.isUnlimited
-                                        )
-                                      }
-                                      className={`h-9 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
-                                        prize.isUnlimited
-                                          ? 'border-adm-ok/40 bg-adm-ok/15 text-adm-ok'
-                                          : 'border-adm-line-strong bg-adm-raised text-adm-fg2'
+                                      role="tab"
+                                      aria-selected={!prize.isUnlimited}
+                                      onClick={() => {
+                                        if (!prize.isUnlimited) return;
+                                        updatePrizeField(idx, 'isUnlimited', false);
+                                        if (prize.totalQty >= 999) {
+                                          updatePrizeField(idx, 'totalQty', 10);
+                                          updatePrizeField(idx, 'remainingQty', 10);
+                                        }
+                                      }}
+                                      className={`rounded-md text-xs transition cursor-pointer whitespace-nowrap ${
+                                        !prize.isUnlimited
+                                          ? 'bg-adm-card text-adm-fg font-bold shadow-sm border border-adm-line-strong'
+                                          : 'text-adm-muted hover:text-adm-fg border border-transparent'
                                       }`}
                                     >
-                                      {prize.isUnlimited ? '無限量' : '限量'}
+                                      限量
                                     </button>
-                                    {!prize.isUnlimited && (
-                                      <div className="flex items-center gap-1 flex-1 min-w-0">
+                                    <button
+                                      type="button"
+                                      role="tab"
+                                      aria-selected={prize.isUnlimited}
+                                      onClick={() => {
+                                        if (prize.isUnlimited) return;
+                                        updatePrizeField(idx, 'isUnlimited', true);
+                                      }}
+                                      className={`rounded-md text-xs transition cursor-pointer whitespace-nowrap ${
+                                        prize.isUnlimited
+                                          ? 'bg-adm-card text-adm-fg font-bold shadow-sm border border-adm-line-strong'
+                                          : 'text-adm-muted hover:text-adm-fg border border-transparent'
+                                      }`}
+                                    >
+                                      不限量
+                                    </button>
+                                  </div>
+
+                                  {!prize.isUnlimited ? (
+                                    <div className="mt-2 flex items-center gap-2">
+                                      <label className="flex items-center gap-1.5 flex-1 min-w-0">
+                                        <span className="text-[11px] text-adm-muted whitespace-nowrap shrink-0">
+                                          剩餘
+                                        </span>
                                         <NumericDraftInput
                                           value={prize.remainingQty}
                                           min={0}
@@ -2307,8 +2336,13 @@ export function AdminDashboardClient({
                                           }
                                           className="h-9 w-full min-w-0 rounded-lg border border-adm-line-strong bg-adm-sunken px-2 text-center text-xs font-mono text-adm-fg focus:border-adm-red focus:outline-none"
                                         />
-                                        <span className="text-xs text-adm-subtle">
-                                          /
+                                      </label>
+                                      <span className="text-xs text-adm-subtle shrink-0">
+                                        /
+                                      </span>
+                                      <label className="flex items-center gap-1.5 flex-1 min-w-0">
+                                        <span className="text-[11px] text-adm-muted whitespace-nowrap shrink-0">
+                                          總量
                                         </span>
                                         <NumericDraftInput
                                           value={prize.totalQty}
@@ -2330,9 +2364,13 @@ export function AdminDashboardClient({
                                           }
                                           className="h-9 w-full min-w-0 rounded-lg border border-adm-line-strong bg-adm-sunken px-2 text-center text-xs font-mono text-adm-fg focus:border-adm-red focus:outline-none"
                                         />
-                                      </div>
-                                    )}
-                                  </div>
+                                      </label>
+                                    </div>
+                                  ) : (
+                                    <p className="mt-2 text-[11px] text-adm-muted">
+                                      不扣庫存，可無限抽出
+                                    </p>
+                                  )}
                                 </div>
 
                                 <button
