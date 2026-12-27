@@ -989,148 +989,18 @@ export function PartialArcWheel({
   }
 
   // ===========================================================================
-  // PARADIGM B: 7 Studio-Grade 3D Sculpted Upright Wheels
+  // PARADIGM B: 7 Studio-Grade 3D Sculpted Themes — Unified Partial-Arc & 6-O'Clock Geometry
   // ===========================================================================
   const arch = theme.wheelArchetype;
   const isXmas = arch === 'xmas-poster';
-  const hasPedestal = viewMode !== 'full-preview';
 
-  const topClipData = describeSector(
+  const bottomClipData = describeSector(
     0,
     0,
-    wheelRadius - 3,
-    -90 - clipHalfAngle,
-    -90 + clipHalfAngle
+    wheelRadius - 3.5,
+    90 - clipHalfAngle,
+    90 + clipHalfAngle
   );
-
-  const renderArchitecturalPlinth = (t: ThemeConfig) => {
-    if (!hasPedestal) return null;
-
-    if (t.wheelArchetype === 'cyber-arcade') {
-      return (
-        <g transform="translate(0, 232)">
-          <ellipse cx="0" cy="42" rx="195" ry="22" fill="rgba(0,245,212,0.16)" />
-          <polygon
-            points="-135,-16 135,-16 178,34 -178,34"
-            fill={`url(#${idPrefix}_cyberBeamGrad)`}
-          />
-          <ellipse
-            cx="0"
-            cy="38"
-            rx="168"
-            ry="20"
-            fill="#070a1e"
-            stroke="#00f5d4"
-            strokeWidth="2.2"
-          />
-          <ellipse
-            cx="0"
-            cy="34"
-            rx="148"
-            ry="15"
-            fill={`url(#${idPrefix}_plinthTopGrad)`}
-            stroke="#ff007f"
-            strokeWidth="1.5"
-          />
-          <ellipse
-            cx="0"
-            cy="34"
-            rx="105"
-            ry="9"
-            fill="none"
-            stroke="#67e8f9"
-            strokeOpacity="0.65"
-            strokeWidth="1.2"
-            strokeDasharray="16 8"
-          />
-        </g>
-      );
-    }
-
-    if (t.wheelArchetype === 'xmas-poster') {
-      return (
-        <g transform="translate(0, 230)">
-          <ellipse cx="0" cy="58" rx="195" ry="18" fill="rgba(18, 2, 4, 0.58)" />
-          <path
-            d="M-150,22 L150,22 L162,48 C162,60 -162,60 -162,48 Z"
-            fill={`url(#${idPrefix}_xmasInnerLip)`}
-          />
-          <ellipse
-            cx="0"
-            cy="22"
-            rx="150"
-            ry="19"
-            fill={`url(#${idPrefix}_xmasIvoryBevel)`}
-            stroke="#fffdf7"
-            strokeWidth="1.6"
-          />
-          <ellipse
-            cx="0"
-            cy="18"
-            rx="116"
-            ry="12"
-            fill="#4a0e13"
-            stroke="#c99b49"
-            strokeWidth="1.3"
-          />
-        </g>
-      );
-    }
-
-    return (
-      <g transform="translate(0, 230)">
-        <ellipse
-          cx="0"
-          cy="58"
-          rx="200"
-          ry="20"
-          fill={t.isLightPage ? 'rgba(90, 25, 20, 0.22)' : 'rgba(0, 0, 0, 0.52)'}
-        />
-        <ellipse
-          cx="0"
-          cy="54"
-          rx="156"
-          ry="14"
-          fill={t.isLightPage ? 'rgba(90, 25, 20, 0.26)' : 'rgba(0, 0, 0, 0.65)'}
-        />
-
-        <path
-          d="M-158,22 L158,22 L170,48 C170,62 -170,62 -170,48 Z"
-          fill={`url(#${idPrefix}_plinthSideGrad)`}
-        />
-        <path
-          d="M-169,46 C-169,60 169,60 169,46"
-          fill="none"
-          stroke="rgba(255,255,255,0.45)"
-          strokeWidth="1.4"
-        />
-
-        <ellipse
-          cx="0"
-          cy="22"
-          rx="158"
-          ry="21"
-          fill={`url(#${idPrefix}_plinthTopGrad)`}
-          stroke="rgba(255,255,255,0.75)"
-          strokeWidth="1.8"
-        />
-
-        <path
-          d="M-124,6 L124,6 L132,20 C132,30 -132,30 -132,20 Z"
-          fill={`url(#${idPrefix}_bezelOuterGrad)`}
-        />
-        <ellipse
-          cx="0"
-          cy="6"
-          rx="124"
-          ry="13"
-          fill="rgba(0,0,0,0.28)"
-          stroke="rgba(255,255,255,0.5)"
-          strokeWidth="1.2"
-        />
-      </g>
-    );
-  };
 
   const renderSculpted3DRim = (t: ThemeConfig) => {
     if (t.wheelArchetype === 'xmas-poster') {
@@ -1139,7 +1009,7 @@ export function PartialArcWheel({
           <circle
             cx="0"
             cy="0"
-            r="246"
+            r="250"
             fill={`url(#${idPrefix}_xmasIvoryBevel)`}
             stroke="#fffbf2"
             strokeWidth="1.8"
@@ -1147,20 +1017,20 @@ export function PartialArcWheel({
           <circle
             cx="0"
             cy="0"
-            r="233"
+            r="236"
             fill="none"
             stroke="#c99b49"
-            strokeOpacity="0.65"
-            strokeWidth="1.4"
+            strokeOpacity="0.72"
+            strokeWidth="1.6"
           />
           <circle
             cx="0"
             cy="0"
-            r="219"
+            r="220"
             fill={`url(#${idPrefix}_xmasInnerLip)`}
             stroke="#b88938"
-            strokeOpacity="0.55"
-            strokeWidth="1.2"
+            strokeOpacity="0.6"
+            strokeWidth="1.3"
           />
           <circle cx="0" cy="0" r="215" fill="#4a0e13" />
         </g>
@@ -1176,7 +1046,7 @@ export function PartialArcWheel({
         {isScalloped && (
           <g>
             {Array.from({ length: 24 }).map((_, i) => {
-              const p = polarToCartesian(0, 0, 239, i * 15);
+              const p = polarToCartesian(0, 0, 240, i * 15);
               return (
                 <circle
                   key={i}
@@ -1195,7 +1065,7 @@ export function PartialArcWheel({
         <circle
           cx="0"
           cy="0"
-          r="249"
+          r="250"
           fill={`url(#${idPrefix}_bezelOuterGrad)`}
           stroke="rgba(255,255,255,0.65)"
           strokeWidth="1.6"
@@ -1205,7 +1075,7 @@ export function PartialArcWheel({
           <circle
             cx="0"
             cy="0"
-            r="233.5"
+            r="234"
             fill="none"
             stroke={`url(#${idPrefix}_flangeGrad)`}
             strokeWidth="26"
@@ -1218,7 +1088,7 @@ export function PartialArcWheel({
             <circle
               cx="0"
               cy="0"
-              r="241"
+              r="242"
               fill={`url(#${idPrefix}_bezelChannelGrad)`}
               stroke="rgba(0,0,0,0.35)"
               strokeWidth="1.6"
@@ -1226,10 +1096,10 @@ export function PartialArcWheel({
             <circle
               cx="0"
               cy="0"
-              r="232"
+              r="232.5"
               fill="none"
               stroke="rgba(0,0,0,0.28)"
-              strokeWidth="11"
+              strokeWidth="11.5"
             />
           </>
         )}
@@ -1252,19 +1122,19 @@ export function PartialArcWheel({
         />
         <circle cx="0" cy="0" r="215" fill="#141210" />
 
-        {Array.from({ length: 20 }).map((_, idx) => {
-          const deg = (idx * 360) / 20;
+        {Array.from({ length: 24 }).map((_, idx) => {
+          const deg = (idx * 360) / 24;
           const isLit = spinning
             ? idx % 3 === shiftPhase
             : idx % 2 === shiftPhase % 2;
 
           return (
             <g key={idx} transform={`rotate(${deg}) translate(232.5, 0)`}>
-              <circle cx="0.6" cy="1.2" r="6.6" fill="rgba(0,0,0,0.38)" />
+              <circle cx="0.6" cy="1.2" r="6.4" fill="rgba(0,0,0,0.38)" />
               <circle
                 cx="0"
                 cy="0"
-                r="6.3"
+                r="6.1"
                 fill={`url(#${idPrefix}_flangeGrad)`}
                 stroke="rgba(255,255,255,0.65)"
                 strokeWidth="0.8"
@@ -1272,7 +1142,7 @@ export function PartialArcWheel({
               <circle
                 cx="0"
                 cy="0"
-                r="4.7"
+                r="4.6"
                 fill={
                   isLit
                     ? `url(#${idPrefix}_bulbLitGrad)`
@@ -1281,9 +1151,9 @@ export function PartialArcWheel({
                 filter={isLit ? `url(#${idPrefix}_bulbGlow)` : undefined}
               />
               <circle
-                cx="-1.5"
-                cy="-1.5"
-                r="1.4"
+                cx="-1.4"
+                cy="-1.4"
+                r="1.3"
                 fill="#ffffff"
                 fillOpacity={isLit ? '0.95' : '0.55'}
               />
@@ -1305,7 +1175,8 @@ export function PartialArcWheel({
 
   const render3DSliceBadge = (
     slice: WheelSliceItem,
-    lightSlice: boolean
+    lightSlice: boolean,
+    isTwoLine: boolean
   ) => {
     const isJackpotBadge = Boolean(slice.isJackpot) && slice.isAvailable !== false;
     const objSize = count >= 11 ? 36 : 42;
@@ -1313,27 +1184,27 @@ export function PartialArcWheel({
 
     return (
       <g
-        transform={`translate(0, ${isXmas ? -120 : -121}) scale(${stampScale})`}
+        transform={`translate(0, ${isTwoLine ? 175 : 173}) scale(${stampScale})`}
         filter={`url(#${idPrefix}_prizeObjShadow)`}
       >
         {/* Subtle Translucent Studio Halo Pedestal Behind 3D Object */}
         <circle
           cx="0"
-          cy="1"
+          cy="0.5"
           r={isJackpotBadge ? '22.5' : '20.5'}
           fill={
             isJackpotBadge
-              ? 'rgba(254, 240, 138, 0.28)'
+              ? 'rgba(254, 240, 138, 0.3)'
               : lightSlice
-                ? 'rgba(255, 255, 255, 0.72)'
+                ? 'rgba(255, 255, 255, 0.76)'
                 : 'rgba(255, 255, 255, 0.16)'
           }
           stroke={
             isJackpotBadge
               ? `url(#${idPrefix}_jackpotGoldTrim)`
               : lightSlice
-                ? 'rgba(180, 110, 40, 0.22)'
-                : 'rgba(255, 255, 255, 0.34)'
+                ? 'rgba(180, 110, 40, 0.24)'
+                : 'rgba(255, 255, 255, 0.36)'
           }
           strokeWidth={isJackpotBadge ? '1.8' : '1'}
         />
@@ -1352,8 +1223,151 @@ export function PartialArcWheel({
     );
   };
 
+  const renderSymmetricalHubEmblem = () => {
+    if (arch === 'lunar-carnival') {
+      /* 3D Embossed Imperial Gold Coin Emblem (方孔圓錢) */
+      return (
+        <g>
+          <circle
+            cx="0"
+            cy="0"
+            r="34"
+            fill="none"
+            stroke="#fff8dc"
+            strokeOpacity="0.65"
+            strokeWidth="1.4"
+            strokeDasharray="4 3"
+          />
+          <rect
+            x="-13"
+            y="-13"
+            width="26"
+            height="26"
+            rx="3"
+            fill="#991b1b"
+            stroke="#fff8dc"
+            strokeWidth="2.4"
+          />
+          <rect
+            x="-9"
+            y="-9"
+            width="18"
+            height="18"
+            rx="1.5"
+            fill="none"
+            stroke="#fde047"
+            strokeOpacity="0.7"
+            strokeWidth="1"
+          />
+        </g>
+      );
+    }
+
+    if (arch === 'valentine-boutique') {
+      /* 3D Faceted Ruby-Rose Heart Jewel */
+      return (
+        <g>
+          <circle
+            cx="0"
+            cy="0"
+            r="33"
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity="0.6"
+            strokeWidth="1.3"
+            strokeDasharray="3 3"
+          />
+          <path
+            d="M 0 18 C 0 18 -20 5 -20 -7 C -20 -15 -13 -20 -6.5 -20 C -2 -20 0 -17 0 -14 C 0 -17 2 -20 6.5 -20 C 13 -20 20 -15 20 -7 C 20 5 0 18 0 18 Z"
+            fill="#be123c"
+            stroke="#fff1f2"
+            strokeWidth="2"
+          />
+          <path
+            d="M -13 -11 C -13 -14.5 -9.5 -16.5 -6.5 -16.5"
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity="0.8"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </g>
+      );
+    }
+
+    if (arch === 'cyber-arcade') {
+      /* Holographic Neon Reactor Core */
+      return (
+        <g>
+          <circle
+            cx="0"
+            cy="0"
+            r="34"
+            fill="none"
+            stroke="#00f5d4"
+            strokeOpacity="0.8"
+            strokeWidth="1.8"
+            strokeDasharray="10 5"
+          />
+          <polygon
+            points="0,-22 19,0 0,22 -19,0"
+            fill="rgba(0, 245, 212, 0.18)"
+            stroke="#ffffff"
+            strokeWidth="1.8"
+          />
+          <circle
+            cx="0"
+            cy="0"
+            r="8"
+            fill="#00f5d4"
+            stroke="#ffffff"
+            strokeWidth="1.5"
+          />
+        </g>
+      );
+    }
+
+    /* 8-Point Sculpted Compass / Bethlehem / Moonlight Star Seal (Summer, Xmas, Halloween, Mid-Autumn) */
+    const starPrimary =
+      arch === 'xmas-poster'
+        ? '#5b1318'
+        : arch === 'summer-coaster'
+          ? '#0369a1'
+          : arch === 'midautumn-guochao'
+            ? '#102347'
+            : '#2e1065';
+    const starAccent =
+      arch === 'xmas-poster'
+        ? '#c99b49'
+        : arch === 'halloween-carnival'
+          ? '#a3e635'
+          : '#fffbeb';
+
+    return (
+      <g>
+        <circle
+          cx="0"
+          cy="0"
+          r="34"
+          fill="none"
+          stroke={starAccent}
+          strokeOpacity="0.65"
+          strokeWidth="1.3"
+          strokeDasharray="4 3"
+        />
+        <polygon
+          points="0,-24 5.5,-5.5 24,0 5.5,5.5 0,24 -5.5,5.5 -24,0 -5.5,-5.5"
+          fill={starPrimary}
+          stroke={starAccent}
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <circle cx="0" cy="0" r="5.5" fill={starAccent} />
+      </g>
+    );
+  };
+
   const renderElevated3DCenterHub = (t: ThemeConfig) => {
-    const kickDeg = round3(pointerKick * 0.42);
     const interactive = Boolean(onRequestSpin) && canSpin && viewMode !== 'full-preview';
 
     const handleHubClick = () => {
@@ -1366,71 +1380,55 @@ export function PartialArcWheel({
       return (
         <g
           onClick={handleHubClick}
-          className={interactive ? 'cursor-pointer group' : undefined}
+          className={interactive ? 'cursor-pointer' : undefined}
           role={interactive ? 'button' : undefined}
-          aria-label={interactive ? '點我拿禮物' : undefined}
+          aria-label={interactive ? wTheme.hubBottomText : undefined}
           filter={`url(#${idPrefix}_hubElevation)`}
         >
-          <g transform={`rotate(${kickDeg})`}>
-            <polygon points="-19,-52 0,-98 0,-52" fill="#fffaf0" />
-            <polygon points="0,-98 19,-52 0,-52" fill="#dfd2bc" />
-            <line x1="0" y1="-95" x2="0" y2="-56" stroke="#ffffff" strokeWidth="1.4" />
+          <g transform={`rotate(${round3(rotationDeg)})`}>
+            <circle
+              cx="0"
+              cy="0"
+              r="84"
+              fill={`url(#${idPrefix}_xmasIvoryBevel)`}
+              stroke="#fffdf8"
+              strokeWidth="2"
+            />
+            <circle
+              cx="0"
+              cy="0"
+              r="72"
+              fill="#4a0e13"
+              stroke="#c99b49"
+              strokeWidth="1.6"
+            />
+            {Array.from({ length: 8 }).map((_, bIdx) => {
+              const pos = polarToCartesian(0, 0, 78, bIdx * 45);
+              return (
+                <circle
+                  key={bIdx}
+                  cx={pos.x}
+                  cy={pos.y}
+                  r="3.2"
+                  fill="#c99b49"
+                  stroke="#fffdf7"
+                  strokeWidth="0.8"
+                />
+              );
+            })}
+            <circle
+              cx="0"
+              cy="0"
+              r="58"
+              fill={`url(#${idPrefix}_xmasIvoryBevel)`}
+              stroke="#c99b49"
+              strokeWidth="1.8"
+            />
+            {renderSymmetricalHubEmblem()}
           </g>
-          <circle
-            cx="0"
-            cy="0"
-            r="65"
-            fill={`url(#${idPrefix}_xmasIvoryBevel)`}
-            stroke="#fffdf8"
-            strokeWidth="2"
-          />
-          <circle
-            cx="0"
-            cy="0"
-            r="56"
-            fill="none"
-            stroke="#c99b49"
-            strokeOpacity="0.65"
-            strokeWidth="1.4"
-          />
-          <text
-            x="0"
-            y="-10"
-            textAnchor="middle"
-            dominantBaseline="middle"
-            fill="#3b1614"
-            fontSize="21"
-            fontWeight="900"
-            letterSpacing="2"
-          >
-            {spinning ? '轉動中' : wTheme.hubTopText}
-          </text>
-          <text
-            x="0"
-            y="16"
-            textAnchor="middle"
-            dominantBaseline="middle"
-            fill="#5b1318"
-            fontSize="19"
-            fontWeight="900"
-            letterSpacing="1.5"
-          >
-            {spinning ? '請稍候' : wTheme.hubBottomText}
-          </text>
         </g>
       );
     }
-
-    const hubInk =
-      arch === 'lunar-carnival'
-        ? '#88130c'
-        : arch === 'summer-coaster'
-          ? '#0c3559'
-          : arch === 'midautumn-guochao'
-            ? '#102347'
-            : arch === 'halloween-carnival'
-              ? '#1e0638'
-              : '#ffffff';
 
     return (
       <g
@@ -1440,85 +1438,154 @@ export function PartialArcWheel({
         aria-label={interactive ? wTheme.hubBottomText : undefined}
         filter={`url(#${idPrefix}_hubElevation)`}
       >
-        <circle
-          cx="0"
-          cy="0"
-          r="76"
-          fill={`url(#${idPrefix}_bezelOuterGrad)`}
-          stroke="rgba(255,255,255,0.7)"
-          strokeWidth="2"
-        />
-        <circle
-          cx="0"
-          cy="0"
-          r="67"
-          fill="rgba(0,0,0,0.38)"
-          stroke={`url(#${idPrefix}_flangeGrad)`}
-          strokeWidth="2.2"
-        />
-
-        <g transform={`rotate(${kickDeg})`}>
-          <polygon points="-15,-62 0,-108 0,-62" fill={wTheme.caliperLeft} />
-          <polygon points="0,-108 15,-62 0,-62" fill={wTheme.caliperRight} />
-          <polygon
-            points="-15,-62 0,-108 15,-62"
-            fill="none"
-            stroke="#ffffff"
-            strokeOpacity="0.85"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
+        <g transform={`rotate(${round3(rotationDeg)})`}>
+          <circle
+            cx="0"
+            cy="0"
+            r="86"
+            fill={`url(#${idPrefix}_bezelOuterGrad)`}
+            stroke="rgba(255,255,255,0.72)"
+            strokeWidth="2"
           />
-          <line x1="0" y1="-103" x2="0" y2="-66" stroke="#ffffff" strokeOpacity="0.8" strokeWidth="1.5" />
+          <circle
+            cx="0"
+            cy="0"
+            r="72"
+            fill="rgba(0,0,0,0.42)"
+            stroke={`url(#${idPrefix}_flangeGrad)`}
+            strokeWidth="2.2"
+          />
+
+          {Array.from({ length: 6 }).map((_, bIdx) => {
+            const pos = polarToCartesian(0, 0, 79, bIdx * 60 + 15);
+            return (
+              <circle
+                key={bIdx}
+                cx={pos.x}
+                cy={pos.y}
+                r="4.2"
+                fill={`url(#${idPrefix}_flangeGrad)`}
+                stroke="#ffffff"
+                strokeOpacity="0.85"
+                strokeWidth="1"
+              />
+            );
+          })}
+
+          <circle
+            cx="0"
+            cy="0"
+            r="58"
+            fill={`url(#${idPrefix}_hubCapGrad)`}
+            stroke="rgba(255,255,255,0.88)"
+            strokeWidth="2.2"
+          />
+          {renderSymmetricalHubEmblem()}
         </g>
 
+        {/* World-Space Fixed Studio Dome Specular Highlight */}
+        <ellipse
+          cx="0"
+          cy="-24"
+          rx="34"
+          ry="13"
+          fill={`url(#${idPrefix}_domeGloss)`}
+          pointerEvents="none"
+        />
+      </g>
+    );
+  };
+
+  const renderSculptedBottomPointer = () => {
+    const leftFacet = isXmas ? '#fffdf7' : wTheme.caliperLeft;
+    const rightFacet = isXmas ? '#d2c2a8' : wTheme.caliperRight;
+    const bracketStroke = isXmas
+      ? '#c99b49'
+      : arch === 'cyber-arcade'
+        ? '#00f5d4'
+        : '#ffffff';
+    const jewelFill = isXmas
+      ? '#1f4e3d'
+      : arch === 'lunar-carnival'
+        ? '#d92d20'
+        : arch === 'cyber-arcade'
+          ? '#ff007f'
+          : arch === 'valentine-boutique'
+            ? '#e11d48'
+            : '#fde047';
+
+    return (
+      <g
+        transform={`translate(0, 247) rotate(${round3(pointerKick)})`}
+        filter={`url(#${idPrefix}_pointerShadow)`}
+      >
+        {/* Dual-Bevel 3D Pointer Needle Pointing UP to 6-O'Clock Winning Slice */}
+        <polygon points="0,-54 -16,-3 -10,12 0,12" fill={leftFacet} />
+        <polygon points="0,-54 16,-3 10,12 0,12" fill={rightFacet} />
+        <polygon
+          points="0,-54 16,-3 10,12 -10,12 -16,-3"
+          fill="none"
+          stroke={isXmas ? '#c99b49' : '#ffffff'}
+          strokeOpacity="0.92"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="0"
+          y1="-48"
+          x2="0"
+          y2="-7"
+          stroke="#ffffff"
+          strokeOpacity="0.9"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+
+        {/* Theme-Sculpted 3D Base Housing Bracket */}
+        <polygon
+          points="-26,3 26,3 30,16 21,25 -21,25 -30,16"
+          fill={
+            isXmas
+              ? `url(#${idPrefix}_xmasIvoryBevel)`
+              : `url(#${idPrefix}_bezelOuterGrad)`
+          }
+          stroke={bracketStroke}
+          strokeOpacity="0.85"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="-23"
+          y1="5"
+          x2="23"
+          y2="5"
+          stroke="#ffffff"
+          strokeOpacity="0.55"
+          strokeWidth="1.2"
+        />
+        <circle cx="-16" cy="14.5" r="2.6" fill="#ffffff" fillOpacity="0.85" />
+        <circle cx="16" cy="14.5" r="2.6" fill="#ffffff" fillOpacity="0.85" />
         <circle
           cx="0"
-          cy="0"
-          r="58"
-          fill={`url(#${idPrefix}_hubCapGrad)`}
-          stroke="rgba(255,255,255,0.85)"
-          strokeWidth="2.2"
+          cy="14.5"
+          r="5.4"
+          fill={jewelFill}
+          stroke="#ffffff"
+          strokeWidth="1.5"
         />
-        <ellipse cx="0" cy="-25" rx="34" ry="14" fill={`url(#${idPrefix}_domeGloss)`} />
-
-        <text
-          x="0"
-          y="-6"
-          textAnchor="middle"
-          dominantBaseline="middle"
-          fill={hubInk}
-          fontSize={wTheme.hubTopText.length <= 3 ? '28' : '22'}
-          fontWeight="900"
-          letterSpacing="1.2"
-        >
-          {spinning ? '...' : wTheme.hubTopText}
-        </text>
-        <text
-          x="0"
-          y="20"
-          textAnchor="middle"
-          dominantBaseline="middle"
-          fill={hubInk}
-          fillOpacity="0.88"
-          fontSize="11.5"
-          fontWeight="900"
-          letterSpacing="0.8"
-        >
-          {spinning ? '好運開獎中' : wTheme.hubBottomText}
-        </text>
       </g>
     );
   };
 
   const renderFestivalSvg = () => (
     <svg
-      viewBox={hasPedestal ? '-270 -264 540 562' : '-262 -262 524 524'}
+      viewBox="-280 -280 560 566"
       className="w-full h-full select-none"
       aria-label={`RiderSity ${theme.name} 幸運轉盤`}
     >
       <defs>
-        <clipPath id={`${idPrefix}_wedgeSafeClipTop`}>
-          <path d={topClipData} />
+        <clipPath id={`${idPrefix}_wedgeSafeClipBottom`}>
+          <path d={bottomClipData} />
         </clipPath>
 
         <linearGradient id={`${idPrefix}_bezelOuterGrad`} x1="20%" y1="0%" x2="80%" y2="100%">
@@ -1558,25 +1625,6 @@ export function PartialArcWheel({
           <stop offset="0%" stopColor="#d8cab3" />
           <stop offset="50%" stopColor="#fffaf0" />
           <stop offset="100%" stopColor="#bfb097" />
-        </linearGradient>
-
-        <linearGradient id={`${idPrefix}_plinthTopGrad`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={wTheme.flangeStops[0]} />
-          <stop offset="50%" stopColor={wTheme.flangeStops[1]} />
-          <stop offset="100%" stopColor={wTheme.flangeStops[2]} />
-        </linearGradient>
-
-        <linearGradient id={`${idPrefix}_plinthSideGrad`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor={wTheme.bezelOuterStops[2]} />
-          <stop offset="28%" stopColor={wTheme.bezelOuterStops[0]} />
-          <stop offset="55%" stopColor={wTheme.bezelOuterStops[1]} />
-          <stop offset="85%" stopColor={wTheme.bezelOuterStops[2]} />
-          <stop offset="100%" stopColor={wTheme.bezelOuterStops[3]} />
-        </linearGradient>
-
-        <linearGradient id={`${idPrefix}_cyberBeamGrad`} x1="0%" y1="100%" x2="0%" y2="0%">
-          <stop offset="0%" stopColor="#00f5d4" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="#ff007f" stopOpacity="0" />
         </linearGradient>
 
         <radialGradient id={`${idPrefix}_bulbLitGrad`} cx="35%" cy="35%" r="68%">
@@ -1648,8 +1696,8 @@ export function PartialArcWheel({
         <filter id={`${idPrefix}_wheelElevation`} x="-22%" y="-20%" width="144%" height="148%">
           <feDropShadow
             dx="0"
-            dy="16"
-            stdDeviation="16"
+            dy="14"
+            stdDeviation="14"
             floodColor={theme.isLightPage ? '#5c1912' : '#000000'}
             floodOpacity={theme.isLightPage ? '0.28' : '0.62'}
           />
@@ -1657,6 +1705,10 @@ export function PartialArcWheel({
 
         <filter id={`${idPrefix}_hubElevation`} x="-35%" y="-35%" width="170%" height="175%">
           <feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#000000" floodOpacity="0.42" />
+        </filter>
+
+        <filter id={`${idPrefix}_pointerShadow`} x="-35%" y="-35%" width="170%" height="175%">
+          <feDropShadow dx="0" dy="6" stdDeviation="5" floodColor="#000000" floodOpacity="0.65" />
         </filter>
 
         <filter id={`${idPrefix}_prizeObjShadow`} x="-30%" y="-30%" width="160%" height="165%">
@@ -1678,12 +1730,11 @@ export function PartialArcWheel({
         </filter>
       </defs>
 
-      {renderArchitecturalPlinth(theme)}
       {renderSculpted3DRim(theme)}
 
       <g transform={`rotate(${round3(rotationDeg)})`}>
         {prizes.map((slice, idx) => {
-          const centerAngle = -90 + idx * sliceAngle;
+          const centerAngle = 90 + idx * sliceAngle;
           const startAngle = centerAngle - sliceAngle / 2;
           const endAngle = centerAngle + sliceAngle / 2;
           const pathData = describeSector(0, 0, wheelRadius, startAngle, endAngle);
@@ -1718,12 +1769,13 @@ export function PartialArcWheel({
           const insetPadDeg = Math.min(2.3, sliceAngle * 0.06);
           const insetFramePath = describeAnnularSector(
             wheelRadius - 6.5,
-            82,
+            92,
             startAngle + insetPadDeg,
             endAngle - insetPadDeg
           );
           const useEditorialSerifSlice =
             isXmas ||
+            arch === 'lunar-carnival' ||
             arch === 'midautumn-guochao' ||
             arch === 'valentine-boutique';
 
@@ -1732,22 +1784,16 @@ export function PartialArcWheel({
             fontSize: sliceFontSize,
             lineMaxChords,
             lineEstWidths,
-          } = layoutWedgeLabel(
-            slice.label,
-            count,
-            isJackpotSlice ? 168 : 173,
-            isJackpotSlice ? 177 : 181,
-            isJackpotSlice ? 157 : 161
-          );
+          } = layoutWedgeLabel(slice.label, count, 130, 122.5, 138.5);
           const isTwoLine = lines.length === 2;
 
-          const renderUprightLine = (
+          const renderBottomArcLine = (
             lineStr: string,
             lineIdx: number,
             yPos: number,
             isShadow: boolean
           ) => {
-            const maxChord = lineMaxChords[lineIdx] ?? 95;
+            const maxChord = lineMaxChords[lineIdx] ?? 90;
             const estW = lineEstWidths[lineIdx] ?? 0;
             const needsClamp = estW > maxChord * 0.88 || /[WM]{3,}/.test(lineStr);
 
@@ -1832,42 +1878,53 @@ export function PartialArcWheel({
 
               <g
                 transform={`rotate(${round3(idx * sliceAngle)})`}
-                clipPath={`url(#${idPrefix}_wedgeSafeClipTop)`}
+                clipPath={`url(#${idPrefix}_wedgeSafeClipBottom)`}
               >
-                {/* Exclusive Miniature Grand Jackpot Crown & Star Crest */}
-                {isJackpotSlice && count <= 12 && (
-                  <g transform="translate(0, -196)" pointerEvents="none">
+                {/* Inner Ring Index or Exclusive Grand Jackpot Crown Crest */}
+                {isJackpotSlice && count <= 12 ? (
+                  <g transform="translate(0, 104)" pointerEvents="none">
                     <polygon
-                      points="-8,3 -6,-3.5 -2.5,-0.5 0,-5 2.5,-0.5 6,-3.5 8,3"
+                      points="-7,3 -5.5,-3 -2.2,-0.5 0,-4.6 2.2,-0.5 5.5,-3 7,3"
                       fill={lightSlice ? '#d97706' : '#fde047'}
                       stroke={lightSlice ? '#fffbeb' : 'rgba(120,53,15,0.6)'}
                       strokeWidth="0.7"
                       strokeLinejoin="round"
                     />
-                    <circle
-                      cx="0"
-                      cy="-6.4"
-                      r="1.1"
-                      fill={lightSlice ? '#b45309' : '#fffbeb'}
-                    />
                   </g>
+                ) : (
+                  count <= 14 && (
+                    <text
+                      x="0"
+                      y={isTwoLine ? '104.5' : '106.5'}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fill={inkColor}
+                      fillOpacity={lightSlice ? '0.52' : '0.62'}
+                      fontSize={count >= 11 ? '7.8' : '8.8'}
+                      fontWeight="700"
+                      letterSpacing="1.4"
+                      style={{ fontFamily: 'var(--font-chakra-petch), monospace' }}
+                    >
+                      {`NO.${String(idx + 1).padStart(2, '0')}`}
+                    </text>
+                  )
                 )}
 
                 {isTwoLine ? (
                   <>
-                    {renderUprightLine(lines[0], 0, isJackpotSlice ? -177 : -181, true)}
-                    {renderUprightLine(lines[0], 0, isJackpotSlice ? -177 : -181, false)}
-                    {renderUprightLine(lines[1], 1, isJackpotSlice ? -157 : -161, true)}
-                    {renderUprightLine(lines[1], 1, isJackpotSlice ? -157 : -161, false)}
+                    {renderBottomArcLine(lines[0], 0, 122.5, true)}
+                    {renderBottomArcLine(lines[0], 0, 122.5, false)}
+                    {renderBottomArcLine(lines[1], 1, 138.5, true)}
+                    {renderBottomArcLine(lines[1], 1, 138.5, false)}
                   </>
                 ) : (
                   <>
-                    {renderUprightLine(lines[0], 0, isJackpotSlice ? -168 : -172, true)}
-                    {renderUprightLine(lines[0], 0, isJackpotSlice ? -168 : -172, false)}
+                    {renderBottomArcLine(lines[0], 0, 130, true)}
+                    {renderBottomArcLine(lines[0], 0, 130, false)}
                   </>
                 )}
 
-                {render3DSliceBadge(slice, lightSlice)}
+                {render3DSliceBadge(slice, lightSlice, isTwoLine)}
               </g>
 
               {isSoldOut && (
@@ -1879,10 +1936,10 @@ export function PartialArcWheel({
                   />
                   <g
                     transform={`rotate(${round3(idx * sliceAngle)})`}
-                    clipPath={`url(#${idPrefix}_wedgeSafeClipTop)`}
+                    clipPath={`url(#${idPrefix}_wedgeSafeClipBottom)`}
                     pointerEvents="none"
                   >
-                    <g transform={`translate(0, -150) rotate(-8) scale(${soldOutScale})`}>
+                    <g transform={`translate(0, 149) rotate(-9) scale(${soldOutScale})`}>
                       <rect
                         x="-32"
                         y="-10"
@@ -1930,19 +1987,19 @@ export function PartialArcWheel({
 
         {!isXmas &&
           prizes.map((slice, idx) => {
-            const startAngle = -90 + idx * sliceAngle - sliceAngle / 2;
-            const pegPos = polarToCartesian(0, 0, wheelRadius - 7.5, startAngle);
+            const startAngle = 90 + idx * sliceAngle - sliceAngle / 2;
+            const pegPos = polarToCartesian(0, 0, wheelRadius - 8, startAngle);
             return (
               <g key={`peg_${slice.id || idx}`}>
-                <circle cx={round3(pegPos.x + 0.8)} cy={round3(pegPos.y + 1.4)} r="4.2" fill="rgba(0,0,0,0.35)" />
+                <circle cx={round3(pegPos.x + 0.8)} cy={round3(pegPos.y + 1.4)} r="4.4" fill="rgba(0,0,0,0.38)" />
                 <circle
                   cx={pegPos.x}
                   cy={pegPos.y}
-                  r="3.8"
+                  r="4"
                   fill={`url(#${idPrefix}_flangeGrad)`}
                   stroke="#ffffff"
-                  strokeOpacity="0.8"
-                  strokeWidth="0.9"
+                  strokeOpacity="0.82"
+                  strokeWidth="0.95"
                 />
               </g>
             );
@@ -1963,13 +2020,14 @@ export function PartialArcWheel({
       </g>
 
       {renderElevated3DCenterHub(theme)}
+      {renderSculptedBottomPointer()}
     </svg>
   );
 
   if (viewMode === 'full-preview') {
     return (
       <div
-        className="relative mx-auto w-full max-w-[270px] aspect-square rounded-xl p-2 border shadow-lg"
+        className="relative mx-auto w-full max-w-[260px] aspect-square rounded-xl p-1.5 border shadow-lg"
         style={{
           borderColor: theme.panel.borderColor,
           background: theme.stage.pageBg,
@@ -1992,48 +2050,74 @@ export function PartialArcWheel({
       : theme.isFlatPoster
         ? 'rgba(214, 168, 90, 0.28)'
         : theme.accent.glow;
+  const topEdgeFadeColor =
+    theme.id === 'lunar-gold'
+      ? 'rgba(135, 25, 14, 0.22)'
+      : theme.id === 'summer-apex'
+        ? 'rgba(7, 58, 96, 0.2)'
+        : theme.id === 'valentine-rose'
+          ? 'rgba(136, 19, 55, 0.2)'
+          : 'rgba(6, 5, 16, 0.62)';
 
   return (
-    <div className="RS-wheel-well relative w-full flex items-center justify-center select-none pt-1.5 pb-1 sm:py-3 px-2">
+    <div
+      className="RS-wheel-well relative w-full overflow-hidden flex justify-center select-none border-b"
+      style={{
+        borderColor: theme.isLightPage
+          ? 'rgba(160, 75, 45, 0.15)'
+          : 'rgba(255, 255, 255, 0.12)',
+      }}
+    >
+      {/* Volumetric 3D Stage Backlight Aura */}
       <div
-        className={`RS-open-festival-wheel relative mx-auto ${
-          hasPedestal ? 'aspect-[540/562]' : 'aspect-square'
-        } ${
+        aria-hidden="true"
+        className={`pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-[min(115vw,660px)] h-[340px] rounded-full blur-3xl transition-opacity duration-500 ${
+          spinning || landedWinnerIdx !== null ? 'opacity-90' : 'opacity-60'
+        }`}
+        style={{
+          background: `radial-gradient(circle, ${activeAuraGlow} 0%, ${
+            wTheme.wellGlowSecondary && wTheme.wellGlowSecondary !== 'transparent'
+              ? wTheme.wellGlowSecondary
+              : 'transparent'
+          } 52%, transparent 76%)`,
+        }}
+      />
+
+      {/* 6-O'Clock Bottom Pointer Floor Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[300px] h-12 rounded-full blur-2xl opacity-70"
+        style={{
+          background: `radial-gradient(ellipse at center, ${activeFloorBeam} 0%, transparent 75%)`,
+        }}
+      />
+
+      {/* Exact Same Partial-Arc / Responsive Wheel Stage & Disc Dimensions as 01 初版 */}
+      <div
+        className={`RS-wheel-stage relative z-10 flex justify-center w-[min(120vw,540px)] sm:w-[min(142vw,760px)] shrink-0 ${
           compactStage
-            ? 'w-[min(76vw,328px,39dvh)] sm:w-[min(86vw,436px,51dvh)]'
-            : 'w-[min(82vw,356px,43dvh)] sm:w-[min(90vw,468px,55dvh)]'
+            ? 'h-[min(64vw,276px,35dvh)] sm:h-[min(70vw,476px,50dvh)]'
+            : 'h-[min(70vw,310px,40dvh)] sm:h-[min(74vw,506px,53dvh)]'
         }`}
       >
-        {/* Volumetric 3D Stage Backlight Aura */}
+        <div className="RS-wheel-disc absolute bottom-[8px] sm:bottom-[10px] w-[min(116vw,516px,86dvh)] sm:w-[min(138vw,736px,104dvh)] aspect-square">
+          {renderFestivalSvg()}
+        </div>
         <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute -inset-6 sm:-inset-10 rounded-full blur-2xl sm:blur-3xl transition-all duration-500 ${
-            spinning || landedWinnerIdx !== null
-              ? 'opacity-95 scale-105'
-              : 'RS-stage-aura'
-          }`}
+          className="RS-wheel-top-fade pointer-events-none absolute inset-x-0 top-0 h-10 z-20"
           style={{
-            background: `radial-gradient(circle at 50% 46%, ${activeAuraGlow} 0%, ${
-              wTheme.wellGlowSecondary && wTheme.wellGlowSecondary !== 'transparent'
-                ? wTheme.wellGlowSecondary
-                : 'transparent'
-            } 48%, transparent 74%)`,
+            background: `linear-gradient(to bottom, ${topEdgeFadeColor} 0%, transparent 100%)`,
           }}
         />
-
-        {/* 3D Studio Floor Contact Light Spill & Grounding Reflection */}
-        {hasPedestal && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 w-[78%] h-10 sm:h-14 rounded-full blur-xl opacity-80"
-            style={{
-              background: `radial-gradient(ellipse at center, ${activeFloorBeam} 0%, transparent 72%)`,
-            }}
-          />
-        )}
-
-        <div className="relative z-10 w-full h-full">{renderFestivalSvg()}</div>
       </div>
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px]"
+        style={{
+          background: `linear-gradient(90deg, transparent 5%, rgba(255,255,255,0.22) 35%, ${activeFloorBeam} 50%, rgba(255,255,255,0.22) 65%, transparent 95%)`,
+        }}
+      />
     </div>
   );
 }

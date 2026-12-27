@@ -1521,7 +1521,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             {/* PANE 2: 3D Frosted-Glass & Beveled Architectural Console Dock (Themed) vs Classic Arcade Console */}
             <div
               className={`RS-kiosk-control-pane relative z-10 w-full flex-1 flex-col items-center justify-between min-w-0 ${
-                activeTheme.id === 'classic' ? '' : 'px-2.5 sm:px-4'
+                activeTheme.id === 'classic' ? '' : 'px-2.5 sm:px-4 pt-2 lg:pt-0'
               } ${hasMultiTiers && showTierLobby ? 'hidden lg:flex' : 'flex'}`}
             >
               <div
