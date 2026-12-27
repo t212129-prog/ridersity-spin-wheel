@@ -356,6 +356,13 @@ export function PartialArcWheel({
   // PARADIGM A: 01 初版經典 — 100% Original v1.0-classic CNC Brake Rotor
   // ===========================================================================
   if (theme.wheelArchetype === 'classic-rotor') {
+    const classicHubInteractive =
+      Boolean(onRequestSpin) && canSpin && viewMode !== 'full-preview';
+    const handleClassicHubClick = () => {
+      if (classicHubInteractive) {
+        onRequestSpin?.();
+      }
+    };
     const wedgeClipPathData = describeSector(
       0,
       0,
@@ -850,7 +857,14 @@ export function PartialArcWheel({
           />
         </g>
 
-        <g transform={`rotate(${round3(rotationDeg)})`} filter={`url(#${idPrefix}_rotorElevation)`}>
+        <g
+          transform={`rotate(${round3(rotationDeg)})`}
+          filter={`url(#${idPrefix}_rotorElevation)`}
+          onClick={handleClassicHubClick}
+          className={classicHubInteractive ? 'cursor-pointer' : undefined}
+          role={classicHubInteractive ? 'button' : undefined}
+          aria-label={classicHubInteractive ? '點擊啟動轉盤' : undefined}
+        >
           <circle cx="0" cy="0" r="94" fill={`url(#${idPrefix}_brakeSteel)`} stroke="#111110" strokeWidth="2.2" />
           <circle cx="0" cy="0" r="82" fill="none" stroke="#ffffff" strokeOpacity="0.28" strokeWidth="0.8" />
           <circle cx="0" cy="0" r="70" fill="#131312" stroke="#3a3935" strokeWidth="2" />

@@ -45,6 +45,7 @@ export interface Prize {
   remainingQty: number;
   showInTicker: boolean;
   isJackpot: boolean;
+  isFallback?: boolean;
 }
 
 export interface Campaign {
@@ -152,6 +153,7 @@ export interface PrizeInput {
   remainingQty: number;
   showInTicker: boolean;
   isJackpot?: boolean;
+  isFallback?: boolean;
   stockModified?: boolean;
 }
 

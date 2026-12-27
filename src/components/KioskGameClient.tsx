@@ -716,6 +716,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     }
   };
 
+  const startSpinRef = useRef<() => Promise<void>>(handleStartSpin);
+  startSpinRef.current = handleStartSpin;
+
   const handleCloseModal = () => {
     const wasRetry =
       activeWinModal?.prize.iconKey === 'retry' ||
@@ -724,7 +727,13 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     if (!isPreviewMode) {
       refreshCampaign(undefined, true);
     }
-    if (hasMultiTiers && globalAutoReturn && !wasRetry) {
+    if (wasRetry) {
+      window.setTimeout(() => {
+        void startSpinRef.current();
+      }, 450);
+      return;
+    }
+    if (hasMultiTiers && globalAutoReturn) {
       setShowTierLobby(true);
     }
   };
@@ -1409,21 +1418,25 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                                 className="w-full pt-3 border-t border-white/14 flex items-center justify-between text-xs font-black transition shrink-0"
                                 style={{
                                   color:
-                                    tierTheme.id === 'winter-alpine'
-                                      ? '#e6be74'
-                                      : tierTheme.id === 'cyber-neon'
-                                        ? '#00f5d4'
-                                        : tierTheme.id === 'classic'
-                                          ? '#ff5964'
-                                          : '#fde047',
+                                    tier.status === 'paused'
+                                      ? 'rgba(255,255,255,0.55)'
+                                      : tierTheme.id === 'winter-alpine'
+                                        ? '#e6be74'
+                                        : tierTheme.id === 'cyber-neon'
+                                          ? '#00f5d4'
+                                          : tierTheme.id === 'classic'
+                                            ? '#ff5964'
+                                            : '#fde047',
                                 }}
                               >
                                 <span className="whitespace-nowrap">
-                                  {!tier.canDraw
-                                    ? tier.haltReason === 'NORMAL_DEPLETED'
-                                      ? '一般獎已抽完 · 待補貨'
-                                      : '本級距獎項已全數抽完'
-                                    : '進入此級距轉盤'}
+                                  {tier.status === 'paused'
+                                    ? '暫停抽獎中'
+                                    : !tier.canDraw
+                                      ? tier.haltReason === 'NORMAL_DEPLETED'
+                                        ? '一般獎已抽完 · 待補貨'
+                                        : '本級距獎項已全數抽完'
+                                      : '進入此級距轉盤'}
                                 </span>
                                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform shrink-0" />
                               </div>

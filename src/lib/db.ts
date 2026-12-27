@@ -116,6 +116,7 @@ async function readLocalStoreInner(): Promise<LocalStoreData> {
             typeof p.isJackpot === 'boolean'
               ? p.isJackpot
               : !p.isUnlimited && Number(p.weight) <= 10,
+          isFallback: Boolean(p.isFallback),
         })),
       })),
       spinLogs: Array.isArray(parsed.spinLogs) ? parsed.spinLogs : [],
@@ -197,7 +198,7 @@ async function ensurePostgresReady(): Promise<void> {
     const sql = getSql();
     try {
       const fastCheck = await sql`
-        SELECT value FROM app_settings WHERE key = 'schema_ready_v3' LIMIT 1
+        SELECT value FROM app_settings WHERE key = 'schema_ready_v4' LIMIT 1
       `;
       if (fastCheck.length > 0 && String(fastCheck[0].value) === 'true') {
         return;
@@ -256,11 +257,13 @@ async function ensurePostgresReady(): Promise<void> {
         total_qty INTEGER NOT NULL DEFAULT 10,
         remaining_qty INTEGER NOT NULL DEFAULT 10,
         show_in_ticker BOOLEAN NOT NULL DEFAULT TRUE,
-        is_jackpot BOOLEAN NOT NULL DEFAULT FALSE
+        is_jackpot BOOLEAN NOT NULL DEFAULT FALSE,
+        is_fallback BOOLEAN NOT NULL DEFAULT FALSE
       )
     `;
 
     await sql`ALTER TABLE prizes ADD COLUMN IF NOT EXISTS is_jackpot BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE prizes ADD COLUMN IF NOT EXISTS is_fallback BOOLEAN NOT NULL DEFAULT FALSE`;
 
     // One-time non-destructive migration to set sensible initial is_jackpot flags on existing rows
     const migCheck = await sql`
@@ -326,11 +329,11 @@ async function ensurePostgresReady(): Promise<void> {
           await sql`
             INSERT INTO prizes (
               id, campaign_id, sort_order, label, description, icon_key, color, text_color,
-              weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot
+              weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot, is_fallback
             ) VALUES (
               ${p.id}, ${seed.id}, ${p.sortOrder}, ${p.label}, ${p.description}, ${p.iconKey},
               ${p.color}, ${p.textColor}, ${p.weight}, ${p.isUnlimited}, ${p.totalQty},
-              ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}
+              ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}, ${false}
             )
             ON CONFLICT (id) DO NOTHING
           `;
@@ -340,7 +343,7 @@ async function ensurePostgresReady(): Promise<void> {
 
     await sql`
       INSERT INTO app_settings (key, value)
-      VALUES ('schema_ready_v3', 'true')
+      VALUES ('schema_ready_v4', 'true')
       ON CONFLICT (key) DO UPDATE SET value = 'true'
     `;
   })().catch((err) => {
@@ -367,6 +370,7 @@ function mapRowToPrize(row: Record<string, unknown>): Prize {
     remainingQty: Number(row.remaining_qty ?? 0),
     showInTicker: Boolean(row.show_in_ticker),
     isJackpot: Boolean(row.is_jackpot),
+    isFallback: Boolean(row.is_fallback),
   };
 }
 
@@ -1220,6 +1224,7 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
       remainingQty,
       showInTicker: Boolean(p.showInTicker),
       isJackpot: Boolean(p.isJackpot),
+      isFallback: Boolean(p.isFallback),
     };
   });
 
@@ -1273,11 +1278,11 @@ export async function createCampaign(input: CampaignUpsertInput): Promise<Campai
     await sql`
       INSERT INTO prizes (
         id, campaign_id, sort_order, label, description, icon_key, color, text_color,
-        weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot
+        weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot, is_fallback
       ) VALUES (
         ${p.id}, ${id}, ${p.sortOrder}, ${p.label}, ${p.description}, ${p.iconKey},
         ${p.color}, ${p.textColor}, ${p.weight}, ${p.isUnlimited}, ${p.totalQty},
-        ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}
+        ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}, ${Boolean(p.isFallback)}
       )
     `;
   }
@@ -1327,6 +1332,7 @@ export async function updateCampaign(
       remainingQty,
       showInTicker: Boolean(p.showInTicker),
       isJackpot: Boolean(p.isJackpot),
+      isFallback: Boolean(p.isFallback),
       // Only overwrite stock in DB when this prize is brand new OR manager explicitly modified its stock fields
       applyStockChange: isNewPrize || Boolean(p.stockModified),
     };
@@ -1415,11 +1421,11 @@ export async function updateCampaign(
     await sql`
       INSERT INTO prizes (
         id, campaign_id, sort_order, label, description, icon_key, color, text_color,
-        weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot
+        weight, is_unlimited, total_qty, remaining_qty, show_in_ticker, is_jackpot, is_fallback
       ) VALUES (
         ${p.id}, ${id}, ${p.sortOrder}, ${p.label}, ${p.description}, ${p.iconKey},
         ${p.color}, ${p.textColor}, ${p.weight}, ${p.isUnlimited}, ${p.totalQty},
-        ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}
+        ${p.remainingQty}, ${p.showInTicker}, ${p.isJackpot}, ${Boolean(p.isFallback)}
       )
       ON CONFLICT (id) DO UPDATE SET
         sort_order = EXCLUDED.sort_order,
@@ -1433,7 +1439,8 @@ export async function updateCampaign(
         total_qty = CASE WHEN ${p.applyStockChange} THEN EXCLUDED.total_qty ELSE prizes.total_qty END,
         remaining_qty = CASE WHEN ${p.applyStockChange} THEN EXCLUDED.remaining_qty ELSE prizes.remaining_qty END,
         show_in_ticker = EXCLUDED.show_in_ticker,
-        is_jackpot = EXCLUDED.is_jackpot
+        is_jackpot = EXCLUDED.is_jackpot,
+        is_fallback = EXCLUDED.is_fallback
     `;
   }
 
@@ -1469,6 +1476,7 @@ export async function duplicateCampaign(id: string): Promise<Campaign> {
       remainingQty: p.totalQty,
       showInTicker: p.showInTicker,
       isJackpot: p.isJackpot,
+      isFallback: Boolean(p.isFallback),
     })),
   });
 }

@@ -5,6 +5,8 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
   Download,
   FileSpreadsheet,
@@ -29,24 +31,25 @@ interface AdminLogItem extends SpinLog {
 }
 
 interface AdminSheetsSectionProps {
-  campaign: Campaign;
-  totalCampaignsCount?: number;
-  webhookUrl: string;
-  onWebhookUrlChange: (val: string) => void;
-  onSaveCampaign: () => Promise<void>;
+  campaigns: Campaign[];
   onAppliedToAll?: () => Promise<void> | void;
-  isSaving: boolean;
+  onNotify?: (msg: string) => void;
 }
 
 export function AdminSheetsSection({
-  campaign,
-  totalCampaignsCount = 1,
-  webhookUrl,
-  onWebhookUrlChange,
-  onSaveCampaign,
+  campaigns,
   onAppliedToAll,
-  isSaving,
+  onNotify,
 }: AdminSheetsSectionProps) {
+  const firstWithUrl =
+    campaigns.find((c) => c.sheetWebhookUrl.trim())?.sheetWebhookUrl ?? '';
+  const distinctUrls = Array.from(
+    new Set(campaigns.map((c) => c.sheetWebhookUrl.trim()))
+  );
+  const hasMismatch = campaigns.length > 1 && distinctUrls.length > 1;
+
+  const [webhookUrl, setWebhookUrl] = useState(firstWithUrl);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [testing, setTesting] = useState(false);
   const [applyingAll, setApplyingAll] = useState(false);
@@ -55,6 +58,12 @@ export function AdminSheetsSection({
     ok: boolean;
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!webhookUrl && firstWithUrl) {
+      setWebhookUrl(firstWithUrl);
+    }
+  }, [firstWithUrl, webhookUrl]);
 
   const handleCopyScript = async () => {
     try {
@@ -83,17 +92,17 @@ export function AdminSheetsSection({
         body: JSON.stringify({
           action: 'test',
           webhookUrl,
-          campaignName: campaign.name,
+          campaignName: campaigns[0]?.name ?? 'RiderSity 騎域門市幸運轉盤',
         }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
         const sheetInfo = data.spreadsheetName
-          ? `試算表《${data.spreadsheetName}》分頁《${data.tabName || campaign.name}》`
+          ? `試算表《${data.spreadsheetName}》`
           : 'Google 試算表';
         setTestFeedback({
           ok: true,
-          text: `連線成功！已就緒寫入 ${sheetInfo}（請點擊儲存綁定）`,
+          text: `連線成功！已就緒寫入 ${sheetInfo}（請點「儲存並套用全部檔期」）`,
         });
       } else {
         setTestFeedback({
@@ -132,12 +141,12 @@ export function AdminSheetsSection({
         return;
       }
       await onAppliedToAll?.();
-      setTestFeedback({
-        ok: true,
-        text: webhookUrl.trim()
-          ? `已將此同步網址一鍵綁定至全部 ${data.updatedCount ?? totalCampaignsCount} 檔活動`
-          : `已清除全部 ${data.updatedCount ?? totalCampaignsCount} 檔活動的試算表綁定`,
-      });
+      const count = data.updatedCount ?? campaigns.length;
+      const msg = webhookUrl.trim()
+        ? `已將此同步網址統一綁定至全部 ${count} 檔活動`
+        : `已清除全部 ${count} 檔活動的試算表綁定`;
+      setTestFeedback({ ok: true, text: msg });
+      onNotify?.(msg);
     } catch {
       setTestFeedback({
         ok: false,
@@ -148,196 +157,224 @@ export function AdminSheetsSection({
     }
   };
 
-  const handleRetryCampaignLogs = async () => {
+  const handleRetryAllCampaignLogs = async () => {
+    const targets = campaigns.filter((c) => c.sheetWebhookUrl.trim());
+    if (targets.length === 0) {
+      setTestFeedback({
+        ok: false,
+        text: '請先填寫並套用 Google 試算表同步網址',
+      });
+      return;
+    }
     setRetryingAll(true);
     setTestFeedback(null);
     try {
-      const res = await fetch('/api/admin/sheets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'retry_campaign',
-          campaignId: campaign.id,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        setTestFeedback({
-          ok: true,
-          text:
-            data.attempted === 0
-              ? '目前本活動所有紀錄皆已同步完成，無須補傳'
-              : `補傳完成：共成功同步 ${data.syncedCount} / ${data.attempted} 筆紀錄`,
+      let totalAttempted = 0;
+      let totalSynced = 0;
+      let firstError: string | null = null;
+      for (const camp of targets) {
+        const res = await fetch('/api/admin/sheets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'retry_campaign',
+            campaignId: camp.id,
+          }),
         });
-      } else {
-        setTestFeedback({
-          ok: false,
-          text: data.error || '批次補傳失敗',
-        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          totalAttempted += Number(data.attempted ?? 0);
+          totalSynced += Number(data.syncedCount ?? 0);
+        } else if (!firstError) {
+          firstError = data.error || '部分檔期補傳失敗';
+        }
       }
+      if (firstError && totalAttempted === 0) {
+        setTestFeedback({ ok: false, text: firstError });
+      } else {
+        const msg =
+          totalAttempted === 0
+            ? '目前所有檔期的紀錄皆已同步完成，無須補傳'
+            : `補傳完成：共成功同步 ${totalSynced} / ${totalAttempted} 筆紀錄`;
+        setTestFeedback({ ok: true, text: msg });
+        onNotify?.(msg);
+      }
+    } catch {
+      setTestFeedback({ ok: false, text: '補傳請求發送失敗，請檢查網路狀態' });
     } finally {
       setRetryingAll(false);
     }
   };
 
+  const hasAnyBound = campaigns.some((c) => c.sheetWebhookUrl.trim());
+
   return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-[#282825] bg-[#0e0e0d] p-4 sm:p-5">
-        <div className="mb-4">
-          <h3 className="text-base font-bold text-white flex items-center gap-2">
-            <FileSpreadsheet className="w-5 h-5 text-[#22c55e] shrink-0" />
-            <span>Google 雲端試算表即時同步綁定</span>
+    <section className="rounded-2xl border border-adm-line bg-adm-card p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <FileSpreadsheet className="w-4 h-4 text-adm-ok shrink-0" />
+          <h3 className="text-sm font-bold text-adm-fg whitespace-nowrap">
+            Google 試算表同步
           </h3>
-          <p className="text-xs text-[#9c9a92] mt-1 leading-relaxed">
-            多檔滿額活動可共用同一組同步網址！每次抽完即刻在背景自動寫入，並依「{campaign.name}」自動在試算表建立專屬分頁。
-          </p>
         </div>
+        <span className="inline-flex items-center rounded-full border border-adm-ok/35 bg-adm-ok/12 px-2 py-0.5 text-xs font-medium text-adm-ok whitespace-nowrap shrink-0">
+          即時生效
+        </span>
+      </div>
 
-        <label className="block text-xs font-bold text-[#d4d0c8] mb-2">
-          Apps Script 網頁應用程式網址
+      <p className="text-xs text-adm-muted leading-relaxed">
+        全店共用同一組 Apps Script 網址，每次抽完即刻寫入，並依各檔活動名稱自動建立分頁。
+      </p>
+
+      {hasMismatch && (
+        <div className="flex items-center gap-2 rounded-lg border border-adm-warn/40 bg-adm-warn/12 px-3 py-2 text-xs font-medium text-adm-warn">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>各檔期網址不一致，儲存後將統一</span>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <label className="block text-xs font-semibold text-adm-fg2">
+          共用同步網址
         </label>
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="url"
-            value={webhookUrl}
-            onChange={(e) => onWebhookUrlChange(e.target.value)}
-            placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-            className="h-10 flex-1 min-w-0 rounded-lg border border-[#343330] bg-black/60 px-3.5 text-sm text-white placeholder:text-zinc-600 focus:border-[#e60012] focus:outline-none font-mono"
-          />
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <button
-              type="button"
-              disabled={testing || !webhookUrl.trim()}
-              onClick={handleTestWebhook}
-              className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 disabled:opacity-40 px-3.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
-            >
-              {testing ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              ) : (
-                <Send className="w-4 h-4 shrink-0" />
-              )}
-              <span className="whitespace-nowrap">測試連線</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={onSaveCampaign}
-              className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-50 px-3.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
-            >
-              {isSaving && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-              <span className="whitespace-nowrap">儲存本檔</span>
-            </button>
-
-            {totalCampaignsCount > 1 && (
-              <button
-                type="button"
-                disabled={applyingAll}
-                onClick={handleApplyToAllCampaigns}
-                className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 px-3.5 text-xs font-bold text-emerald-200 transition cursor-pointer whitespace-nowrap"
-              >
-                {applyingAll ? (
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                ) : (
-                  <Layers className="w-4 h-4 shrink-0" />
-                )}
-                <span className="whitespace-nowrap">套用至全部檔期</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {testFeedback && (
-          <div
-            className={`mt-3 flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
-              testFeedback.ok
-                ? 'border-emerald-500/40 bg-emerald-950/50 text-emerald-200'
-                : 'border-red-500/40 bg-red-950/50 text-red-200'
-            }`}
+        <input
+          type="url"
+          value={webhookUrl}
+          onChange={(e) => setWebhookUrl(e.target.value)}
+          placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+          className="h-10 w-full rounded-lg border border-adm-line-strong bg-adm-sunken px-3.5 text-sm text-adm-fg placeholder:text-adm-subtle focus:border-adm-red focus:outline-none font-mono"
+        />
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            disabled={testing || !webhookUrl.trim()}
+            onClick={handleTestWebhook}
+            className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-adm-line-strong bg-adm-raised hover:bg-adm-hover disabled:opacity-40 px-3.5 text-xs font-semibold text-adm-fg transition cursor-pointer whitespace-nowrap shrink-0"
           >
-            {testFeedback.ok ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            {testing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+              <Send className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span>{testFeedback.text}</span>
-          </div>
-        )}
+            <span>測試連線</span>
+          </button>
 
-        {campaign.sheetWebhookUrl.trim() && (
-          <div className="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-[#9c9a92]">
-              若先前有未綁定或因網路瞬斷尚未寫入試算表的紀錄，可一鍵補傳：
-            </span>
+          <button
+            type="button"
+            disabled={applyingAll}
+            onClick={handleApplyToAllCampaigns}
+            className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-adm-red hover:bg-adm-red-hover disabled:opacity-50 px-3.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {applyingAll ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : (
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>儲存並套用全部檔期</span>
+          </button>
+
+          {hasAnyBound && (
             <button
               type="button"
               disabled={retryingAll}
-              onClick={handleRetryCampaignLogs}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 py-1.5 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
+              onClick={handleRetryAllCampaignLogs}
+              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-adm-line-strong bg-adm-raised hover:bg-adm-hover disabled:opacity-50 px-3.5 text-xs font-semibold text-adm-fg transition cursor-pointer whitespace-nowrap shrink-0"
             >
               {retryingAll ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               ) : (
                 <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="whitespace-nowrap">補傳本活動未同步紀錄</span>
+              <span>補傳未同步紀錄</span>
             </button>
+          )}
+        </div>
+      </div>
+
+      {testFeedback && (
+        <div
+          className={`flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+            testFeedback.ok
+              ? 'border-adm-ok/40 bg-adm-ok/12 text-adm-ok'
+              : 'border-adm-danger/40 bg-adm-danger/12 text-adm-danger'
+          }`}
+        >
+          {testFeedback.ok ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{testFeedback.text}</span>
+        </div>
+      )}
+
+      {/* Collapsible Setup Guide */}
+      <div className="border-t border-adm-line pt-3">
+        <button
+          type="button"
+          onClick={() => setGuideOpen((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-adm-fg2 hover:text-adm-fg cursor-pointer py-1"
+        >
+          <span>首次綁定步驟</span>
+          {guideOpen ? (
+            <ChevronUp className="w-4 h-4 shrink-0 text-adm-muted" />
+          ) : (
+            <ChevronDown className="w-4 h-4 shrink-0 text-adm-muted" />
+          )}
+        </button>
+
+        {guideOpen && (
+          <div className="mt-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-adm-muted">
+                只需設定 1 次，同一份試算表即可自動分頁接收所有滿額活動明細。
+              </p>
+              <button
+                type="button"
+                onClick={handleCopyScript}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-adm-line-strong bg-adm-raised hover:bg-adm-hover px-3 py-1.5 text-xs font-semibold text-adm-fg transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-adm-ok shrink-0" />
+                    <span>已複製腳本</span>
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
+                    <span>複製同步腳本</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <ol className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-adm-fg2">
+              <li className="rounded-lg bg-adm-sunken border border-adm-line p-3">
+                <strong className="text-adm-fg block mb-1">步驟 1：開啟 Apps Script</strong>
+                在你的 Google 試算表上方選單點選「擴充功能」→「Apps Script」。
+              </li>
+              <li className="rounded-lg bg-adm-sunken border border-adm-line p-3">
+                <strong className="text-adm-fg block mb-1">步驟 2：貼上同步腳本</strong>
+                清空編輯器原有內容，貼上上方複製的腳本並按儲存。
+              </li>
+              <li className="rounded-lg bg-adm-sunken border border-adm-line p-3">
+                <strong className="text-adm-fg block mb-1">步驟 3：部署網頁應用程式</strong>
+                點選右上角「部署」→「新增部署作業」，誰可以存取選
+                <strong className="text-adm-warn">「所有人」</strong>。
+              </li>
+              <li className="rounded-lg bg-adm-sunken border border-adm-line p-3">
+                <strong className="text-adm-fg block mb-1">步驟 4：貼回網址並套用</strong>
+                複製產生的 <code className="text-adm-fg font-mono">.../exec</code> 網址，貼至上方按「儲存並套用全部檔期」。
+              </li>
+            </ol>
+
+            <pre className="max-h-52 overflow-auto rounded-lg bg-adm-sunken border border-adm-line p-3.5 text-[11px] text-adm-fg2 font-mono leading-relaxed">
+              {GOOGLE_APPS_SCRIPT_CODE}
+            </pre>
           </div>
         )}
       </div>
-
-      {/* Step-by-Step Setup */}
-      <div className="rounded-xl border border-[#282825] bg-[#0e0e0d] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h4 className="text-sm font-bold text-white">首次綁定步驟（v2 支援防重複寫入與作廢標註）</h4>
-            <p className="text-xs text-[#9c9a92] mt-0.5">
-              只需設定 1 次，同一份試算表即可自動分頁接收所有滿額活動明細，後台刪除紀錄時亦會同步於試算表標註「[已作廢]」。
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleCopyScript}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#f2efe9] text-[#111110] hover:bg-white px-3.5 py-2 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {copied ? (
-              <>
-                <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span className="whitespace-nowrap">已複製腳本程式碼</span>
-              </>
-            ) : (
-              <>
-                <ClipboardCopy className="w-4 h-4 shrink-0" />
-                <span className="whitespace-nowrap">一鍵複製同步腳本</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-zinc-300 mb-4">
-          <li className="rounded-lg bg-black/40 border border-white/10 p-3">
-            <strong className="text-white block mb-1">步驟 1：開啟 Apps Script</strong>
-            在你的 Google 試算表上方選單點選「擴充功能」→「Apps Script」。
-          </li>
-          <li className="rounded-lg bg-black/40 border border-white/10 p-3">
-            <strong className="text-white block mb-1">步驟 2：貼上同步腳本</strong>
-            清空編輯器原有內容，點擊上方「一鍵複製同步腳本」貼上並按儲存。
-          </li>
-          <li className="rounded-lg bg-black/40 border border-white/10 p-3">
-            <strong className="text-white block mb-1">步驟 3：新增網頁應用程式部署</strong>
-            點選右上角「部署」→「新增部署作業」，類型選「網頁應用程式」，誰可以存取選<strong className="text-[#e6b43c]">「所有人」</strong>。
-          </li>
-          <li className="rounded-lg bg-black/40 border border-white/10 p-3">
-            <strong className="text-white block mb-1">步驟 4：貼回網址並儲存</strong>
-            授權完成後複製產生的 <code className="text-zinc-200">.../exec</code> 網址，貼至上方點「測試連線」與「儲存綁定」。
-          </li>
-        </ol>
-
-        <pre className="max-h-52 overflow-auto rounded-lg bg-black/70 border border-white/10 p-3.5 text-[11px] text-zinc-300 font-mono leading-relaxed">
-          {GOOGLE_APPS_SCRIPT_CODE}
-        </pre>
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -354,9 +391,9 @@ export function AdminLogsSection({
   onLogsChanged,
   onNotify,
 }: AdminLogsSectionProps) {
-  // Always follow the currently selected campaign tab so clearing on 6000 NEVER touches 1000/3000!
-  const [filterCampId, setFilterCampId] = useState<string>(selectedCampaignId);
-  const [dateRangeFilter, setDateRangeFilter] = useState<'all' | 'today'>('all');
+  // Default to today's closing tally; manager can switch to all history or filter by campaign
+  const [filterCampId, setFilterCampId] = useState<string>('ALL');
+  const [dateRangeFilter, setDateRangeFilter] = useState<'all' | 'today'>('today');
   const [prizeFilterLabel, setPrizeFilterLabel] = useState<string>('ALL');
   const [todayTaipeiDate, setTodayTaipeiDate] = useState<string>('');
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
@@ -376,14 +413,9 @@ export function AdminLogsSection({
   const [batchBusy, setBatchBusy] = useState(false);
   const lastClickedIdxRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    setFilterCampId(selectedCampaignId);
-    setPrizeFilterLabel('ALL');
-    setSelectedIds(new Set());
-    setBatchConfirmMode(null);
-    setShowClearConfirm(false);
-    setConfirmRowId(null);
-  }, [selectedCampaignId]);
+  // Keep logs view independent from single-campaign selection (defaults to ALL + today)
+  const _ignoredSelectedId = selectedCampaignId;
+  void _ignoredSelectedId;
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -729,9 +761,16 @@ export function AdminLogsSection({
   }, [filterCampId, dateRangeFilter, prizeFilterLabel]);
 
   return (
-    <div>
+    <div className="p-4 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-adm-fg">今日營運</h2>
+        <span className="text-xs text-adm-muted whitespace-nowrap">
+          {dateRangeFilter === 'today' ? '預設顯示今日發放與對帳紀錄' : '目前顯示全部歷史紀錄'}
+        </span>
+      </div>
+
       {/* Top Filter & Actions Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
           <CustomSelect
             size="sm"
@@ -754,21 +793,21 @@ export function AdminLogsSection({
             }}
           />
 
-          {/* Quick Time Segmented Toggle: All vs Today's Closing Tally */}
-          <div className="h-8 inline-flex items-center rounded-lg border border-[#343330] bg-[#0b0b0a] p-0.5">
+          {/* Quick Time Segmented Toggle */}
+          <div className="h-9 inline-flex items-center rounded-lg border border-adm-line-strong bg-adm-sunken p-0.5">
             <button
               type="button"
               onClick={() => {
                 setDateRangeFilter('today');
                 setSelectedIds(new Set());
               }}
-              className={`h-full rounded-md px-2.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+              className={`h-full rounded-md px-2.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 dateRangeFilter === 'today'
-                  ? 'bg-[#e60012] text-white'
-                  : 'text-[#9c9a92] hover:text-white'
+                  ? 'bg-adm-red text-white'
+                  : 'text-adm-muted hover:text-adm-fg'
               }`}
             >
-              今日盤點 ({todayLogsCount})
+              今日 ({todayLogsCount})
             </button>
             <button
               type="button"
@@ -776,13 +815,13 @@ export function AdminLogsSection({
                 setDateRangeFilter('all');
                 setSelectedIds(new Set());
               }}
-              className={`h-full rounded-md px-2.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+              className={`h-full rounded-md px-2.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 dateRangeFilter === 'all'
-                  ? 'bg-white/12 text-white'
-                  : 'text-[#9c9a92] hover:text-white'
+                  ? 'bg-adm-raised text-adm-fg border border-adm-line-strong'
+                  : 'text-adm-muted hover:text-adm-fg'
               }`}
             >
-              全部時間 ({logs.length})
+              全部 ({logs.length})
             </button>
           </div>
 
@@ -811,18 +850,18 @@ export function AdminLogsSection({
           <button
             type="button"
             onClick={fetchLogs}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-adm-line-strong bg-adm-raised hover:bg-adm-hover px-3 text-xs font-semibold text-adm-fg transition cursor-pointer whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
-            <span className="whitespace-nowrap">重新整理</span>
+            <span>重新整理</span>
           </button>
 
           <a
             href={csvHref}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition whitespace-nowrap"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-adm-line-strong bg-adm-raised hover:bg-adm-hover px-3 text-xs font-semibold text-adm-fg transition whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="whitespace-nowrap">
+            <span>
               {dateRangeFilter === 'today' ? '匯出今日 CSV' : '匯出 CSV'}
             </span>
           </a>
@@ -834,10 +873,10 @@ export function AdminLogsSection({
                 setShowClearConfirm((v) => !v);
                 setBatchConfirmMode(null);
               }}
-              className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/15 hover:bg-red-500/25 px-3.5 text-xs font-bold text-red-200 transition cursor-pointer whitespace-nowrap"
+              className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-adm-danger/35 bg-adm-danger/12 hover:bg-adm-danger/20 px-3.5 text-xs font-semibold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span className="whitespace-nowrap">
+              <span>
                 {filterCampId === 'ALL' ? '清空所有活動紀錄' : '清空本檔紀錄'}
               </span>
             </button>
@@ -845,25 +884,38 @@ export function AdminLogsSection({
         </div>
       </div>
 
+      {/* KPI Cards */}
+      {!loading && (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-2xl border border-adm-line bg-adm-card p-4">
+            <div className="text-xs text-adm-muted">
+              {dateRangeFilter === 'today' ? '今日抽獎人次' : '累計抽獎人次'}
+            </div>
+            <div className="text-2xl font-bold font-mono text-adm-fg mt-1">
+              {dateFilteredLogs.length}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-adm-line bg-adm-card p-4">
+            <div className="text-xs text-adm-muted">實發禮品／票券件數</div>
+            <div className="text-2xl font-bold font-mono text-adm-ok mt-1">
+              {redeemedItemsCount}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Closing-Time Gift & Voucher Reconciliation Summary Card */}
       {!loading && dateFilteredLogs.length > 0 && (
-        <div className="mb-4 rounded-xl border border-[#282825] bg-[#0e0e0d] p-3.5 space-y-2.5">
+        <div className="rounded-2xl border border-adm-line bg-adm-card p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-3 flex-wrap">
-              <span className="font-black text-white whitespace-nowrap">
+              <span className="font-bold text-adm-fg whitespace-nowrap">
                 {dateRangeFilter === 'today' ? '今日發放盤點摘要' : '累計發放盤點摘要'}
               </span>
-              <span className="text-[#9c9a92] whitespace-nowrap">
-                實發禮品／票券{' '}
-                <strong className="text-emerald-400 font-mono">
-                  {redeemedItemsCount}
-                </strong>{' '}
-                件
-              </span>
               {retrySpinsCount > 0 && (
-                <span className="text-[#8f8d86] whitespace-nowrap">
+                <span className="text-adm-muted whitespace-nowrap">
                   免費重轉{' '}
-                  <strong className="text-[#e6b43c] font-mono">
+                  <strong className="text-adm-warn font-mono">
                     {retrySpinsCount}
                   </strong>{' '}
                   次
@@ -875,7 +927,7 @@ export function AdminLogsSection({
               <button
                 type="button"
                 onClick={() => setPrizeFilterLabel('ALL')}
-                className="text-[11px] font-bold text-[#ffd88a] hover:underline cursor-pointer whitespace-nowrap"
+                className="text-xs font-semibold text-adm-warn hover:underline cursor-pointer whitespace-nowrap"
               >
                 顯示全部獎項
               </button>
@@ -893,15 +945,15 @@ export function AdminLogsSection({
                     setPrizeFilterLabel(activeChip ? 'ALL' : item.label);
                     setSelectedIds(new Set());
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                     activeChip
-                      ? 'border-[#e60012] bg-[#e60012]/20 text-white'
-                      : 'border-[#2c2b28] bg-[#161615] text-zinc-200 hover:border-[#474641]'
+                      ? 'border-adm-red bg-adm-red/15 text-adm-fg'
+                      : 'border-adm-line bg-adm-sunken text-adm-fg2 hover:border-adm-line-strong'
                   }`}
                 >
                   <PrizeIcon iconKey={item.iconKey} size={17} />
                   <span>{item.label}</span>
-                  <span className="rounded bg-white/10 px-1.5 py-0.2 font-mono text-[11px] text-[#ffd88a]">
+                  <span className="rounded bg-adm-raised px-1.5 py-0.5 font-mono text-[11px] text-adm-warn">
                     ×{item.count}
                   </span>
                 </button>
@@ -913,16 +965,16 @@ export function AdminLogsSection({
 
       {/* Multi-Select Batch Action Toolbar */}
       {selectedLogs.length > 0 && (
-        <div className="mb-4 rounded-xl border border-[#e60012]/50 bg-[#1c1011] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-xl border border-adm-red/45 bg-adm-red/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 flex-wrap text-xs">
-            <span className="font-black text-white whitespace-nowrap">
+            <span className="font-bold text-adm-fg whitespace-nowrap">
               已勾選 {selectedLogs.length} 筆紀錄
             </span>
             {!allVisibleSelected && (
               <button
                 type="button"
                 onClick={handleToggleSelectAll}
-                className="text-[#ffd88a] hover:underline font-bold cursor-pointer whitespace-nowrap"
+                className="text-adm-warn hover:underline font-semibold cursor-pointer whitespace-nowrap"
               >
                 全選目前 {visibleLogs.length} 筆
               </button>
@@ -933,7 +985,7 @@ export function AdminLogsSection({
                 setSelectedIds(new Set());
                 setBatchConfirmMode(null);
               }}
-              className="text-[#9c9a92] hover:text-white cursor-pointer whitespace-nowrap"
+              className="text-adm-muted hover:text-adm-fg cursor-pointer whitespace-nowrap"
             >
               取消選取
             </button>
@@ -942,7 +994,7 @@ export function AdminLogsSection({
           <div className="flex items-center gap-2 flex-wrap">
             {batchConfirmMode ? (
               <>
-                <span className="text-xs text-red-200 font-bold whitespace-nowrap mr-1">
+                <span className="text-xs text-adm-danger font-bold whitespace-nowrap mr-1">
                   {batchConfirmMode === 'restore'
                     ? `確定刪除 ${selectedLogs.length} 筆並回補 ${selectedFiniteCount} 件限量庫存？`
                     : `確定僅刪除這 ${selectedLogs.length} 筆紀錄？`}
@@ -953,7 +1005,7 @@ export function AdminLogsSection({
                   onClick={() =>
                     handleBatchDelete(batchConfirmMode === 'restore')
                   }
-                  className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+                  className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-adm-red hover:bg-adm-red-hover px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {batchBusy && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
                   <span>確認執行</span>
@@ -962,7 +1014,7 @@ export function AdminLogsSection({
                   type="button"
                   disabled={batchBusy}
                   onClick={() => setBatchConfirmMode(null)}
-                  className="h-8 inline-flex items-center rounded-lg border border-white/15 bg-black/40 hover:bg-white/10 px-3 text-xs text-zinc-300 transition cursor-pointer whitespace-nowrap"
+                  className="h-8 inline-flex items-center rounded-lg border border-adm-line-strong bg-adm-card hover:bg-adm-hover px-3 text-xs text-adm-fg2 transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <span>返回</span>
                 </button>
@@ -974,7 +1026,7 @@ export function AdminLogsSection({
                     type="button"
                     disabled={batchBusy}
                     onClick={handleBatchRetrySheets}
-                    className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3 text-xs font-bold text-zinc-200 transition cursor-pointer whitespace-nowrap"
+                    className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-adm-line-strong bg-adm-card hover:bg-adm-hover px-3 text-xs font-semibold text-adm-fg transition cursor-pointer whitespace-nowrap shrink-0"
                   >
                     {batchBusy ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -990,7 +1042,7 @@ export function AdminLogsSection({
                     type="button"
                     disabled={batchBusy}
                     onClick={() => setBatchConfirmMode('restore')}
-                    className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+                    className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-adm-red hover:bg-adm-red-hover px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                     <span>批量刪除並回補庫存</span>
@@ -1001,7 +1053,7 @@ export function AdminLogsSection({
                   type="button"
                   disabled={batchBusy}
                   onClick={() => setBatchConfirmMode('delete_only')}
-                  className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-3 text-xs font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
+                  className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-adm-danger/40 bg-adm-danger/15 hover:bg-adm-danger/25 px-3 text-xs font-semibold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5 shrink-0" />
                   <span>{selectedFiniteCount > 0 ? '批量僅刪除' : '批量刪除所選'}</span>
@@ -1013,15 +1065,15 @@ export function AdminLogsSection({
       )}
 
       {showClearConfirm && logs.length > 0 && (
-        <div className="mb-4 rounded-xl border border-red-500/40 bg-red-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-red-100">
+        <div className="rounded-xl border border-adm-danger/40 bg-adm-danger/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-adm-danger">
             {filterCampId === 'ALL' ? (
               <span>
-                注意：目前篩選為「<strong className="text-white">全部活動</strong>」，執行後將一次清空<strong>所有滿額轉盤</strong>共 {logs.length} 筆紀錄！
+                注意：目前篩選為「<strong className="text-adm-fg">全部活動</strong>」，執行後將一次清空<strong>所有滿額轉盤</strong>共 {logs.length} 筆紀錄！
               </span>
             ) : (
               <span>
-                確定清空「<strong className="text-white">{selectedFilterName}</strong>」共 {logs.length} 筆紀錄？（其他滿額轉盤的紀錄與庫存不會受影響）
+                確定清空「<strong className="text-adm-fg">{selectedFilterName}</strong>」共 {logs.length} 筆紀錄？（其他滿額轉盤的紀錄與庫存不會受影響）
               </span>
             )}
           </div>
@@ -1030,7 +1082,7 @@ export function AdminLogsSection({
               type="button"
               disabled={clearingBusy}
               onClick={() => handleClearLogs(true)}
-              className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-adm-red hover:bg-adm-red-hover px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap shrink-0"
             >
               {clearingBusy ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -1045,7 +1097,7 @@ export function AdminLogsSection({
               type="button"
               disabled={clearingBusy}
               onClick={() => handleClearLogs(false)}
-              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-3 text-xs font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-adm-danger/40 bg-adm-danger/15 hover:bg-adm-danger/25 px-3 text-xs font-semibold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>{filterCampId === 'ALL' ? '僅清空全部紀錄' : '僅清空本檔紀錄'}</span>
             </button>
@@ -1053,7 +1105,7 @@ export function AdminLogsSection({
               type="button"
               disabled={clearingBusy}
               onClick={() => setShowClearConfirm(false)}
-              className="h-8 inline-flex items-center rounded-lg border border-white/15 bg-black/40 hover:bg-white/10 px-3 text-xs font-medium text-zinc-300 transition cursor-pointer whitespace-nowrap"
+              className="h-8 inline-flex items-center rounded-lg border border-adm-line-strong bg-adm-card hover:bg-adm-hover px-3 text-xs font-medium text-adm-fg2 transition cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>取消</span>
             </button>
@@ -1062,13 +1114,13 @@ export function AdminLogsSection({
       )}
 
       {loading ? (
-        <div className="py-14 flex items-center justify-center text-sm text-zinc-400 gap-2">
+        <div className="py-14 flex items-center justify-center text-sm text-adm-muted gap-2 rounded-2xl border border-adm-line bg-adm-card">
           <Loader2 className="w-4 h-4 animate-spin" />
           <span>載入紀錄中...</span>
         </div>
       ) : visibleLogs.length === 0 ? (
-        <div className="py-14 text-center space-y-3">
-          <p className="text-sm text-zinc-400">
+        <div className="py-14 text-center space-y-3 rounded-2xl border border-adm-line bg-adm-card px-4">
+          <p className="text-sm text-adm-muted">
             {logs.length > 0 && dateRangeFilter === 'today'
               ? '今日尚無符合條件的抽獎紀錄'
               : logs.length > 0 && prizeFilterLabel !== 'ALL'
@@ -1084,9 +1136,9 @@ export function AdminLogsSection({
                 setDateRangeFilter('all');
                 setPrizeFilterLabel('ALL');
               }}
-              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3.5 text-xs font-bold text-[#ffd88a] transition cursor-pointer whitespace-nowrap"
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-adm-line-strong bg-adm-raised hover:bg-adm-hover px-3.5 text-xs font-semibold text-adm-warn transition cursor-pointer whitespace-nowrap"
             >
-              <span>重置時間與獎項篩選（共 {logs.length} 筆歷史紀錄）</span>
+              <span>切換為全部時間（共 {logs.length} 筆歷史紀錄）</span>
             </button>
           ) : (
             filterCampId !== 'ALL' &&
@@ -1094,7 +1146,7 @@ export function AdminLogsSection({
               <button
                 type="button"
                 onClick={() => setFilterCampId('ALL')}
-                className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#3a3935] bg-white/5 hover:bg-white/10 px-3.5 text-xs font-bold text-[#ffd88a] transition cursor-pointer whitespace-nowrap"
+                className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-adm-line-strong bg-adm-raised hover:bg-adm-hover px-3.5 text-xs font-semibold text-adm-warn transition cursor-pointer whitespace-nowrap"
               >
                 <span>檢視跨檔期全部紀錄（其他轉盤共 {otherCampaignsCount} 筆）</span>
               </button>
@@ -1102,192 +1154,193 @@ export function AdminLogsSection({
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto -mx-2 px-2">
-          <table className="w-full min-w-[710px] text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-white/10 text-[#9c9a92]">
-                <th className="py-2.5 pr-2 w-9">
-                  <button
-                    type="button"
-                    aria-label="全選目前列表"
-                    onClick={handleToggleSelectAll}
-                    className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition cursor-pointer ${
-                      allVisibleSelected || someVisibleSelected
-                        ? 'border-[#e60012] bg-[#e60012] text-white'
-                        : 'border-[#4a4842] bg-[#0b0b0a] hover:border-zinc-300'
-                    }`}
-                  >
-                    {allVisibleSelected ? (
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    ) : someVisibleSelected ? (
-                      <Minus className="w-3 h-3 stroke-[3]" />
-                    ) : null}
-                  </button>
-                </th>
-                <th className="py-2.5 pr-3 font-bold whitespace-nowrap">抽獎時間</th>
-                <th className="py-2.5 px-3 font-bold whitespace-nowrap">當日編號</th>
-                <th className="py-2.5 px-3 font-bold whitespace-nowrap">活動名稱</th>
-                <th className="py-2.5 px-3 font-bold whitespace-nowrap">中獎項目</th>
-                <th className="py-2.5 px-3 font-bold whitespace-nowrap">剩餘庫存</th>
-                <th className="py-2.5 px-3 font-bold whitespace-nowrap">試算表同步</th>
-                <th className="py-2.5 pl-3 font-bold text-right whitespace-nowrap">單筆操作</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.06] text-zinc-200">
-              {visibleLogs.map((log, idx) => {
-                const lightSwatch = isLightHex(log.prizeColor);
-                const isVoiding = voidingId === log.id;
-                const isConfirmingThis = confirmRowId === log.id;
-                const hasFiniteStock = log.remainingAfterSpin !== null;
-                const isChecked = selectedIds.has(log.id);
-
-                return (
-                  <tr
-                    key={log.id}
-                    className={`transition-colors ${
-                      isChecked ? 'bg-[#e60012]/[0.08]' : 'hover:bg-white/[0.02]'
-                    }`}
-                  >
-                    <td
-                      className="py-3 pr-2 w-9 cursor-pointer select-none"
-                      onClick={(e) =>
-                        handleToggleSelectRow(idx, log.id, e.shiftKey)
-                      }
+        <div className="rounded-2xl border border-adm-line bg-adm-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[710px] text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-adm-line bg-adm-sunken text-adm-muted">
+                  <th className="py-2.5 pl-4 pr-2 w-10">
+                    <button
+                      type="button"
+                      aria-label="全選目前列表"
+                      onClick={handleToggleSelectAll}
+                      className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition cursor-pointer ${
+                        allVisibleSelected || someVisibleSelected
+                          ? 'border-adm-red bg-adm-red text-white'
+                          : 'border-adm-line-strong bg-adm-card hover:border-adm-subtle'
+                      }`}
                     >
-                      <span
-                        role="checkbox"
-                        aria-checked={isChecked}
-                        className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition ${
-                          isChecked
-                            ? 'border-[#e60012] bg-[#e60012] text-white'
-                            : 'border-[#4a4842] bg-[#0b0b0a] hover:border-zinc-300'
-                        }`}
+                      {allVisibleSelected ? (
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      ) : someVisibleSelected ? (
+                        <Minus className="w-3 h-3 stroke-[3]" />
+                      ) : null}
+                    </button>
+                  </th>
+                  <th className="py-2.5 pr-3 font-bold whitespace-nowrap">抽獎時間</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">當日編號</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">活動名稱</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">中獎項目</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">剩餘庫存</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">試算表同步</th>
+                  <th className="py-2.5 pl-3 pr-4 font-bold text-right whitespace-nowrap">單筆操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-adm-line text-adm-fg2">
+                {visibleLogs.map((log, idx) => {
+                  const lightSwatch = isLightHex(log.prizeColor);
+                  const isVoiding = voidingId === log.id;
+                  const isConfirmingThis = confirmRowId === log.id;
+                  const hasFiniteStock = log.remainingAfterSpin !== null;
+                  const isChecked = selectedIds.has(log.id);
+
+                  return (
+                    <tr
+                      key={log.id}
+                      className={`transition-colors ${
+                        isChecked ? 'bg-adm-red/10' : 'hover:bg-adm-hover/60'
+                      }`}
+                    >
+                      <td
+                        className="py-3 pl-4 pr-2 w-10 cursor-pointer select-none"
+                        onClick={(e) =>
+                          handleToggleSelectRow(idx, log.id, e.shiftKey)
+                        }
                       >
-                        {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-3 font-mono text-zinc-400 whitespace-nowrap">
-                      {log.formattedTime}
-                    </td>
-                    <td className="py-3 px-3 font-bold whitespace-nowrap">{log.displayTitle}</td>
-                    <td className="py-3 px-3 text-zinc-300 max-w-[160px] truncate">
-                      {log.campaignName}
-                    </td>
-                    <td className="py-3 px-3">
-                      <div className="flex items-center gap-2.5">
-                        <span className="relative w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-white/15 bg-white/[0.06] shadow-inner">
-                          <PrizeIcon
-                            iconKey={log.prizeIconKey}
-                            size={22}
-                            className="drop-shadow-[0_2px_3px_rgba(0,0,0,0.55)]"
-                          />
-                          <span
-                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border ${
-                              lightSwatch ? 'border-black/40' : 'border-white/45'
-                            }`}
-                            style={{ backgroundColor: log.prizeColor }}
-                          />
+                        <span
+                          role="checkbox"
+                          aria-checked={isChecked}
+                          className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition ${
+                            isChecked
+                              ? 'border-adm-red bg-adm-red text-white'
+                              : 'border-adm-line-strong bg-adm-card hover:border-adm-subtle'
+                          }`}
+                        >
+                          {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
                         </span>
-                        <div className="min-w-0">
-                          <div className="font-bold text-white truncate max-w-[180px]">
-                            {log.prizeLabel}
-                          </div>
-                          <div className="text-[11px] text-[#9c9a92] truncate max-w-[220px]">
-                            {log.prizeDescription}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 font-mono whitespace-nowrap">
-                      {log.remainingAfterSpin === null ? (
-                        <span className="text-zinc-400">無限量</span>
-                      ) : (
-                        <span>{log.remainingAfterSpin}</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      {log.sheetSyncStatus === 'synced' ? (
-                        <span className="inline-flex items-center rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-bold text-emerald-300 whitespace-nowrap">
-                          已同步
-                        </span>
-                      ) : log.sheetSyncStatus === 'failed' ? (
-                        <div className="inline-flex items-center gap-2">
-                          <span
-                            title={log.sheetSyncError || ''}
-                            className="inline-flex items-center rounded bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[11px] font-bold text-red-300 whitespace-nowrap"
-                          >
-                            同步失敗
+                      </td>
+                      <td className="py-3 pr-3 font-mono text-adm-muted whitespace-nowrap">
+                        {log.formattedTime}
+                      </td>
+                      <td className="py-3 px-3 font-bold text-adm-fg whitespace-nowrap">{log.displayTitle}</td>
+                      <td className="py-3 px-3 text-adm-fg2 max-w-[160px] truncate">
+                        {log.campaignName}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className="relative w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-adm-line-strong bg-adm-raised shadow-inner">
+                            <PrizeIcon
+                              iconKey={log.prizeIconKey}
+                              size={22}
+                            />
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border ${
+                                lightSwatch ? 'border-adm-subtle' : 'border-adm-card'
+                              }`}
+                              style={{ backgroundColor: log.prizeColor }}
+                            />
                           </span>
-                          <button
-                            type="button"
-                            disabled={retryingId === log.id}
-                            onClick={() => handleRetryOne(log.id)}
-                            className="text-[11px] font-bold text-white underline hover:text-[#ff4d00] cursor-pointer whitespace-nowrap"
-                          >
-                            {retryingId === log.id ? '補傳中...' : '重試'}
-                          </button>
+                          <div className="min-w-0">
+                            <div className="font-bold text-adm-fg truncate max-w-[180px]">
+                              {log.prizeLabel}
+                            </div>
+                            <div className="text-[11px] text-adm-muted truncate max-w-[220px]">
+                              {log.prizeDescription}
+                            </div>
+                          </div>
                         </div>
-                      ) : log.sheetSyncStatus === 'pending' ? (
-                        <span className="inline-flex items-center rounded bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[11px] font-bold text-amber-300 whitespace-nowrap">
-                          同步中
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] text-zinc-400 whitespace-nowrap">
-                          未綁定
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 pl-3 text-right whitespace-nowrap">
-                      {isConfirmingThis ? (
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {hasFiniteStock && (
+                      </td>
+                      <td className="py-3 px-3 font-mono whitespace-nowrap">
+                        {log.remainingAfterSpin === null ? (
+                          <span className="text-adm-muted">無限量</span>
+                        ) : (
+                          <span className="text-adm-fg">{log.remainingAfterSpin}</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {log.sheetSyncStatus === 'synced' ? (
+                          <span className="inline-flex items-center rounded bg-adm-ok/15 border border-adm-ok/35 px-2 py-0.5 text-[11px] font-bold text-adm-ok whitespace-nowrap">
+                            已同步
+                          </span>
+                        ) : log.sheetSyncStatus === 'failed' ? (
+                          <div className="inline-flex items-center gap-2">
+                            <span
+                              title={log.sheetSyncError || ''}
+                              className="inline-flex items-center rounded bg-adm-danger/15 border border-adm-danger/35 px-2 py-0.5 text-[11px] font-bold text-adm-danger whitespace-nowrap"
+                            >
+                              同步失敗
+                            </span>
+                            <button
+                              type="button"
+                              disabled={retryingId === log.id}
+                              onClick={() => handleRetryOne(log.id)}
+                              className="text-[11px] font-bold text-adm-fg underline hover:text-adm-red cursor-pointer whitespace-nowrap"
+                            >
+                              {retryingId === log.id ? '補傳中...' : '重試'}
+                            </button>
+                          </div>
+                        ) : log.sheetSyncStatus === 'pending' ? (
+                          <span className="inline-flex items-center rounded bg-adm-warn/15 border border-adm-warn/35 px-2 py-0.5 text-[11px] font-bold text-adm-warn whitespace-nowrap">
+                            同步中
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded bg-adm-raised border border-adm-line px-2 py-0.5 text-[11px] text-adm-muted whitespace-nowrap">
+                            未綁定
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
+                        {isConfirmingThis ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {hasFiniteStock && (
+                              <button
+                                type="button"
+                                disabled={isVoiding}
+                                onClick={() => handleVoidLog(log, true)}
+                                className="h-7 inline-flex items-center gap-1 rounded-md bg-adm-red hover:bg-adm-red-hover px-2 text-[11px] font-bold text-white transition cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                {isVoiding && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
+                                <span>刪除並回補+1</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={isVoiding}
-                              onClick={() => handleVoidLog(log, true)}
-                              className="h-7 inline-flex items-center gap-1 rounded-md bg-[#e60012] hover:bg-[#ff1a2b] px-2 text-[11px] font-bold text-white transition cursor-pointer whitespace-nowrap"
+                              onClick={() => handleVoidLog(log, false)}
+                              className="h-7 inline-flex items-center gap-1 rounded-md border border-adm-danger/40 bg-adm-danger/15 hover:bg-adm-danger/25 px-2 text-[11px] font-bold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
                             >
-                              {isVoiding && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
-                              <span>刪除並回補+1</span>
+                              {isVoiding && !hasFiniteStock && (
+                                <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                              )}
+                              <span>{hasFiniteStock ? '僅刪除' : '確認刪除'}</span>
                             </button>
-                          )}
+                            <button
+                              type="button"
+                              disabled={isVoiding}
+                              onClick={() => setConfirmRowId(null)}
+                              className="h-7 inline-flex items-center rounded-md border border-adm-line-strong bg-adm-card hover:bg-adm-hover px-2 text-[11px] text-adm-fg2 transition cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <span>取消</span>
+                            </button>
+                          </div>
+                        ) : (
                           <button
                             type="button"
                             disabled={isVoiding}
-                            onClick={() => handleVoidLog(log, false)}
-                            className="h-7 inline-flex items-center gap-1 rounded-md border border-red-400/40 bg-red-500/20 hover:bg-red-500/30 px-2 text-[11px] font-bold text-red-100 transition cursor-pointer whitespace-nowrap"
+                            onClick={() => setConfirmRowId(log.id)}
+                            className="h-7 inline-flex items-center gap-1 rounded-md border border-adm-danger/35 bg-adm-danger/10 hover:bg-adm-danger/20 px-2.5 text-[11px] font-semibold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
                           >
-                            {isVoiding && !hasFiniteStock && (
-                              <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                            )}
-                            <span>{hasFiniteStock ? '僅刪除' : '確認刪除'}</span>
+                            <Trash2 className="w-3 h-3 shrink-0" />
+                            <span>{hasFiniteStock ? '刪除／回補' : '刪除'}</span>
                           </button>
-                          <button
-                            type="button"
-                            disabled={isVoiding}
-                            onClick={() => setConfirmRowId(null)}
-                            className="h-7 inline-flex items-center rounded-md border border-white/15 bg-black/40 hover:bg-white/10 px-2 text-[11px] text-zinc-300 transition cursor-pointer whitespace-nowrap"
-                          >
-                            <span>取消</span>
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={isVoiding}
-                          onClick={() => setConfirmRowId(log.id)}
-                          className="h-7 inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-2.5 text-[11px] font-bold text-red-200 transition cursor-pointer whitespace-nowrap"
-                        >
-                          <Trash2 className="w-3 h-3 shrink-0" />
-                          <span>{hasFiniteStock ? '刪除／回補' : '刪除'}</span>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

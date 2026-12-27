@@ -1,5 +1,26 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-adm-bg: var(--adm-bg);
+  --color-adm-side: var(--adm-side);
+  --color-adm-card: var(--adm-card);
+  --color-adm-sunken: var(--adm-sunken);
+  --color-adm-raised: var(--adm-raised);
+  --color-adm-hover: var(--adm-hover);
+  --color-adm-line: var(--adm-line);
+  --color-adm-line-strong: var(--adm-line-strong);
+  --color-adm-fg: var(--adm-fg);
+  --color-adm-fg2: var(--adm-fg2);
+  --color-adm-muted: var(--adm-muted);
+  --color-adm-subtle: var(--adm-subtle);
+  --color-adm-red: var(--adm-red);
+  --color-adm-red-hover: var(--adm-red-hover);
+  --color-adm-danger: var(--adm-danger);
+  --color-adm-ok: var(--adm-ok);
+  --color-adm-warn: var(--adm-warn);
+  --color-adm-info: var(--adm-info);
+}
+
 @layer base {
   :root {
     --rs-bg: #090908;
@@ -8,6 +29,69 @@
     --rs-red: #e60012;
     --rs-vermilion: #ff4d00;
     --rs-border: #272725;
+
+    --adm-bg: #0c0c0b;
+    --adm-side: #0e0e0d;
+    --adm-card: #141413;
+    --adm-sunken: #0b0b0a;
+    --adm-raised: #1d1d1b;
+    --adm-hover: #252522;
+    --adm-line: #262624;
+    --adm-line-strong: #343330;
+    --adm-fg: #f2efe9;
+    --adm-fg2: #d4d0c8;
+    --adm-muted: #9c9a92;
+    --adm-subtle: #6e6d68;
+    --adm-red: #e60012;
+    --adm-red-hover: #ff1a2b;
+    --adm-danger: #ff6b72;
+    --adm-ok: #34d399;
+    --adm-warn: #e6b43c;
+    --adm-info: #93c5fd;
+  }
+
+  .RS-admin {
+    color-scheme: dark;
+    --adm-bg: #0c0c0b;
+    --adm-side: #0e0e0d;
+    --adm-card: #141413;
+    --adm-sunken: #0b0b0a;
+    --adm-raised: #1d1d1b;
+    --adm-hover: #252522;
+    --adm-line: #262624;
+    --adm-line-strong: #343330;
+    --adm-fg: #f2efe9;
+    --adm-fg2: #d4d0c8;
+    --adm-muted: #9c9a92;
+    --adm-subtle: #6e6d68;
+    --adm-red: #e60012;
+    --adm-red-hover: #ff1a2b;
+    --adm-danger: #ff6b72;
+    --adm-ok: #34d399;
+    --adm-warn: #e6b43c;
+    --adm-info: #93c5fd;
+  }
+
+  .RS-admin[data-skin='light'] {
+    color-scheme: light;
+    --adm-bg: #f4f2ee;
+    --adm-side: #ffffff;
+    --adm-card: #ffffff;
+    --adm-sunken: #f7f6f2;
+    --adm-raised: #efede8;
+    --adm-hover: #e7e4de;
+    --adm-line: #e4e1da;
+    --adm-line-strong: #cfcac0;
+    --adm-fg: #1b1a17;
+    --adm-fg2: #3e3c37;
+    --adm-muted: #6c6960;
+    --adm-subtle: #9b988f;
+    --adm-red: #d0000f;
+    --adm-red-hover: #b3000d;
+    --adm-danger: #c4000e;
+    --adm-ok: #047857;
+    --adm-warn: #a16207;
+    --adm-info: #1d4ed8;
   }
 
   html,

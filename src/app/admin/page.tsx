@@ -1,4 +1,5 @@
 import React from 'react';
+import { cookies } from 'next/headers';
 import { AdminDashboardClient } from '@/components/AdminDashboardClient';
 import { isAdminAuthenticated, isKioskDeviceAuthorized } from '@/lib/auth';
 import {
@@ -17,12 +18,15 @@ interface AdminPageProps {
 }
 
 export default async function AdminPage({ searchParams }: AdminPageProps) {
-  const [resolvedSearchParams, authenticated, deviceAuthorized] =
+  const [resolvedSearchParams, authenticated, deviceAuthorized, cookieStore] =
     await Promise.all([
       searchParams,
       isAdminAuthenticated(),
       isKioskDeviceAuthorized(),
+      cookies(),
     ]);
+  const initialSkin: 'dark' | 'light' =
+    cookieStore.get('rs_admin_skin')?.value === 'light' ? 'light' : 'dark';
   const rawCampParam = resolvedSearchParams?.campaignId;
   const requestedCampaignId = Array.isArray(rawCampParam)
     ? rawCampParam[0]
@@ -49,6 +53,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       initialDeviceAuthorized={deviceAuthorized}
       initialLobbyThemeSetting={lobbyThemeSetting}
       initialSelectedCampaignId={requestedCampaignId}
+      initialSkin={initialSkin}
     />
   );
 }

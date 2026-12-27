@@ -54,21 +54,21 @@ export function CustomSelect({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`${heightCls} w-full rounded-lg border border-[#343330] bg-[#0b0b0a] hover:border-[#4c4b46] focus:border-[#e60012] focus:outline-none flex items-center justify-between gap-2 text-white transition cursor-pointer`}
+        className={`${heightCls} w-full rounded-lg border border-adm-line-strong bg-adm-sunken hover:border-adm-subtle focus:border-adm-red focus:outline-none flex items-center justify-between gap-2 text-adm-fg transition cursor-pointer`}
       >
         <span className="flex items-center gap-2 min-w-0 truncate">
           {selected?.icon && <span className="shrink-0 flex items-center">{selected.icon}</span>}
           <span className="truncate">{selected?.label ?? ''}</span>
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-[#8f8d86] shrink-0 transition-transform ${
-            open ? 'rotate-180 text-white' : ''
+          className={`w-4 h-4 text-adm-muted shrink-0 transition-transform ${
+            open ? 'rotate-180 text-adm-fg' : ''
           }`}
         />
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 min-w-[170px] mt-1.5 z-50 max-h-60 overflow-y-auto rounded-lg border border-[#3a3935] bg-[#161615] py-1 shadow-2xl">
+        <div className="absolute left-0 right-0 min-w-[170px] mt-1.5 z-50 max-h-60 overflow-y-auto rounded-lg border border-adm-line-strong bg-adm-card py-1 shadow-2xl">
           {options.map((opt) => {
             const isSelected = opt.value === value;
             return (
@@ -81,15 +81,15 @@ export function CustomSelect({
                 }}
                 className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
                   isSelected
-                    ? 'bg-[#e60012]/20 text-white font-bold'
-                    : 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
+                    ? 'bg-adm-red/15 text-adm-fg font-bold'
+                    : 'text-adm-fg2 hover:bg-adm-hover hover:text-adm-fg'
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0 truncate">
                   {opt.icon && <span className="shrink-0 flex items-center">{opt.icon}</span>}
                   <span className="truncate">{opt.label}</span>
                 </span>
-                {isSelected && <Check className="w-3.5 h-3.5 text-[#ff4755] shrink-0" />}
+                {isSelected && <Check className="w-3.5 h-3.5 text-adm-danger shrink-0" />}
               </button>
             );
           })}
