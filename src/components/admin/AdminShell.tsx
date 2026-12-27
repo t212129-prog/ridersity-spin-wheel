@@ -18,6 +18,7 @@ interface AdminShellProps {
   section: AdminSection;
   onSectionChange: (next: AdminSection) => void;
   campaignsDirty: boolean;
+  settingsDirty?: boolean;
   skin: AdminSkin;
   onToggleSkin: () => void;
   kioskLink: React.ReactNode;
@@ -40,6 +41,7 @@ export function AdminShell({
   section,
   onSectionChange,
   campaignsDirty,
+  settingsDirty = false,
   skin,
   onToggleSkin,
   kioskLink,
@@ -93,7 +95,8 @@ export function AdminShell({
                     />
                     <span className="whitespace-nowrap">{label}</span>
                   </span>
-                  {key === 'campaigns' && campaignsDirty && (
+                  {((key === 'campaigns' && campaignsDirty) ||
+                    (key === 'settings' && settingsDirty)) && (
                     <span
                       className="w-2 h-2 rounded-full bg-adm-red shrink-0"
                       title="尚有未儲存變更"
@@ -178,7 +181,8 @@ export function AdminShell({
             >
               <span className="relative inline-flex">
                 <Icon className="w-4 h-4 shrink-0" />
-                {key === 'campaigns' && campaignsDirty && (
+                {((key === 'campaigns' && campaignsDirty) ||
+                  (key === 'settings' && settingsDirty)) && (
                   <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-adm-red" />
                 )}
               </span>

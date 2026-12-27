@@ -33,12 +33,14 @@ interface AdminLogItem extends SpinLog {
 interface AdminSheetsSectionProps {
   campaigns: Campaign[];
   onAppliedToAll?: () => Promise<void> | void;
+  onUnsavedChange?: (unsaved: boolean) => void;
   onNotify?: (msg: string) => void;
 }
 
 export function AdminSheetsSection({
   campaigns,
   onAppliedToAll,
+  onUnsavedChange,
   onNotify,
 }: AdminSheetsSectionProps) {
   const firstWithUrl =
@@ -49,6 +51,7 @@ export function AdminSheetsSection({
   const hasMismatch = campaigns.length > 1 && distinctUrls.length > 1;
 
   const [webhookUrl, setWebhookUrl] = useState(firstWithUrl);
+  const prevSavedUrlRef = useRef(firstWithUrl);
   const [guideOpen, setGuideOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -60,10 +63,18 @@ export function AdminSheetsSection({
   } | null>(null);
 
   useEffect(() => {
-    if (!webhookUrl && firstWithUrl) {
+    if (prevSavedUrlRef.current !== firstWithUrl) {
+      prevSavedUrlRef.current = firstWithUrl;
       setWebhookUrl(firstWithUrl);
     }
-  }, [firstWithUrl, webhookUrl]);
+  }, [firstWithUrl]);
+
+  const isUrlUnsaved =
+    webhookUrl.trim() !== firstWithUrl.trim() || hasMismatch;
+
+  useEffect(() => {
+    onUnsavedChange?.(isUrlUnsaved);
+  }, [isUrlUnsaved, onUnsavedChange]);
 
   const handleCopyScript = async () => {
     try {
@@ -102,7 +113,9 @@ export function AdminSheetsSection({
           : 'Google 試算表';
         setTestFeedback({
           ok: true,
-          text: `連線成功！已就緒寫入 ${sheetInfo}（請點「儲存並套用全部檔期」）`,
+          text: isUrlUnsaved
+            ? `連線成功！可寫入 ${sheetInfo}，請按「儲存並套用全部檔期」完成綁定`
+            : `連線成功！目前已綁定寫入 ${sheetInfo}`,
         });
       } else {
         setTestFeedback({
@@ -217,9 +230,15 @@ export function AdminSheetsSection({
             Google 試算表同步
           </h3>
         </div>
-        <span className="inline-flex items-center rounded-full border border-adm-ok/35 bg-adm-ok/12 px-2 py-0.5 text-xs font-medium text-adm-ok whitespace-nowrap shrink-0">
-          即時生效
-        </span>
+        {isUrlUnsaved ? (
+          <span className="inline-flex items-center rounded-full border border-adm-warn/40 bg-adm-warn/12 px-2 py-0.5 text-xs font-medium text-adm-warn whitespace-nowrap shrink-0">
+            尚未儲存套用
+          </span>
+        ) : (
+          <span className="inline-flex items-center rounded-full border border-adm-ok/35 bg-adm-ok/12 px-2 py-0.5 text-xs font-medium text-adm-ok whitespace-nowrap shrink-0">
+            即時生效
+          </span>
+        )}
       </div>
 
       <p className="text-xs text-adm-muted leading-relaxed">
@@ -800,6 +819,7 @@ export function AdminLogsSection({
               onClick={() => {
                 setDateRangeFilter('today');
                 setSelectedIds(new Set());
+                setShowClearConfirm(false);
               }}
               className={`h-full rounded-md px-2.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 dateRangeFilter === 'today'
@@ -866,21 +886,21 @@ export function AdminLogsSection({
             </span>
           </a>
 
-          {logs.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setShowClearConfirm((v) => !v);
-                setBatchConfirmMode(null);
-              }}
-              className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-adm-danger/35 bg-adm-danger/12 hover:bg-adm-danger/20 px-3.5 text-xs font-semibold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {filterCampId === 'ALL' ? '清空所有活動紀錄' : '清空本檔紀錄'}
-              </span>
-            </button>
-          )}
+          {logs.length > 0 &&
+            filterCampId !== 'ALL' &&
+            dateRangeFilter === 'all' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowClearConfirm((v) => !v);
+                  setBatchConfirmMode(null);
+                }}
+                className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-adm-danger/35 bg-adm-danger/12 hover:bg-adm-danger/20 px-3.5 text-xs font-semibold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>清空本檔全部紀錄</span>
+              </button>
+            )}
         </div>
       </div>
 
@@ -1064,54 +1084,51 @@ export function AdminLogsSection({
         </div>
       )}
 
-      {showClearConfirm && logs.length > 0 && (
-        <div className="rounded-xl border border-adm-danger/40 bg-adm-danger/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-adm-danger">
-            {filterCampId === 'ALL' ? (
+      {showClearConfirm &&
+        logs.length > 0 &&
+        filterCampId !== 'ALL' &&
+        dateRangeFilter === 'all' && (
+          <div className="rounded-xl border border-adm-danger/40 bg-adm-danger/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-adm-danger">
               <span>
-                注意：目前篩選為「<strong className="text-adm-fg">全部活動</strong>」，執行後將一次清空<strong>所有滿額轉盤</strong>共 {logs.length} 筆紀錄！
+                確定清空「
+                <strong className="text-adm-fg">{selectedFilterName}</strong>
+                」全部歷史共 {logs.length} 筆紀錄？（其他滿額轉盤不受影響）
               </span>
-            ) : (
-              <span>
-                確定清空「<strong className="text-adm-fg">{selectedFilterName}</strong>」共 {logs.length} 筆紀錄？（其他滿額轉盤的紀錄與庫存不會受影響）
-              </span>
-            )}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                disabled={clearingBusy}
+                onClick={() => handleClearLogs(true)}
+                className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-adm-red hover:bg-adm-red-hover px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {clearingBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>清空本檔並補滿庫存</span>
+              </button>
+              <button
+                type="button"
+                disabled={clearingBusy}
+                onClick={() => handleClearLogs(false)}
+                className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-adm-danger/40 bg-adm-danger/15 hover:bg-adm-danger/25 px-3 text-xs font-semibold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>僅清空本檔紀錄</span>
+              </button>
+              <button
+                type="button"
+                disabled={clearingBusy}
+                onClick={() => setShowClearConfirm(false)}
+                className="h-8 inline-flex items-center rounded-lg border border-adm-line-strong bg-adm-card hover:bg-adm-hover px-3 text-xs font-medium text-adm-fg2 transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>取消</span>
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              disabled={clearingBusy}
-              onClick={() => handleClearLogs(true)}
-              className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-adm-red hover:bg-adm-red-hover px-3 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap shrink-0"
-            >
-              {clearingBusy ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : (
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>
-                {filterCampId === 'ALL' ? '清空全部並補滿所有庫存' : '清空本檔並補滿本檔庫存'}
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={clearingBusy}
-              onClick={() => handleClearLogs(false)}
-              className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-adm-danger/40 bg-adm-danger/15 hover:bg-adm-danger/25 px-3 text-xs font-semibold text-adm-danger transition cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <span>{filterCampId === 'ALL' ? '僅清空全部紀錄' : '僅清空本檔紀錄'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={clearingBusy}
-              onClick={() => setShowClearConfirm(false)}
-              className="h-8 inline-flex items-center rounded-lg border border-adm-line-strong bg-adm-card hover:bg-adm-hover px-3 text-xs font-medium text-adm-fg2 transition cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <span>取消</span>
-            </button>
-          </div>
-        </div>
-      )}
+        )}
 
       {loading ? (
         <div className="py-14 flex items-center justify-center text-sm text-adm-muted gap-2 rounded-2xl border border-adm-line bg-adm-card">

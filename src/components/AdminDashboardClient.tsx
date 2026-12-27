@@ -19,6 +19,7 @@ import {
   Palette,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Sun,
@@ -50,6 +51,7 @@ import {
   KIOSK_SYNC_CHANNEL,
   broadcastKioskSync,
   focusOrOpenSiblingTab,
+  reserveOrFocusSiblingTab,
 } from '@/lib/version';
 import type {
   Campaign,
@@ -71,6 +73,7 @@ interface AdminDashboardClientProps {
   initialLobbyThemeSetting?: LobbyThemeSetting;
   initialSelectedCampaignId?: string;
   initialSkin?: AdminSkin;
+  initialAppVersion?: string;
 }
 
 type OperationalStateKey = 'live' | 'paused' | 'hidden';
@@ -323,6 +326,7 @@ export function AdminDashboardClient({
   initialLobbyThemeSetting = 'auto',
   initialSelectedCampaignId,
   initialSkin = 'dark',
+  initialAppVersion = 'dev',
 }: AdminDashboardClientProps) {
   const [skin, setSkin] = useState<AdminSkin>(initialSkin);
   const [section, setSection] = useState<AdminSection>('campaigns');
@@ -417,6 +421,10 @@ export function AdminDashboardClient({
   );
 
   const [dirty, setDirty] = useState(false);
+  const [sheetsUnsaved, setSheetsUnsaved] = useState(false);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const loadedAppVersionRef = useRef<string>(initialAppVersion);
+  const lastVersionCheckAtRef = useRef<number>(0);
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const busyRef = useRef(false);
@@ -458,13 +466,16 @@ export function AdminDashboardClient({
     [normalizedDraftForProb]
   );
 
-  const saveFnRef = useRef<() => Promise<void>>(async () => {});
+  const needsSave = dirty || convertedNotice;
+  const saveFnRef = useRef<() => Promise<Campaign | null>>(async () => null);
   const campaignsRef = useRef(campaigns);
   campaignsRef.current = campaigns;
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
+  const needsSaveRef = useRef(needsSave);
+  needsSaveRef.current = needsSave;
 
   // Toggle light/dark admin skin (per-device cookie, zero flicker on SSR)
   const handleToggleSkin = () => {
@@ -509,14 +520,79 @@ export function AdminDashboardClient({
   }, [moreMenuOpen]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !sheetsUnsaved) return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [dirty]);
+  }, [dirty, sheetsUnsaved]);
+
+  useEffect(() => {
+    const checkVersion = async (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastVersionCheckAtRef.current < 30_000) return;
+      lastVersionCheckAtRef.current = now;
+      try {
+        const res = await fetch(`/api/version?_t=${now}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const payload = (await res.json()) as { appVersion?: string };
+        const remoteVer = payload.appVersion;
+        if (
+          remoteVer &&
+          remoteVer !== 'dev' &&
+          loadedAppVersionRef.current !== 'dev' &&
+          remoteVer !== loadedAppVersionRef.current
+        ) {
+          setUpdateAvailable(true);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void checkVersion(false);
+      }
+    };
+
+    const isChunkError = (msg: string) =>
+      /ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module/i.test(
+        msg
+      );
+    const onWindowError = (e: ErrorEvent) => {
+      if (isChunkError(String(e.message || ''))) {
+        setUpdateAvailable(true);
+      }
+    };
+    const onUnhandledRejection = (e: PromiseRejectionEvent) => {
+      const reasonMsg =
+        e.reason instanceof Error ? e.reason.message : String(e.reason ?? '');
+      if (isChunkError(reasonMsg)) {
+        setUpdateAvailable(true);
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkVersion(true);
+      }
+    }, 180_000);
+
+    document.addEventListener('visibilitychange', onFocus);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, []);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -554,6 +630,14 @@ export function AdminDashboardClient({
     const res = await fetch('/api/admin/campaigns', { cache: 'no-store' });
     if (!res.ok) return;
     const data = await res.json();
+    if (
+      typeof data.appVersion === 'string' &&
+      data.appVersion !== 'dev' &&
+      loadedAppVersionRef.current !== 'dev' &&
+      data.appVersion !== loadedAppVersionRef.current
+    ) {
+      setUpdateAvailable(true);
+    }
     const rawList = (data.campaigns ?? []) as Campaign[];
     const seen = new Set<string>();
     const list = rawList.filter((c) => {
@@ -711,23 +795,92 @@ export function AdminDashboardClient({
     }
   };
 
+  const handleSectionChange = (next: AdminSection) => {
+    if (next === section) return;
+    if (
+      section === 'settings' &&
+      sheetsUnsaved &&
+      !confirm('Google 試算表同步網址尚未按「儲存並套用全部檔期」，確定要離開嗎？')
+    ) {
+      return;
+    }
+    if (section === 'settings') {
+      setSheetsUnsaved(false);
+    }
+    setSection(next);
+  };
+
+  const handleReloadForNewVersion = () => {
+    if (
+      (dirty || sheetsUnsaved) &&
+      !confirm('目前尚有未儲存的設定變更，重新整理將放棄未儲存內容，確定立即重新整理嗎？')
+    ) {
+      return;
+    }
+    window.location.reload();
+  };
+
   const handleLogout = async () => {
-    if (dirty && !confirm('目前尚有未儲存的變更，確定要直接登出嗎？')) {
+    if (
+      (dirty || sheetsUnsaved) &&
+      !confirm('目前尚有未儲存的變更，確定要直接登出嗎？')
+    ) {
       return;
     }
     await fetch('/api/admin/auth', { method: 'DELETE' });
     setAuthenticated(false);
   };
 
-  const handleOpenOrFocusKiosk = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleOpenOrFocusKiosk = async (
+    e: React.MouseEvent<HTMLAnchorElement>
+  ) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
-    if (authenticated && dirty && selectedCampaign && !saving && !percentStats.over && !percentStats.mismatch) {
-      void handleSaveCampaign();
-    } else {
-      broadcastKioskSync();
+    if (authenticated && needsSave && selectedCampaign) {
+      if (percentStats.over || percentStats.mismatch) {
+        e.preventDefault();
+        if (
+          !confirm(
+            '目前編輯中的活動機率合計異常而無法自動儲存，確定要以上次已儲存的設定開啟櫃檯頁嗎？'
+          )
+        ) {
+          return;
+        }
+        focusOrOpenSiblingTab({
+          url: '/',
+          windowName: KIOSK_MAIN_WINDOW_NAME,
+          winRef: kioskWinRef,
+          matchPathname: (pathname) => pathname === '/',
+        });
+        return;
+      }
+      if (!saving) {
+        e.preventDefault();
+        const { win, isBlankNewTab } = reserveOrFocusSiblingTab({
+          windowName: KIOSK_MAIN_WINDOW_NAME,
+          winRef: kioskWinRef,
+          matchPathname: (pathname) => pathname === '/',
+          loadingText: '正在儲存最新設定並開啟櫃檯畫面...',
+        });
+        const saved = await handleSaveCampaign();
+        if (saved && win && !win.closed) {
+          try {
+            if (win.location.pathname !== '/') {
+              win.location.replace('/');
+            }
+            win.focus();
+          } catch {
+            window.open('/', KIOSK_MAIN_WINDOW_NAME);
+          }
+        } else if (!saved && isBlankNewTab && win && !win.closed) {
+          win.close();
+        }
+        return;
+      }
     }
+
+    broadcastKioskSync();
     const handled = focusOrOpenSiblingTab({
       url: '/',
       windowName: KIOSK_MAIN_WINDOW_NAME,
@@ -739,16 +892,42 @@ export function AdminDashboardClient({
     }
   };
 
-  const handleOpenOrFocusPreview = (
+  const handleOpenOrFocusPreview = async (
     e: React.MouseEvent<HTMLAnchorElement>,
     slug: string
   ) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
-    if (authenticated && dirty && selectedCampaign && !saving && !percentStats.over && !percentStats.mismatch) {
-      void handleSaveCampaign();
+    if (authenticated && needsSave && selectedCampaign) {
+      e.preventDefault();
+      if (percentStats.over || percentStats.mismatch) {
+        alert('目前獎項機率合計超過或未達 100%，請先修正機率設定後再試轉。');
+        return;
+      }
+      if (saving) return;
+
+      const { win, isBlankNewTab } = reserveOrFocusSiblingTab({
+        windowName: KIOSK_PREVIEW_WINDOW_NAME,
+        winRef: previewWinRef,
+        matchPathname: (pathname) => pathname.startsWith('/c/'),
+        loadingText: '正在儲存最新設定並載入試轉畫面...',
+      });
+      const saved = await handleSaveCampaign();
+      if (saved && win && !win.closed) {
+        const targetPath = `/c/${saved.slug}`;
+        try {
+          win.location.replace(targetPath);
+          win.focus();
+        } catch {
+          window.open(targetPath, KIOSK_PREVIEW_WINDOW_NAME);
+        }
+      } else if (!saved && isBlankNewTab && win && !win.closed) {
+        win.close();
+      }
+      return;
     }
+
     const targetPath = `/c/${slug}`;
     const handled = focusOrOpenSiblingTab({
       url: targetPath,
@@ -1103,9 +1282,9 @@ export function AdminDashboardClient({
     }
   };
 
-  const handleSaveCampaign = async () => {
-    if (!selectedCampaign) return;
-    if (percentStats.over || percentStats.mismatch) return;
+  const handleSaveCampaign = async (): Promise<Campaign | null> => {
+    if (!selectedCampaign) return null;
+    if (percentStats.over || percentStats.mismatch) return null;
     setSaving(true);
     try {
       const savedPrizes = applyFallbackForSave(draftPrizes);
@@ -1141,11 +1320,13 @@ export function AdminDashboardClient({
       const data = await res.json();
       if (!res.ok) {
         alert(data.error || '儲存失敗');
-        return;
+        return null;
       }
-      await reloadCampaigns(selectedCampaign.id);
+      const savedCampaign = (data.campaign as Campaign | undefined) ?? selectedCampaign;
+      await reloadCampaigns(savedCampaign.id);
       setConvertedNotice(false);
       showToast('設定已儲存生效');
+      return savedCampaign;
     } finally {
       setSaving(false);
     }
@@ -1158,7 +1339,7 @@ export function AdminDashboardClient({
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (dirtyRef.current && !saving) {
+        if (needsSaveRef.current && !saving) {
           void saveFnRef.current();
         }
       }
@@ -1512,14 +1693,32 @@ export function AdminDashboardClient({
   return (
     <AdminShell
       section={section}
-      onSectionChange={setSection}
-      campaignsDirty={dirty}
+      onSectionChange={handleSectionChange}
+      campaignsDirty={needsSave}
+      settingsDirty={sheetsUnsaved}
       skin={skin}
       onToggleSkin={handleToggleSkin}
       kioskLink={kioskLinkDesktop}
       mobileKioskLink={kioskLinkMobile}
       onLogout={handleLogout}
     >
+      {/* New Deployment Update Banner */}
+      {updateAvailable && (
+        <div className="border-b border-adm-info/35 bg-adm-info/12 px-4 py-2 text-xs text-adm-info flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium">
+            系統已發布新版本，重新整理即可載入最新畫面
+          </span>
+          <button
+            type="button"
+            onClick={handleReloadForNewVersion}
+            className="h-7 inline-flex items-center gap-1.5 rounded-lg border border-adm-info/40 bg-adm-card hover:bg-adm-hover px-2.5 text-xs font-semibold text-adm-fg whitespace-nowrap shrink-0 cursor-pointer transition"
+          >
+            <RefreshCw className="w-3.5 h-3.5 shrink-0 text-adm-info" />
+            <span>重新整理</span>
+          </button>
+        </div>
+      )}
+
       {/* Toast Notification */}
       {toast && (
         <div className="fixed top-14 md:top-4 right-4 left-4 md:left-auto z-50 flex items-center gap-2 rounded-xl border border-adm-ok/45 bg-adm-card px-4 py-2.5 text-xs font-bold text-adm-ok shadow-2xl">
@@ -1732,24 +1931,24 @@ export function AdminDashboardClient({
                     </Link>
                     <button
                       type="button"
-                      disabled={!dirty || saving || saveBlocked}
-                      onClick={handleSaveCampaign}
+                      disabled={!needsSave || saving || saveBlocked}
+                      onClick={() => void handleSaveCampaign()}
                       className={`h-8 inline-flex items-center gap-1 rounded-lg px-3 text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
                         saveBlocked
                           ? 'bg-adm-raised text-adm-subtle border border-adm-line-strong cursor-not-allowed'
-                          : dirty
+                          : needsSave
                             ? 'bg-adm-red hover:bg-adm-red-hover text-white'
                             : 'bg-adm-raised text-adm-muted border border-adm-line-strong cursor-default'
                       }`}
                     >
                       {saving ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      ) : dirty ? (
+                      ) : needsSave ? (
                         <Save className="w-3.5 h-3.5 shrink-0" />
                       ) : (
                         <Check className="w-3.5 h-3.5 shrink-0" />
                       )}
-                      <span>{dirty ? '儲存' : '已儲存'}</span>
+                      <span>{needsSave ? '儲存' : '已儲存'}</span>
                     </button>
                   </div>
                 </div>
@@ -1844,24 +2043,24 @@ export function AdminDashboardClient({
 
                   <button
                     type="button"
-                    disabled={!dirty || saving || saveBlocked}
-                    onClick={handleSaveCampaign}
+                    disabled={!needsSave || saving || saveBlocked}
+                    onClick={() => void handleSaveCampaign()}
                     className={`hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
                       saveBlocked
                         ? 'bg-adm-raised text-adm-subtle border border-adm-line-strong cursor-not-allowed'
-                        : dirty
+                        : needsSave
                           ? 'bg-adm-red hover:bg-adm-red-hover text-white'
                           : 'bg-adm-raised text-adm-muted border border-adm-line-strong cursor-default'
                     }`}
                   >
                     {saving ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    ) : dirty ? (
+                    ) : needsSave ? (
                       <Save className="w-3.5 h-3.5 shrink-0" />
                     ) : (
                       <Check className="w-3.5 h-3.5 shrink-0" />
                     )}
-                    <span>{dirty ? '儲存' : '已儲存'}</span>
+                    <span>{needsSave ? '儲存' : '已儲存'}</span>
                   </button>
                 </div>
               </div>
@@ -2638,10 +2837,12 @@ export function AdminDashboardClient({
           onUpdateLobbyThemeSetting={handleUpdateLobbyThemeSetting}
           applyingThemeAll={applyingThemeAll}
           syncThemeSlices={syncThemeSlices}
+          onToggleSyncThemeSlices={() => setSyncThemeSlices((v) => !v)}
           onApplyThemeToAll={handleApplyThemeToAllCampaigns}
           onSheetsAppliedToAll={async () => {
             await reloadCampaigns(selectedCampaign?.id, { preserveDraft: true });
           }}
+          onSheetsUnsavedChange={setSheetsUnsaved}
           onNotify={showToast}
           currentPwdInput={currentPwdInput}
           newPwdInput={newPwdInput}

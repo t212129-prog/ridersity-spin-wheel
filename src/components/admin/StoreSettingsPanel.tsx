@@ -29,8 +29,10 @@ interface StoreSettingsPanelProps {
   onUpdateLobbyThemeSetting: (next: LobbyThemeSetting) => void;
   applyingThemeAll: boolean;
   syncThemeSlices: boolean;
+  onToggleSyncThemeSlices: () => void;
   onApplyThemeToAll: (themeId: ThemeId) => Promise<void>;
   onSheetsAppliedToAll: () => Promise<void>;
+  onSheetsUnsavedChange?: (unsaved: boolean) => void;
   onNotify: (msg: string) => void;
   currentPwdInput: string;
   newPwdInput: string;
@@ -99,8 +101,10 @@ export function StoreSettingsPanel({
   onUpdateLobbyThemeSetting,
   applyingThemeAll,
   syncThemeSlices,
+  onToggleSyncThemeSlices,
   onApplyThemeToAll,
   onSheetsAppliedToAll,
+  onSheetsUnsavedChange,
   onNotify,
   currentPwdInput,
   newPwdInput,
@@ -298,8 +302,26 @@ export function StoreSettingsPanel({
 
           <p className="text-xs text-adm-muted leading-relaxed">
             一次將全部 {campaigns.length} 檔活動切換為指定主題。
-            {syncThemeSlices ? '（目前會連同扇形配色一併更新）' : '（保留各檔原本扇形配色）'}
           </p>
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-adm-line bg-adm-sunken px-3 py-2.5">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-adm-fg">
+                連同扇形配色一併換膚
+              </div>
+              <div className="text-xs text-adm-muted mt-0.5">
+                {syncThemeSlices
+                  ? '一併套用該主題推薦扇形底色與字色'
+                  : '僅更換舞台外觀，保留各檔現有扇形色'}
+              </div>
+            </div>
+            <SettingSwitch
+              checked={syncThemeSlices}
+              disabled={applyingThemeAll}
+              onClick={onToggleSyncThemeSlices}
+              ariaLabel="連同扇形配色一併換膚"
+            />
+          </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <CustomSelect
@@ -387,6 +409,7 @@ export function StoreSettingsPanel({
           <AdminSheetsSection
             campaigns={campaigns}
             onAppliedToAll={onSheetsAppliedToAll}
+            onUnsavedChange={onSheetsUnsavedChange}
             onNotify={onNotify}
           />
         </div>

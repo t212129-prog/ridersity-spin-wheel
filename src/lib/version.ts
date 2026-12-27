@@ -148,3 +148,73 @@ export function focusOrOpenSiblingTab(options: {
 
   return false;
 }
+
+/**
+ * Synchronously reserves or focuses a named sibling tab inside a click handler
+ * (avoiding Safari/iPadOS popup blockers) before awaiting an async save.
+ */
+export function reserveOrFocusSiblingTab(options: {
+  windowName: string;
+  winRef?: React.MutableRefObject<Window | null>;
+  matchPathname?: (pathname: string) => boolean;
+  loadingText?: string;
+}): { win: Window | null; isBlankNewTab: boolean } {
+  if (typeof window === 'undefined') {
+    return { win: null, isBlankNewTab: false };
+  }
+  const { windowName, winRef, matchPathname, loadingText } = options;
+
+  try {
+    const openerWin = window.opener as Window | null;
+    if (
+      openerWin &&
+      !openerWin.closed &&
+      openerWin.location.origin === window.location.origin &&
+      (!matchPathname || matchPathname(openerWin.location.pathname))
+    ) {
+      if (!openerWin.name) openerWin.name = windowName;
+      window.open('', openerWin.name);
+      openerWin.focus();
+      return { win: openerWin, isBlankNewTab: false };
+    }
+  } catch {
+    // Ignore cross-origin opener errors
+  }
+
+  if (winRef?.current && !winRef.current.closed) {
+    try {
+      if (winRef.current.location.origin === window.location.origin) {
+        if (!winRef.current.name) winRef.current.name = windowName;
+        window.open('', winRef.current.name);
+        winRef.current.focus();
+        const isBlank = winRef.current.location.href === 'about:blank';
+        return { win: winRef.current, isBlankNewTab: isBlank };
+      }
+    } catch {
+      // Fall through to named window.open
+    }
+  }
+
+  const opened = window.open('', windowName);
+  if (opened) {
+    if (winRef) {
+      winRef.current = opened;
+    }
+    opened.focus();
+    let isBlank = false;
+    try {
+      isBlank = opened.location.href === 'about:blank';
+      if (isBlank && loadingText && opened.document?.body) {
+        opened.document.title = loadingText;
+        opened.document.body.style.cssText =
+          'margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#141413;color:#d4d0c8;font:600 14px/1.5 system-ui,-apple-system,sans-serif;';
+        opened.document.body.textContent = loadingText;
+      }
+    } catch {
+      // Ignore document access issues
+    }
+    return { win: opened, isBlankNewTab: isBlank };
+  }
+
+  return { win: null, isBlankNewTab: false };
+}

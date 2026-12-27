@@ -10,6 +10,7 @@ import {
   listAllCampaigns,
 } from '@/lib/db';
 import type { LobbyThemeSetting } from '@/lib/types';
+import { getAppBuildVersion } from '@/lib/version';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,6 +55,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       initialLobbyThemeSetting={lobbyThemeSetting}
       initialSelectedCampaignId={requestedCampaignId}
       initialSkin={initialSkin}
+      initialAppVersion={getAppBuildVersion()}
     />
   );
 }

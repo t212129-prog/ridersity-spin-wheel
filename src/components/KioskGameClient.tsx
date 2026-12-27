@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Database,
   FileText,
@@ -460,6 +461,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       triggerIfIdle(false);
     };
     const onAdminBroadcast = () => {
+      if (previewSlug && !isSpinning && !isRequesting) {
+        refreshCampaign(undefined, true);
+        return;
+      }
       triggerIfIdle(true);
     };
     const onStorage = (e: StorageEvent) => {
@@ -883,46 +888,48 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowRecentHistory(true)}
-            className={`px-2.5 sm:px-3.5 flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              activeTheme.id === 'classic'
-                ? 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
-                : 'hover:bg-white/15'
-            }`}
-            style={
-              activeTheme.id !== 'classic'
-                ? { color: activeTheme.stage.headerText }
-                : undefined
-            }
-          >
-            <History
-              className="w-3.5 h-3.5 shrink-0"
-              style={{
-                color:
-                  activeTheme.id === 'classic'
-                    ? '#e6b43c'
-                    : activeTheme.isFlatPoster
-                      ? '#d6a85a'
-                      : activeTheme.id === 'cyber-neon'
-                        ? '#00f5d4'
-                        : '#fde047',
-              }}
-            />
-            <span className="whitespace-nowrap">紀錄</span>
-            {recentLocalWins.length > 0 && (
-              <span
-                className={`hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full px-1 font-tech text-[10px] ${
-                  activeTheme.id === 'classic'
-                    ? 'bg-white/10 text-[#f2efe9]'
-                    : 'bg-white/22 text-white font-bold'
-                }`}
-              >
-                {recentLocalWins.length}
-              </span>
-            )}
-          </button>
+          {!isPreviewMode && (
+            <button
+              type="button"
+              onClick={() => setShowRecentHistory(true)}
+              className={`px-2.5 sm:px-3.5 flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                activeTheme.id === 'classic'
+                  ? 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
+                  : 'hover:bg-white/15'
+              }`}
+              style={
+                activeTheme.id !== 'classic'
+                  ? { color: activeTheme.stage.headerText }
+                  : undefined
+              }
+            >
+              <History
+                className="w-3.5 h-3.5 shrink-0"
+                style={{
+                  color:
+                    activeTheme.id === 'classic'
+                      ? '#e6b43c'
+                      : activeTheme.isFlatPoster
+                        ? '#d6a85a'
+                        : activeTheme.id === 'cyber-neon'
+                          ? '#00f5d4'
+                          : '#fde047',
+                }}
+              />
+              <span className="whitespace-nowrap">紀錄</span>
+              {recentLocalWins.length > 0 && (
+                <span
+                  className={`hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full px-1 font-tech text-[10px] ${
+                    activeTheme.id === 'classic'
+                      ? 'bg-white/10 text-[#f2efe9]'
+                      : 'bg-white/22 text-white font-bold'
+                  }`}
+                >
+                  {recentLocalWins.length}
+                </span>
+              )}
+            </button>
+          )}
 
           {currentCampaign?.rulesText && (
             <button
@@ -979,24 +986,48 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             )}
           </button>
 
-          <Link
-            href={adminTargetHref}
-            target={ADMIN_MAIN_WINDOW_NAME}
-            onClick={handleOpenOrFocusAdmin}
-            aria-label="管理後台"
-            className={`w-9 sm:w-12 flex items-center justify-center transition ${
-              activeTheme.id === 'classic'
-                ? 'text-[#7c7a72] hover:bg-white/[0.06] hover:text-[#f2efe9]'
-                : 'opacity-80 hover:opacity-100 hover:bg-white/15'
-            }`}
-            style={
-              activeTheme.id !== 'classic'
-                ? { color: activeTheme.stage.headerText }
-                : undefined
-            }
-          >
-            <Settings className="w-4 h-4" />
-          </Link>
+          {isPreviewMode ? (
+            <Link
+              href={adminTargetHref}
+              target={ADMIN_MAIN_WINDOW_NAME}
+              onClick={handleOpenOrFocusAdmin}
+              className={`px-2.5 sm:px-4 flex items-center gap-1.5 text-[11px] sm:text-xs font-bold transition whitespace-nowrap shrink-0 ${
+                activeTheme.id === 'classic'
+                  ? 'bg-white/[0.07] text-[#f2efe9] hover:bg-white/[0.14]'
+                  : 'bg-white/15 hover:bg-white/25'
+              }`}
+              style={
+                activeTheme.id !== 'classic'
+                  ? { color: activeTheme.stage.headerText }
+                  : undefined
+              }
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden whitespace-nowrap">返回後台</span>
+              <span className="hidden sm:inline whitespace-nowrap">
+                返回後台編輯
+              </span>
+            </Link>
+          ) : (
+            <Link
+              href={adminTargetHref}
+              target={ADMIN_MAIN_WINDOW_NAME}
+              onClick={handleOpenOrFocusAdmin}
+              aria-label="管理後台"
+              className={`w-9 sm:w-12 flex items-center justify-center transition ${
+                activeTheme.id === 'classic'
+                  ? 'text-[#7c7a72] hover:bg-white/[0.06] hover:text-[#f2efe9]'
+                  : 'opacity-80 hover:opacity-100 hover:bg-white/15'
+              }`}
+              style={
+                activeTheme.id !== 'classic'
+                  ? { color: activeTheme.stage.headerText }
+                  : undefined
+              }
+            >
+              <Settings className="w-4 h-4" />
+            </Link>
+          )}
         </div>
       </header>
 

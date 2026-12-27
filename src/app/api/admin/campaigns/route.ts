@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { metric } from '@vercel/functions';
 import { isAdminAuthenticated } from '@/lib/auth';
 import {
   createCampaign,
@@ -10,6 +11,7 @@ import {
   listAllCampaigns,
 } from '@/lib/db';
 import type { CampaignUpsertInput } from '@/lib/types';
+import { getAppBuildVersion } from '@/lib/version';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +34,7 @@ export async function GET() {
       requireDeviceAuth,
       autoReturnToLobby,
       lobbyThemeSetting,
+      appVersion: getAppBuildVersion(),
     });
   } catch (err) {
     return NextResponse.json(
@@ -52,6 +55,7 @@ export async function POST(request: Request) {
 
     if ('duplicateFromId' in body && body.duplicateFromId) {
       const duplicated = await duplicateCampaign(body.duplicateFromId);
+      metric('admin.campaign_created', 1, { mode: 'duplicate', outcome: 'success' });
       return NextResponse.json({ campaign: duplicated });
     }
 
@@ -61,8 +65,10 @@ export async function POST(request: Request) {
     }
 
     const created = await createCampaign(input);
+    metric('admin.campaign_created', 1, { mode: 'new', outcome: 'success' });
     return NextResponse.json({ campaign: created });
   } catch (err) {
+    metric('admin.campaign_created', 1, { outcome: 'error' });
     return NextResponse.json(
       { error: err instanceof Error ? err.message : '建立活動失敗' },
       { status: 400 }
