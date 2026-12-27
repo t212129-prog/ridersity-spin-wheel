@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useId } from 'react';
+import type { ThemeId } from '@/lib/types';
 
 export const RIDERSITY_BRAND_RED = '#e83227';
 
@@ -21,34 +22,124 @@ const RIDERSITY_WORD_PATH =
 export type RidersityLogoVariant = 'horizontal' | 'stacked' | 'mark';
 export type RidersityLogoTone = 'on-dark' | 'on-light' | 'mono-white';
 
+interface LogoPaletteSpec {
+  wingStops: [string, string, string?];
+  wordFill: string;
+  dropShadow?: string;
+}
+
+const THEME_LOGO_PALETTES: Record<ThemeId, LogoPaletteSpec> = {
+  classic: {
+    wingStops: ['#ff3b30', '#e83227'],
+    wordFill: '#f2efe9',
+    dropShadow: 'drop-shadow(0 1px 4px rgba(232, 50, 39, 0.28))',
+  },
+  'lunar-gold': {
+    wingStops: ['#fff6bf', '#f7c348', '#d98a12'],
+    wordFill: '#fff9ed',
+    dropShadow: 'drop-shadow(0 1px 2px rgba(88, 10, 4, 0.42))',
+  },
+  'cyber-neon': {
+    wingStops: ['#00f5d4', '#38bdf8', '#ff2a85'],
+    wordFill: '#ecfeff',
+    dropShadow: 'drop-shadow(0 0 6px rgba(0, 245, 212, 0.36))',
+  },
+  'summer-apex': {
+    wingStops: ['#fef08a', '#fb923c', '#f97316'],
+    wordFill: '#f8fafc',
+    dropShadow: 'drop-shadow(0 1px 2px rgba(4, 42, 74, 0.38))',
+  },
+  'winter-alpine': {
+    wingStops: ['#fbedc6', '#deb368', '#b9873a'],
+    wordFill: '#f5ebd8',
+    dropShadow: 'drop-shadow(0 1px 2px rgba(32, 4, 7, 0.45))',
+  },
+  'phantom-halloween': {
+    wingStops: ['#fde047', '#ff943d', '#ea580c'],
+    wordFill: '#fef3c7',
+    dropShadow: 'drop-shadow(0 0 6px rgba(255, 148, 61, 0.34))',
+  },
+  'mid-autumn': {
+    wingStops: ['#fef9c3', '#facc15', '#ca8a04'],
+    wordFill: '#fff8e7',
+    dropShadow: 'drop-shadow(0 0 6px rgba(250, 204, 21, 0.3))',
+  },
+  'valentine-rose': {
+    wingStops: ['#ffffff', '#ffe4e8', '#fecdd3'],
+    wordFill: '#fff7f9',
+    dropShadow: 'drop-shadow(0 1px 2px rgba(108, 10, 35, 0.38))',
+  },
+};
+
+const TONE_LOGO_PALETTES: Record<RidersityLogoTone, LogoPaletteSpec> = {
+  'on-dark': {
+    wingStops: ['#ff4136', '#e83227'],
+    wordFill: '#f2efe9',
+  },
+  'on-light': {
+    wingStops: ['#f03a2f', '#d92318'],
+    wordFill: '#1b1a17',
+  },
+  'mono-white': {
+    wingStops: ['#ffffff', '#ffffff'],
+    wordFill: '#ffffff',
+  },
+};
+
 interface RidersityLogoProps {
   className?: string;
   height?: number;
   variant?: RidersityLogoVariant;
   tone?: RidersityLogoTone;
+  themeId?: ThemeId;
 }
 
 export function RidersityLogo({
   className = '',
-  height = 30,
+  height = 34,
   variant = 'horizontal',
   tone = 'on-dark',
+  themeId,
 }: RidersityLogoProps) {
-  const wingFill = tone === 'mono-white' ? '#ffffff' : RIDERSITY_BRAND_RED;
-  const wordFill = tone === 'on-light' ? RIDERSITY_BRAND_RED : '#ffffff';
+  const uid = useId().replace(/:/g, '');
+  const gradId = `rsLogoWing_${uid}`;
+  const palette = themeId
+    ? THEME_LOGO_PALETTES[themeId]
+    : TONE_LOGO_PALETTES[tone];
+
+  const renderDefs = () => (
+    <defs>
+      <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={palette.wingStops[0]} />
+        {palette.wingStops[2] ? (
+          <>
+            <stop offset="52%" stopColor={palette.wingStops[1]} />
+            <stop offset="100%" stopColor={palette.wingStops[2]} />
+          </>
+        ) : (
+          <stop offset="100%" stopColor={palette.wingStops[1]} />
+        )}
+      </linearGradient>
+    </defs>
+  );
+
+  const filterStyle = palette.dropShadow
+    ? { height, filter: palette.dropShadow }
+    : { height };
 
   if (variant === 'mark') {
     return (
       <div className={`inline-flex items-center shrink-0 select-none ${className}`}>
         <svg
-          style={{ height }}
+          style={filterStyle}
           viewBox="0 0 215.89 240"
           fill="none"
           role="img"
           aria-label="RiderSity 騎域騎士部品"
           className="w-auto max-w-none shrink-0 block"
         >
-          <path d={RIDERSITY_WING_PATH} fill={wingFill} />
+          {renderDefs()}
+          <path d={RIDERSITY_WING_PATH} fill={`url(#${gradId})`} />
         </svg>
       </div>
     );
@@ -58,18 +149,23 @@ export function RidersityLogo({
     return (
       <div className={`inline-flex items-center shrink-0 select-none ${className}`}>
         <svg
-          style={{ height }}
+          style={filterStyle}
           viewBox="0 0 259.33 284"
           fill="none"
           role="img"
           aria-label="RiderSity 騎域騎士部品"
           className="w-auto max-w-none shrink-0 block"
         >
+          {renderDefs()}
           <g transform="translate(21.72, 0)">
-            <path d={RIDERSITY_WING_PATH} fill={wingFill} />
+            <path d={RIDERSITY_WING_PATH} fill={`url(#${gradId})`} />
           </g>
           <g transform="translate(0, 260) scale(0.398786)">
-            <path d={RIDERSITY_WORD_PATH} fill={wordFill} fillRule="evenodd" />
+            <path
+              d={RIDERSITY_WORD_PATH}
+              fill={palette.wordFill}
+              fillRule="evenodd"
+            />
           </g>
         </svg>
       </div>
@@ -79,16 +175,21 @@ export function RidersityLogo({
   return (
     <div className={`inline-flex items-center shrink-0 select-none ${className}`}>
       <svg
-        style={{ height }}
-        viewBox="0 0 963.06 240"
+        style={filterStyle}
+        viewBox="0 0 1002 240"
         fill="none"
         role="img"
         aria-label="RiderSity 騎域騎士部品"
         className="w-auto max-w-none shrink-0 block"
       >
-        <path d={RIDERSITY_WING_PATH} fill={wingFill} />
-        <g transform="translate(195.61, 144) scale(1.18014)">
-          <path d={RIDERSITY_WORD_PATH} fill={wordFill} fillRule="evenodd" />
+        {renderDefs()}
+        <path d={RIDERSITY_WING_PATH} fill={`url(#${gradId})`} />
+        <g transform="translate(195.61, 136) scale(1.24)">
+          <path
+            d={RIDERSITY_WORD_PATH}
+            fill={palette.wordFill}
+            fillRule="evenodd"
+          />
         </g>
       </svg>
     </div>

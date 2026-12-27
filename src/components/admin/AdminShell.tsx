@@ -62,7 +62,7 @@ export function AdminShell({
           <div className="flex items-center gap-2.5 px-1.5 pt-1 min-w-0">
             <div className="min-w-0 flex flex-col">
               <RidersityLogo
-                height={34}
+                height={38}
                 tone={isLight ? 'on-light' : 'on-dark'}
               />
               <span className="text-[11px] font-medium text-adm-muted mt-1.5 whitespace-nowrap">
@@ -130,7 +130,7 @@ export function AdminShell({
       <header className="md:hidden sticky top-0 z-30 h-12 bg-adm-side/95 backdrop-blur border-b border-adm-line px-3 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <RidersityLogo
-            height={24}
+            height={26}
             tone={isLight ? 'on-light' : 'on-dark'}
           />
           <span className="text-xs font-bold text-adm-muted truncate">轉盤後台</span>

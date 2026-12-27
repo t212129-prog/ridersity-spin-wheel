@@ -812,16 +812,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             }}
           >
             <RidersityLogo
-              height={30}
-              tone={
-                activeTheme.id === 'lunar-gold' ||
-                activeTheme.id === 'valentine-rose' ||
-                activeTheme.id === 'winter-alpine' ||
-                activeTheme.id === 'summer-apex'
-                  ? 'mono-white'
-                  : 'on-dark'
-              }
-              className="[&_svg]:!h-[23px] sm:[&_svg]:!h-[30px]"
+              height={36}
+              themeId={activeTheme.id}
+              className="[&_svg]:!h-[25px] sm:[&_svg]:!h-[36px]"
             />
           </div>
 
