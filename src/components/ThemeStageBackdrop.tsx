@@ -25,8 +25,100 @@ const AMBIENT_MOTES = [
   { left: '82%', delay: '2.2s', dur: '14.5s', size: 6 },
 ];
 
+export interface ThemeModalStageMeta {
+  artUrl: string;
+  prizeBottomPct: string;
+  floorBlendHex: string;
+  floorEndHex: string;
+  rimGradient: string;
+  plaqueLight: boolean;
+}
+
+const STUDIO_MODAL_STAGE_META: Record<ThemeId, ThemeModalStageMeta> = {
+  classic: {
+    artUrl: '/themes/modals/classic.webp',
+    prizeBottomPct: '26%',
+    floorBlendHex: '#141413',
+    floorEndHex: '#090908',
+    rimGradient:
+      'linear-gradient(145deg, #8a877f 0%, #e60012 36%, #292826 68%, #f5b841 100%)',
+    plaqueLight: false,
+  },
+  'lunar-gold': {
+    artUrl: '/themes/modals/lunar-gold.webp',
+    prizeBottomPct: '34%',
+    floorBlendHex: '#5e0e0b',
+    floorEndHex: '#3c0705',
+    rimGradient:
+      'linear-gradient(145deg, #fff6d6 0%, #f5b841 35%, #b91c1c 70%, #fde68a 100%)',
+    plaqueLight: true,
+  },
+  'cyber-neon': {
+    artUrl: '/themes/modals/cyber-neon.webp',
+    prizeBottomPct: '31%',
+    floorBlendHex: '#0b0b1d',
+    floorEndHex: '#060612',
+    rimGradient:
+      'linear-gradient(145deg, #00f5d4 0%, #3b82f6 42%, #ff007f 82%, #67e8f9 100%)',
+    plaqueLight: false,
+  },
+  'summer-apex': {
+    artUrl: '/themes/modals/summer-apex.webp',
+    prizeBottomPct: '25%',
+    floorBlendHex: '#0d5480',
+    floorEndHex: '#073554',
+    rimGradient:
+      'linear-gradient(145deg, #ffffff 0%, #7dd3fc 36%, #fb923c 74%, #fde68a 100%)',
+    plaqueLight: true,
+  },
+  'winter-alpine': {
+    artUrl: '/themes/modals/winter-alpine.webp',
+    prizeBottomPct: '37%',
+    floorBlendHex: '#38090e',
+    floorEndHex: '#240508',
+    rimGradient:
+      'linear-gradient(145deg, #fff6e0 0%, #d6a85a 40%, #5b1318 74%, #ebe1cf 100%)',
+    plaqueLight: true,
+  },
+  'phantom-halloween': {
+    artUrl: '/themes/modals/phantom-halloween.webp',
+    prizeBottomPct: '34%',
+    floorBlendHex: '#23143c',
+    floorEndHex: '#140a26',
+    rimGradient:
+      'linear-gradient(145deg, #fbbf24 0%, #ff7518 40%, #6d28d9 76%, #a3e635 100%)',
+    plaqueLight: false,
+  },
+  'mid-autumn': {
+    artUrl: '/themes/modals/mid-autumn.webp',
+    prizeBottomPct: '34%',
+    floorBlendHex: '#0b1d36',
+    floorEndHex: '#061122',
+    rimGradient:
+      'linear-gradient(145deg, #fffbeb 0%, #f59e0b 38%, #1e3a8a 72%, #fde68a 100%)',
+    plaqueLight: true,
+  },
+  'valentine-rose': {
+    artUrl: '/themes/modals/valentine-rose.webp',
+    prizeBottomPct: '28%',
+    floorBlendHex: '#5c081f',
+    floorEndHex: '#3b0413',
+    rimGradient:
+      'linear-gradient(145deg, #ffffff 0%, #fda4af 38%, #be123c 74%, #ffe4e6 100%)',
+    plaqueLight: true,
+  },
+};
+
 export function getThemeBackdropUrl(themeId: ThemeId): string | null {
   return STUDIO_BACKDROP_MAP[themeId] ?? null;
+}
+
+export function getThemeModalArtUrl(themeId: ThemeId): string {
+  return (STUDIO_MODAL_STAGE_META[themeId] ?? STUDIO_MODAL_STAGE_META.classic).artUrl;
+}
+
+export function getThemeModalStageMeta(themeId: ThemeId): ThemeModalStageMeta {
+  return STUDIO_MODAL_STAGE_META[themeId] ?? STUDIO_MODAL_STAGE_META.classic;
 }
 
 export function ThemeStageBackdrop({ themeId }: ThemeStageBackdropProps) {

@@ -1822,14 +1822,18 @@ export function AdminDashboardClient({
                                 {String(idx + 1).padStart(2, '0')}
                               </span>
 
-                              <span
-                                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow-sm"
-                                style={{ backgroundColor: prize.color }}
-                              >
+                              <span className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-white/15 bg-[#121211] flex items-center justify-center shrink-0 shadow-inner">
                                 <PrizeIcon
                                   iconKey={prize.iconKey}
-                                  size={16}
-                                  color={lightTile ? '#111110' : prize.textColor || '#ffffff'}
+                                  size={26}
+                                  className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]"
+                                />
+                                <span
+                                  title={`扇形底色 ${prize.color}`}
+                                  className={`absolute -bottom-1 -right-1 w-3 h-3 rounded-full border shadow ${
+                                    lightTile ? 'border-black/40' : 'border-white/50'
+                                  }`}
+                                  style={{ backgroundColor: prize.color }}
                                 />
                               </span>
 
@@ -1968,7 +1972,7 @@ export function AdminDashboardClient({
                                     options={PRIZE_ICON_OPTIONS.map((opt) => ({
                                       value: opt.key,
                                       label: opt.label,
-                                      icon: <PrizeIcon iconKey={opt.key} size={15} color="#f2efe9" />,
+                                      icon: <PrizeIcon iconKey={opt.key} size={20} />,
                                     }))}
                                     onChange={(nextVal) =>
                                       updatePrizeField(idx, 'iconKey', nextVal as PrizeIconKey)

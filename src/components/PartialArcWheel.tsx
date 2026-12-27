@@ -759,32 +759,29 @@ export function PartialArcWheel({
                   )}
 
                   <g transform={`translate(0, ${isTwoLine ? 176 : 174}) scale(${stampScale})`}>
-                    <polygon
-                      points="-15,-20 15,-20 20,-15 20,15 15,20 -15,20 -20,15 -20,-15"
-                      transform="translate(2.5, 3.2)"
-                      fill={lightSlice ? 'rgba(17,17,17,0.24)' : 'rgba(0,0,0,0.62)'}
+                    <ellipse
+                      cx="0"
+                      cy="14"
+                      rx="15"
+                      ry="5.5"
+                      fill={lightSlice ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.58)'}
                     />
-                    <polygon
-                      points="-15,-20 15,-20 20,-15 20,15 15,20 -15,20 -20,15 -20,-15"
-                      fill={lightSlice ? '#ffffff' : 'rgba(16,16,15,0.58)'}
-                      stroke={lightSlice ? '#141413' : 'rgba(255,255,255,0.38)'}
-                      strokeWidth="1.5"
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="20.5"
+                      fill={lightSlice ? 'rgba(255,255,255,0.86)' : 'rgba(12,12,11,0.62)'}
+                      stroke={
+                        isJackpotSlice
+                          ? `url(#${idPrefix}_goldAnod)`
+                          : lightSlice
+                            ? 'rgba(20,20,19,0.28)'
+                            : 'rgba(255,255,255,0.26)'
+                      }
+                      strokeWidth={isJackpotSlice ? '1.8' : '1.2'}
                     />
-                    <line
-                      x1="-14"
-                      y1="-18.5"
-                      x2="14"
-                      y2="-18.5"
-                      stroke="#ffffff"
-                      strokeOpacity={lightSlice ? '0.9' : '0.45'}
-                      strokeWidth="1.2"
-                    />
-                    <g transform="translate(-12.5, -12.5)">
-                      <PrizeIcon
-                        iconKey={slice.iconKey}
-                        size={25}
-                        color={lightSlice ? '#121211' : inkColor}
-                      />
+                    <g transform="translate(-17.5, -17.5)">
+                      <PrizeIcon iconKey={slice.iconKey} size={35} />
                     </g>
                   </g>
                 </g>
@@ -1308,99 +1305,48 @@ export function PartialArcWheel({
 
   const render3DSliceBadge = (
     slice: WheelSliceItem,
-    lightSlice: boolean,
-    inkColor: string
+    lightSlice: boolean
   ) => {
     const isJackpotBadge = Boolean(slice.isJackpot) && slice.isAvailable !== false;
-
-    if (isXmas) {
-      return (
-        <g transform={`translate(0, -121) scale(${stampScale})`}>
-          <path
-            d="M-24,-15 H24 V-5 A5,5 0 0,0 24,5 V15 H-24 V5 A5,5 0 0,0 -24,-5 Z"
-            transform="translate(1.2, 2.2)"
-            fill="rgba(0,0,0,0.32)"
-          />
-          <path
-            d="M-24,-15 H24 V-5 A5,5 0 0,0 24,5 V15 H-24 V5 A5,5 0 0,0 -24,-5 Z"
-            fill={`url(#${idPrefix}_xmasIvoryBevel)`}
-            stroke={isJackpotBadge ? '#d6a85a' : '#fffdf7'}
-            strokeWidth={isJackpotBadge ? '1.8' : '1'}
-          />
-          <rect
-            x="-19"
-            y="-11"
-            width="38"
-            height="22"
-            fill="none"
-            stroke={isJackpotBadge ? '#b8862d' : slice.color}
-            strokeOpacity="0.82"
-            strokeWidth="1.2"
-            strokeDasharray="2.5 2"
-          />
-          <g transform="translate(-10, -10)">
-            <PrizeIcon iconKey={slice.iconKey} size={20} color={slice.color} />
-          </g>
-        </g>
-      );
-    }
+    const objSize = count >= 11 ? 36 : 42;
+    const halfObj = objSize / 2;
 
     return (
-      <g transform={`translate(0, -123) scale(${stampScale})`}>
-        <circle
-          cx="1.4"
-          cy="2.6"
-          r="20.5"
-          fill={lightSlice ? 'rgba(80,30,15,0.2)' : 'rgba(0,0,0,0.42)'}
-        />
+      <g
+        transform={`translate(0, ${isXmas ? -120 : -121}) scale(${stampScale})`}
+        filter={`url(#${idPrefix}_prizeObjShadow)`}
+      >
+        {/* Subtle Translucent Studio Halo Pedestal Behind 3D Object */}
         <circle
           cx="0"
-          cy="0"
-          r="20.5"
+          cy="1"
+          r={isJackpotBadge ? '22.5' : '20.5'}
           fill={
+            isJackpotBadge
+              ? 'rgba(254, 240, 138, 0.28)'
+              : lightSlice
+                ? 'rgba(255, 255, 255, 0.72)'
+                : 'rgba(255, 255, 255, 0.16)'
+          }
+          stroke={
             isJackpotBadge
               ? `url(#${idPrefix}_jackpotGoldTrim)`
               : lightSlice
-                ? `url(#${idPrefix}_flangeGrad)`
-                : 'rgba(255,255,255,0.28)'
+                ? 'rgba(180, 110, 40, 0.22)'
+                : 'rgba(255, 255, 255, 0.34)'
           }
-          stroke={isJackpotBadge ? '#fffbeb' : 'rgba(255,255,255,0.75)'}
-          strokeWidth={isJackpotBadge ? '1.6' : '1.2'}
+          strokeWidth={isJackpotBadge ? '1.8' : '1'}
         />
-        <circle
+        {/* Grounding Contact Shadow Under 3D Object */}
+        <ellipse
           cx="0"
-          cy="0"
-          r="17.2"
-          fill={
-            arch === 'lunar-carnival'
-              ? slice.iconKey === 'cash' || slice.iconKey === 'coupon' || slice.iconKey === 'trophy'
-                ? '#f59e0b'
-                : '#d92d20'
-              : lightSlice
-                ? '#ffffff'
-                : 'rgba(12, 12, 20, 0.58)'
-          }
+          cy={halfObj - 4}
+          rx={halfObj * 0.68}
+          ry="4.2"
+          fill={lightSlice ? 'rgba(65, 22, 12, 0.22)' : 'rgba(0, 0, 0, 0.44)'}
         />
-        <path
-          d="M -12 -9 A 15 15 0 0 1 12 -9"
-          fill="none"
-          stroke="#ffffff"
-          strokeOpacity="0.55"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-        <g transform="translate(-10.5, -10.5)">
-          <PrizeIcon
-            iconKey={slice.iconKey}
-            size={21}
-            color={
-              arch === 'lunar-carnival'
-                ? '#fffdf5'
-                : lightSlice
-                  ? inkColor
-                  : '#ffffff'
-            }
-          />
+        <g transform={`translate(${-halfObj}, ${-halfObj - 1.5})`}>
+          <PrizeIcon iconKey={slice.iconKey} size={objSize} />
         </g>
       </g>
     );
@@ -1713,6 +1659,16 @@ export function PartialArcWheel({
           <feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#000000" floodOpacity="0.42" />
         </filter>
 
+        <filter id={`${idPrefix}_prizeObjShadow`} x="-30%" y="-30%" width="160%" height="165%">
+          <feDropShadow
+            dx="0"
+            dy="3.5"
+            stdDeviation="3.2"
+            floodColor={theme.isLightPage ? '#4a170e' : '#000000'}
+            floodOpacity={theme.isLightPage ? '0.26' : '0.48'}
+          />
+        </filter>
+
         <filter id={`${idPrefix}_bulbGlow`} x="-80%" y="-80%" width="260%" height="260%">
           <feGaussianBlur stdDeviation="2.4" result="blur" />
           <feMerge>
@@ -1911,7 +1867,7 @@ export function PartialArcWheel({
                   </>
                 )}
 
-                {render3DSliceBadge(slice, lightSlice, inkColor)}
+                {render3DSliceBadge(slice, lightSlice)}
               </g>
 
               {isSoldOut && (

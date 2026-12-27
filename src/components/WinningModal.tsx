@@ -2,11 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { ArrowRight, RotateCw, ShieldCheck } from 'lucide-react';
-import { isLightHex } from './PartialArcWheel';
+import { ArrowRight, Crown, RotateCw, ShieldCheck } from 'lucide-react';
 import { MixedMotorsportText } from './MixedMotorsportText';
-import { PrizeIcon } from './PrizeIcon';
-import { ThemePanelCorners } from './ThemePanelChrome';
+import { getPrize3DAssetUrl } from './PrizeIcon';
+import { getThemeModalStageMeta } from './ThemeStageBackdrop';
 import { getThemeConfig } from '@/lib/themes';
 import type { PrizeIconKey, ThemeId } from '@/lib/types';
 
@@ -40,6 +39,7 @@ export function WinningModal({
 }: WinningModalProps) {
   const [canDismiss, setCanDismiss] = useState(false);
   const theme = getThemeConfig(themeId);
+  const stageMeta = getThemeModalStageMeta(theme.id);
 
   useEffect(() => {
     if (!winData) {
@@ -120,360 +120,285 @@ export function WinningModal({
     winData.prize.iconKey === 'retry' || winData.prize.label.includes('再轉');
   const isJackpot = Boolean(winData.prize.isJackpot) && !isRetry;
   const isClassic = theme.id === 'classic';
-  const flatPoster = theme.isFlatPoster;
-  const lightCard = theme.isLightCard;
   const useEditorialSerif =
     theme.id === 'winter-alpine' ||
     theme.id === 'mid-autumn' ||
     theme.id === 'valentine-rose' ||
     theme.id === 'lunar-gold';
 
-  const ticketNotchFill = isClassic
-    ? '#131312'
-    : theme.id === 'lunar-gold'
-      ? '#b31d19'
-      : theme.id === 'cyber-neon'
-        ? '#0f0c30'
-        : theme.id === 'summer-apex'
-          ? '#056d9f'
-          : theme.id === 'winter-alpine'
-            ? '#5b1318'
-            : theme.id === 'phantom-halloween'
-              ? '#2b074c'
-              : theme.id === 'mid-autumn'
-                ? '#11274e'
-                : '#be173f';
-
-  const rawColor = winData.prize.color;
-  const jewelColor = isLightHex(rawColor) ? theme.accent.main : rawColor;
+  const prize3DUrl = getPrize3DAssetUrl(winData.prize.iconKey);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-5 bg-black/82 backdrop-blur-md overflow-y-auto"
       role="dialog"
       aria-modal="true"
     >
-      {/* Backlight Aura */}
-      {!flatPoster && (
-        <div className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden">
-          <div
-            className="w-[620px] h-[620px] rounded-full blur-3xl opacity-65"
-            style={{
-              background: isJackpot
-                ? isClassic
-                  ? 'radial-gradient(circle, rgba(230,0,18,0.66) 0%, rgba(255,175,36,0.38) 38%, rgba(230,0,18,0.1) 66%, transparent 78%)'
-                  : `radial-gradient(circle, ${theme.accent.glow} 0%, rgba(255,195,45,0.42) 42%, transparent 76%)`
-                : theme.modal.standardAura,
-            }}
-          />
-        </div>
-      )}
-
-      {/* Modal Card */}
-      <div className="relative w-full max-w-[460px] my-auto pt-8 sm:pt-10 animate-trophyReveal">
+      {/* Ambient Volumetric Backlight Halo */}
+      <div className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden">
         <div
-          className={`relative ${
-            flatPoster ? 'rounded-2xl p-[3px]' : 'rounded-2xl sm:rounded-3xl p-[3px]'
-          }`}
+          className="w-[620px] h-[620px] rounded-full blur-3xl opacity-65"
           style={{
-            background: flatPoster
-              ? '#ebe1cf'
-              : isJackpot && isClassic
-                ? 'linear-gradient(145deg, #ffe59e 0%, #ff3341 28%, #3a3833 58%, #e6b43c 85%, #fff2c6 100%)'
-                : theme.modal.standardRim,
-            boxShadow: flatPoster
-              ? '0 24px 60px rgba(0,0,0,0.55)'
-              : `0 34px 85px rgba(0,0,0,0.85), 0 0 48px ${theme.accent.glow}`,
+            background: isJackpot
+              ? `radial-gradient(circle, ${
+                  theme.accent.glow || 'rgba(245, 184, 65, 0.45)'
+                } 0%, rgba(255,195,45,0.42) 42%, transparent 76%)`
+              : theme.modal.standardAura,
+          }}
+        />
+      </div>
+
+      {/* Seamless 3D Showcase Celebration Card */}
+      <div className="relative w-full max-w-[468px] my-auto animate-trophyReveal">
+        <div
+          className="relative rounded-[22px] sm:rounded-[26px] p-[2.5px] overflow-hidden"
+          style={{
+            background: isJackpot
+              ? 'linear-gradient(145deg, #fff8dc 0%, #f5b841 32%, #e60012 65%, #fde68a 100%)'
+              : stageMeta.rimGradient,
+            boxShadow: `0 36px 90px rgba(0,0,0,0.88), 0 0 50px ${
+              theme.accent.glow || 'rgba(214, 168, 90, 0.28)'
+            }`,
           }}
         >
           <div
-            className={`relative ${
-              flatPoster ? 'rounded-[13px]' : 'rounded-[13px] sm:rounded-[21px]'
-            } px-4 sm:px-6 pt-12 sm:pt-16 pb-5 sm:pb-6 overflow-hidden`}
+            className="relative rounded-[20px] sm:rounded-[24px] overflow-hidden"
             style={{
-              background:
-                isJackpot && isClassic
-                  ? 'radial-gradient(ellipse 90% 55% at 50% 0%, rgba(230,0,18,0.36) 0%, rgba(255,175,45,0.14) 44%, transparent 76%), linear-gradient(175deg, #24211f 0%, #131211 46%, #090908 100%)'
-                  : theme.modal.cardSurface,
+              background: `linear-gradient(180deg, ${stageMeta.floorBlendHex} 0%, ${stageMeta.floorEndHex} 100%)`,
             }}
           >
-            {!flatPoster && (
+            {/* ==============================================================
+                UPPER ZONE: Full-Bleed Nano Banana 3D Podium Showcase Diorama
+               ============================================================== */}
+            <div className="relative aspect-[16/9] w-full overflow-hidden select-none">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={stageMeta.artUrl}
+                alt=""
+                decoding="async"
+                fetchPriority="high"
+                className="w-full h-full object-cover object-center scale-[1.01]"
+              />
+
+              {/* Subtle Top Vignette for Crisp Serial Badge Legibility */}
               <div
                 aria-hidden="true"
-                className="RS-sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-36 bg-gradient-to-r from-transparent via-white/[0.12] to-transparent"
+                className="pointer-events-none absolute inset-x-0 top-0 h-16"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0) 100%)',
+                }}
               />
-            )}
 
-            <ThemePanelCorners
-              styleType={theme.panel.cornerStyle}
-              color={theme.panel.cornerColor}
-              size="md"
-            />
-
-            {theme.copy.scriptKicker && (
-              <div className="relative text-center -mt-2 mb-1">
-                <span className="font-script text-2xl text-white/90 inline-block -rotate-2">
-                  {theme.copy.scriptKicker}
-                </span>
-              </div>
-            )}
-
-            {/* Top Serial & Timestamp Pill */}
-            <div className="relative flex items-center justify-center mb-2.5 sm:mb-3">
-              <div
-                className={`max-w-full inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-2xl sm:rounded-full border px-2.5 sm:px-3.5 py-1 ${
-                  flatPoster
-                    ? 'border-[#ebe1cf]/50 bg-[#470d11]'
-                    : 'border-white/25 bg-black/35'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
+              {/* Single Non-Duplicated Serial & Timestamp Studio Glass Pill */}
+              <div className="absolute top-2.5 sm:top-3 inset-x-3 flex items-center justify-between gap-2 z-10">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/52 backdrop-blur-md px-2.5 sm:px-3 py-1 shadow-md">
                   <span
                     className="w-1.5 h-1.5 rounded-full shrink-0"
                     style={{
-                      backgroundColor: isJackpot ? '#fde047' : '#ffffff',
+                      backgroundColor: isJackpot ? '#fde047' : '#4ade80',
                     }}
                   />
                   <span className="text-[11px] sm:text-xs font-black text-white whitespace-nowrap">
                     {winData.record.displayTitle}
                   </span>
                 </span>
-                <span className="hidden sm:inline text-white/30">|</span>
-                <span className="font-tech text-[10px] sm:text-[11px] text-white/75 whitespace-nowrap">
+
+                <span className="rounded-full border border-white/20 bg-black/48 backdrop-blur-md px-2.5 py-1 font-tech text-[10px] sm:text-[11px] text-white/90 shadow-md whitespace-nowrap">
                   {winData.record.spinTimeFormatted}
                 </span>
               </div>
-            </div>
 
-            {/* Expressive Kicker Label */}
-            <div className="relative text-center mb-1.5">
-              <span
-                className={`${
-                  isClassic ? 'font-mecha italic' : ''
-                } font-bold text-xs tracking-[0.14em] whitespace-nowrap`}
-                style={{
-                  color: isJackpot
-                    ? '#fef08a'
-                    : flatPoster
-                      ? '#d6a85a'
-                      : theme.id === 'cyber-neon'
-                        ? '#00f5d4'
-                        : theme.id === 'phantom-halloween'
-                          ? '#a3e635'
-                          : theme.id === 'valentine-rose'
-                            ? '#ffe4e6'
-                            : '#fef08a',
-                }}
+              {/* 3D Transparent Prize Object Standing Directly on the 3D Stage Podium */}
+              <div
+                className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 flex flex-col items-center justify-end"
+                style={{ bottom: stageMeta.prizeBottomPct }}
               >
-                {isJackpot
-                  ? theme.copy.modalJackpotKicker
-                  : isRetry
-                    ? 'BONUS · 好運加碼免費再轉'
-                    : theme.copy.modalRewardKicker}
-              </span>
-            </div>
+                {isJackpot && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 -m-4 rounded-full blur-xl opacity-80"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(254,240,138,0.65) 0%, rgba(245,158,11,0.18) 60%, transparent 78%)',
+                    }}
+                  />
+                )}
 
-            {/* HERO PRIZE HEADLINE */}
-            <div className="relative text-center my-2 px-1">
-              <h2
-                className={`${
-                  useEditorialSerif && theme.id !== 'lunar-gold' ? 'font-serif-tc ' : ''
-                }${
-                  flatPoster
-                    ? 'text-[#ebe1cf]'
-                    : theme.id === 'lunar-gold'
-                      ? 'RS-lunar-3d-title font-serif-tc'
-                      : isJackpot
-                        ? 'RS-jackpot-text'
-                        : isClassic
-                          ? 'RS-silver-3d -skew-x-6'
-                          : 'text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.35)]'
-                } inline-block max-w-full font-black tracking-wide leading-[1.2] px-2 sm:px-3 py-1 break-words ${
-                  winData.prize.label.length > 11
-                    ? 'text-xl sm:text-[27px]'
-                    : winData.prize.label.length > 6
-                      ? 'text-2xl sm:text-[34px]'
-                      : 'text-[28px] sm:text-[46px]'
-                }`}
-              >
-                <MixedMotorsportText text={winData.prize.label} />
-              </h2>
-            </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={prize3DUrl}
+                  alt={winData.prize.label}
+                  decoding="async"
+                  className="relative z-10 w-[94px] h-[94px] sm:w-[118px] sm:h-[118px] object-contain drop-shadow-[0_14px_18px_rgba(0,0,0,0.62)]"
+                />
 
-            {/* Perforated Boutique Redemption Ticket (Physical Die-Cut Notches + Tear Line + Watermark Seal) */}
-            <div
-              className={`relative mt-3.5 sm:mt-4 mb-4 sm:mb-6 rounded-2xl overflow-hidden text-left ${
-                flatPoster
-                  ? 'bg-[#ebe1cf] text-[#3b1512] border border-[#d6a85a]'
-                  : lightCard
-                    ? 'bg-gradient-to-b from-[#fffdf7] to-[#fff5e0] text-[#3b1512] border-2 border-[#f6cf78] shadow-[0_10px_26px_rgba(0,0,0,0.18)]'
-                    : 'border border-white/20 bg-gradient-to-b from-black/55 to-black/75 text-[#f7f4ed] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-              }`}
-            >
-              {/* Oversized Subtle Watermark Emblem */}
+                {/* Physical Contact Shadow Grounding the 3D Object onto the Podium Top */}
+                <span
+                  aria-hidden="true"
+                  className="-mt-2.5 w-16 sm:w-20 h-3 rounded-full bg-black/60 blur-[4px]"
+                />
+              </div>
+
+              {/* Seamless Floor Melt into Lower Card Body */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-3 -bottom-3 opacity-[0.07] rotate-[-10deg]"
-              >
-                <PrizeIcon
-                  iconKey={winData.prize.iconKey}
-                  size={76}
-                  color={flatPoster || lightCard ? '#3b1512' : '#ffffff'}
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-16"
+                style={{
+                  background: `linear-gradient(180deg, rgba(0,0,0,0) 0%, ${stageMeta.floorBlendHex} 96%)`,
+                }}
+              />
+            </div>
+
+            {/* ==============================================================
+                LOWER ZONE: Editorial Typography & Clean Redemption Plaque
+               ============================================================== */}
+            <div className="relative px-4 sm:px-6 pt-0.5 pb-5 sm:pb-6">
+              {!theme.isFlatPoster && (
+                <div
+                  aria-hidden="true"
+                  className="RS-sheen-sweep pointer-events-none absolute inset-y-0 left-0 w-36 bg-gradient-to-r from-transparent via-white/[0.09] to-transparent"
                 />
+              )}
+
+              {/* Expressive Kicker */}
+              <div className="relative flex items-center justify-center gap-1.5 text-center mb-1">
+                {isJackpot && (
+                  <Crown className="w-3.5 h-3.5 text-[#fde047] shrink-0" />
+                )}
+                <span
+                  className={`${
+                    isClassic ? 'font-mecha italic' : ''
+                  } font-bold text-xs tracking-[0.14em] whitespace-nowrap`}
+                  style={{
+                    color: isJackpot
+                      ? '#fde047'
+                      : theme.id === 'winter-alpine'
+                        ? '#e6be74'
+                        : theme.id === 'cyber-neon'
+                          ? '#00f5d4'
+                          : theme.id === 'phantom-halloween'
+                            ? '#bef264'
+                            : theme.id === 'valentine-rose'
+                              ? '#fecdd3'
+                              : '#fef08a',
+                  }}
+                >
+                  {isJackpot
+                    ? theme.copy.modalJackpotKicker
+                    : isRetry
+                      ? '好運加碼 · 免費再轉一次'
+                      : theme.copy.modalRewardKicker}
+                </span>
               </div>
 
-              {/* Upper Stub Row above Perforated Tear Line */}
+              {/* HERO PRIZE HEADLINE */}
+              <div className="relative text-center my-1.5 px-1">
+                <h2
+                  className={`${
+                    useEditorialSerif && theme.id !== 'lunar-gold'
+                      ? 'font-serif-tc '
+                      : ''
+                  }${
+                    theme.id === 'winter-alpine'
+                      ? 'text-[#f5ecdc] drop-shadow-[0_4px_14px_rgba(0,0,0,0.45)]'
+                      : theme.id === 'lunar-gold'
+                        ? 'RS-lunar-3d-title font-serif-tc'
+                        : isJackpot
+                          ? 'RS-jackpot-text'
+                          : isClassic
+                            ? 'RS-silver-3d -skew-x-6'
+                            : 'text-white drop-shadow-[0_4px_14px_rgba(0,0,0,0.45)]'
+                  } inline-block max-w-full font-black tracking-wide leading-[1.2] px-2 py-0.5 break-words ${
+                    winData.prize.label.length > 11
+                      ? 'text-xl sm:text-[27px]'
+                      : winData.prize.label.length > 6
+                        ? 'text-2xl sm:text-[34px]'
+                        : 'text-[28px] sm:text-[42px]'
+                  }`}
+                >
+                  <MixedMotorsportText text={winData.prize.label} />
+                </h2>
+              </div>
+
+              {/* Clean Unified Boutique Redemption Plaque (Zero Truncated Stubs, Zero Fake Notches) */}
               <div
-                className={`relative px-4 pt-2.5 pb-2 border-b border-dashed flex items-center justify-between gap-2 ${
-                  flatPoster || lightCard
-                    ? 'border-[#8c5a2b]/30 bg-black/[0.025]'
-                    : 'border-white/20 bg-white/[0.03]'
+                className={`relative mt-3 mb-4 sm:mb-5 rounded-2xl px-4 sm:px-5 py-3.5 text-center transition ${
+                  stageMeta.plaqueLight
+                    ? 'bg-gradient-to-b from-[#fffdf8] to-[#f8eedb] text-[#33120d] border border-[#e8c47a] shadow-[0_12px_28px_rgba(0,0,0,0.28),inset_0_1px_0_#ffffff]'
+                    : 'bg-gradient-to-b from-white/[0.08] to-black/45 text-[#f7f4ed] border border-white/18 shadow-[0_12px_28px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-md'
                 }`}
               >
-                <span
-                  className={`font-tech text-[10px] tracking-[0.12em] uppercase truncate ${
-                    flatPoster || lightCard ? 'text-black/60 font-bold' : 'text-white/65'
-                  }`}
-                >
-                  {theme.copy.modalVoucherLabel}
-                </span>
-                <span
-                  className={`font-tech text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap ${
-                    flatPoster || lightCard
-                      ? 'bg-black/[0.07] text-black/75'
-                      : 'bg-white/12 text-white/85'
-                  }`}
-                >
-                  {winData.record.displayTitle}
-                </span>
-
-                {/* Left & Right Circular Die-Cut Ticket Punch Notches */}
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute -left-2.5 -bottom-[9px] w-4.5 h-4.5 rounded-full border ${
-                    flatPoster
-                      ? 'border-[#d6a85a]'
-                      : lightCard
-                        ? 'border-[#f6cf78]'
-                        : 'border-white/20'
-                  }`}
-                  style={{ backgroundColor: ticketNotchFill }}
-                />
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute -right-2.5 -bottom-[9px] w-4.5 h-4.5 rounded-full border ${
-                    flatPoster
-                      ? 'border-[#d6a85a]'
-                      : lightCard
-                        ? 'border-[#f6cf78]'
-                        : 'border-white/20'
-                  }`}
-                  style={{ backgroundColor: ticketNotchFill }}
-                />
-              </div>
-
-              {/* Lower Main Redemption Body */}
-              <div className="relative px-5 pt-3.5 pb-3 text-center">
                 <div
                   className={`${
                     useEditorialSerif ? 'font-serif-tc ' : ''
-                  }text-sm sm:text-lg font-black tracking-wide leading-snug [overflow-wrap:anywhere]`}
+                  }text-[15px] sm:text-lg font-black tracking-wide leading-snug [overflow-wrap:anywhere]`}
                 >
                   <MixedMotorsportText
                     text={winData.prize.description || winData.prize.label}
                   />
                 </div>
+
                 <div
-                  className={`mt-2 font-tech text-[9px] tracking-[0.18em] uppercase ${
-                    flatPoster || lightCard ? 'text-black/45' : 'text-white/45'
+                  className={`mt-2 pt-2 border-t flex items-center justify-center gap-1.5 text-[11px] font-bold tracking-wider ${
+                    stageMeta.plaqueLight
+                      ? 'border-[#8c5a2b]/18 text-[#6e3b1e]'
+                      : 'border-white/12 text-white/65'
                   }`}
                 >
-                  COUNTER VERIFIED · 限當場出示核銷兌領
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                  <span className="whitespace-nowrap">
+                    門市櫃檯現場核銷憑證 · 限當場出示兌領
+                  </span>
                 </div>
               </div>
-            </div>
 
-            {/* Redemption Trigger Button (with 1.2s Anti-Accidental-Tap Guard) */}
-            <button
-              type="button"
-              disabled={!canDismiss}
-              onClick={() => {
-                if (!canDismiss) return;
-                onClose();
-              }}
-              className={`group relative w-full ${
-                theme.button.pillRadius ? 'rounded-full' : 'rounded-xl'
-              } px-4 sm:px-6 py-3.5 sm:py-4 overflow-hidden transition-all duration-150 select-none whitespace-nowrap ${
-                !canDismiss
-                  ? 'bg-black/45 text-white/70 border border-white/15 cursor-wait'
-                  : flatPoster
-                    ? 'cursor-pointer border-2 border-[#ebe1cf] hover:brightness-110 active:translate-y-[2px]'
-                    : 'cursor-pointer border-t border-white/50 hover:brightness-108 active:translate-y-[4px]'
-              }`}
-              style={
-                canDismiss
-                  ? {
-                      background: theme.button.gradient,
-                      color: theme.button.textColor,
-                      boxShadow: flatPoster
-                        ? 'none'
-                        : `0 6px 0 ${theme.button.ledge}, 0 14px 28px ${theme.button.glow}`,
-                    }
-                  : undefined
-              }
-            >
-              <span className="relative flex items-center justify-center gap-2 sm:gap-3 text-[15px] sm:text-lg font-black tracking-wider sm:tracking-widest whitespace-nowrap">
-                {!canDismiss ? (
-                  <>
-                    <ShieldCheck className="w-5 h-5 shrink-0" />
-                    <span className="whitespace-nowrap">請確認開獎結果...</span>
-                  </>
-                ) : isRetry ? (
-                  <>
-                    <RotateCw className="w-5 h-5 shrink-0" />
-                    <span className="whitespace-nowrap">好運加碼 · 免費再轉一次</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="whitespace-nowrap">現場核銷完成 · 下一位</span>
-                    <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform shrink-0" />
-                  </>
-                )}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Top Medallion Crest */}
-        <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-48 sm:w-56 h-20 sm:h-26 flex items-center justify-center">
-          <div
-            className="relative w-18 h-18 sm:w-22 sm:h-22 rounded-full p-[3px] flex items-center justify-center"
-            style={{
-              background: flatPoster
-                ? '#ebe1cf'
-                : theme.id === 'classic' ||
-                    theme.id === 'lunar-gold' ||
-                    theme.id === 'mid-autumn' ||
-                    isJackpot
-                  ? 'linear-gradient(145deg, #fff8dc 0%, #fbbf24 50%, #d97706 100%)'
-                  : theme.modal.standardRim,
-              boxShadow: flatPoster
-                ? 'none'
-                : `0 14px 28px rgba(0,0,0,0.48), 0 0 22px ${theme.accent.glow}`,
-            }}
-          >
-            <div
-              className="relative w-full h-full rounded-full flex items-center justify-center overflow-hidden shadow-inner"
-              style={{
-                background: flatPoster ? '#1f4e3d' : jewelColor,
-              }}
-            >
-              <PrizeIcon
-                iconKey={winData.prize.iconKey}
-                size={34}
-                color="#ffffff"
-                className="sm:scale-115"
-              />
+              {/* Sculpted Glossy CTA Button (with 1.2s Anti-Accidental-Tap Guard) */}
+              <button
+                type="button"
+                disabled={!canDismiss}
+                onClick={() => {
+                  if (!canDismiss) return;
+                  onClose();
+                }}
+                className={`group relative w-full ${
+                  theme.button.pillRadius ? 'rounded-full' : 'rounded-xl'
+                } px-4 sm:px-6 py-3.5 sm:py-4 overflow-hidden transition-all duration-150 select-none whitespace-nowrap ${
+                  !canDismiss
+                    ? 'bg-black/45 text-white/70 border border-white/15 cursor-wait'
+                    : 'cursor-pointer border-t border-white/55 hover:brightness-108 active:translate-y-[3px]'
+                }`}
+                style={
+                  canDismiss
+                    ? {
+                        background: theme.button.gradient,
+                        color: theme.button.textColor,
+                        boxShadow: `0 5px 0 ${theme.button.ledge}, 0 14px 28px ${
+                          theme.button.glow || 'rgba(0,0,0,0.35)'
+                        }, inset 0 1.5px 1px rgba(255,255,255,0.45)`,
+                      }
+                    : undefined
+                }
+              >
+                <span className="relative flex items-center justify-center gap-2 sm:gap-3 text-[15px] sm:text-lg font-black tracking-wider sm:tracking-widest whitespace-nowrap">
+                  {!canDismiss ? (
+                    <>
+                      <ShieldCheck className="w-5 h-5 shrink-0" />
+                      <span className="whitespace-nowrap">請確認開獎結果...</span>
+                    </>
+                  ) : isRetry ? (
+                    <>
+                      <RotateCw className="w-5 h-5 shrink-0" />
+                      <span className="whitespace-nowrap">好運加碼 · 免費再轉一次</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="whitespace-nowrap">現場核銷完成 · 下一位</span>
+                      <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform shrink-0" />
+                    </>
+                  )}
+                </span>
+              </button>
             </div>
           </div>
         </div>

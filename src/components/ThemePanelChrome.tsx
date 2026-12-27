@@ -2,8 +2,10 @@
 
 import React from 'react';
 import { Check } from 'lucide-react';
-import { getThemeBackdropUrl } from './ThemeStageBackdrop';
+import { getPrize3DAssetUrl } from './PrizeIcon';
+import { getThemeBackdropUrl, getThemeModalArtUrl } from './ThemeStageBackdrop';
 import type { ThemeConfig, ThemeCornerStyle } from '@/lib/themes';
+import type { PrizeIconKey, ThemeId } from '@/lib/types';
 
 interface ThemePanelCornersProps {
   styleType: ThemeCornerStyle;
@@ -132,6 +134,17 @@ export function ThemePanelCorners({
   );
 }
 
+const THEME_HERO_ICON_MAP: Record<ThemeId, PrizeIconKey> = {
+  classic: 'helmet',
+  'lunar-gold': 'cash',
+  'cyber-neon': 'intercom',
+  'summer-apex': 'gloves',
+  'winter-alpine': 'gift',
+  'phantom-halloween': 'star',
+  'mid-autumn': 'trophy',
+  'valentine-rose': 'gift',
+};
+
 export function ThemeArtPreviewBanner({
   theme,
   selected,
@@ -139,119 +152,40 @@ export function ThemeArtPreviewBanner({
   theme: ThemeConfig;
   selected: boolean;
 }) {
-  const backdropUrl = getThemeBackdropUrl(theme.id);
+  const artUrl = getThemeModalArtUrl(theme.id) || getThemeBackdropUrl(theme.id);
+  const heroIconUrl = getPrize3DAssetUrl(THEME_HERO_ICON_MAP[theme.id] ?? 'gift');
 
   return (
     <div
-      className="relative h-16 w-full rounded-md border px-2.5 flex items-center justify-between mb-2.5 overflow-hidden"
+      className="relative h-16 w-full rounded-lg border px-2.5 flex items-center justify-between mb-2.5 overflow-hidden shadow-inner"
       style={{
         borderColor: theme.panel.borderColor,
         background: theme.stage.pageBg,
       }}
     >
-      {backdropUrl && (
+      {artUrl && (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={backdropUrl}
+            src={artUrl}
             alt=""
             loading="lazy"
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center scale-[1.03]"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/35 via-transparent to-black/35" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/45 via-transparent to-black/45" />
         </>
       )}
 
-      <svg viewBox="0 0 132 52" className="relative z-10 h-12 w-28 shrink-0 drop-shadow-md">
-        {theme.id === 'classic' && (
-          <>
-            <circle cx="24" cy="26" r="19" fill="#171715" stroke="#e60012" strokeWidth="2.2" />
-            <circle cx="24" cy="26" r="11" fill="#b8b5ad" stroke="#111" strokeWidth="1.2" />
-            <circle cx="24" cy="26" r="6" fill="#111" stroke="#e6b43c" strokeWidth="1" />
-            <polygon points="24,43 20,49 28,49" fill="#ff3341" />
-            <rect x="52" y="15" width="62" height="9" rx="2" fill="#21211f" stroke="#45443f" strokeWidth="1" />
-            <rect x="52" y="28" width="62" height="10" rx="2" fill="#e60012" />
-          </>
-        )}
-
-        {theme.id === 'lunar-gold' && (
-          <>
-            {/* Pin 1 Style: Warm Peach Sky, Red Marquee Wheel on Gold Pedestal + Gift Box */}
-            <ellipse cx="26" cy="45" rx="18" ry="4" fill="#d97706" />
-            <circle cx="26" cy="24" r="18" fill="#fff6e5" stroke="#e02d1f" strokeWidth="3.2" />
-            <circle cx="26" cy="24" r="7" fill="#fbbf24" stroke="#e02d1f" strokeWidth="1.4" />
-            <rect x="8" y="37" width="8" height="8" rx="1" fill="#dc2626" stroke="#fde047" strokeWidth="0.9" />
-            <rect x="54" y="10" width="64" height="13" rx="6" fill="#e02d1f" stroke="#fff6e5" strokeWidth="1.4" />
-            <rect x="54" y="28" width="64" height="14" rx="3" fill="#fff8eb" stroke="#e02d1f" strokeWidth="1.3" />
-          </>
-        )}
-
-        {theme.id === 'cyber-neon' && (
-          <>
-            <line x1="46" y1="40" x2="126" y2="40" stroke="#00f5d4" strokeWidth="1" />
-            <line x1="86" y1="24" x2="54" y2="48" stroke="#ff007f" strokeWidth="1" />
-            <line x1="86" y1="24" x2="118" y2="48" stroke="#00f5d4" strokeWidth="1" />
-            <circle cx="25" cy="25" r="18" fill="#160a38" stroke="#00f5d4" strokeWidth="2.4" />
-            <circle cx="25" cy="25" r="7" fill="#ff007f" stroke="#ffffff" strokeWidth="1" />
-          </>
-        )}
-
-        {theme.id === 'summer-apex' && (
-          <>
-            <circle cx="108" cy="13" r="8" fill="#fde047" />
-            <path d="M0,44 Q66,36 132,44 L132,52 L0,52 Z" fill="#38bdf8" fillOpacity="0.6" />
-            <circle cx="26" cy="25" r="18" fill="#38bdf8" stroke="#ffffff" strokeWidth="3.2" />
-            <circle cx="26" cy="25" r="18" fill="none" stroke="#ff5e1a" strokeWidth="3.2" strokeDasharray="8 8" />
-            <circle cx="26" cy="25" r="7" fill="#fde047" stroke="#0284c7" strokeWidth="1.3" />
-          </>
-        )}
-
-        {theme.id === 'winter-alpine' && (
-          <>
-            {/* Pin 2 Style: Flat Mulled-Wine Poster, Cream Rim Wheel, Pine/Wine Wedges, Flat Baubles */}
-            <circle cx="112" cy="14" r="11" fill="#285263" fillOpacity="0.7" />
-            <circle cx="96" cy="44" r="12" fill="#1f4e3d" fillOpacity="0.75" />
-            <circle cx="26" cy="26" r="18" fill="#1f4e3d" stroke="#ebe1cf" strokeWidth="3.2" />
-            <path d="M26,26 L42,18 A18,18 0 0,1 42,34 Z" fill="#9e2b2c" />
-            <path d="M26,26 L10,18 A18,18 0 0,0 10,34 Z" fill="#9e2b2c" />
-            <circle cx="26" cy="26" r="7" fill="#ebe1cf" />
-            <polygon points="26,15 23,20 29,20" fill="#ebe1cf" />
-          </>
-        )}
-
-        {theme.id === 'phantom-halloween' && (
-          <>
-            <circle cx="106" cy="16" r="10" fill="#fde047" />
-            <circle cx="26" cy="26" r="18" fill="#5b21b6" stroke="#ff7518" strokeWidth="2.8" />
-            <circle cx="26" cy="26" r="8" fill="#ff7518" stroke="#a3e635" strokeWidth="1.2" />
-            <rect x="54" y="27" width="60" height="12" rx="6" fill="#ff7518" />
-          </>
-        )}
-
-        {theme.id === 'mid-autumn' && (
-          <>
-            <circle cx="108" cy="15" r="10" fill="#fffbeb" />
-            <circle cx="26" cy="25" r="18" fill="#fff8e7" stroke="#f59e0b" strokeWidth="2.8" />
-            <circle cx="26" cy="25" r="7.5" fill="#fde047" />
-            <circle cx="10" cy="43" r="4.5" fill="#ffffff" />
-            <circle cx="42" cy="43" r="4.5" fill="#ffffff" />
-            <rect x="54" y="27" width="62" height="13" rx="3" fill="#fff9eb" stroke="#f59e0b" strokeWidth="1.2" />
-          </>
-        )}
-
-        {theme.id === 'valentine-rose' && (
-          <>
-            <circle cx="26" cy="25" r="18" fill="#fbcfe8" stroke="#ffffff" strokeWidth="3" />
-            <path
-              d="M26 31 C26 31 19 26 19 21.5 C19 19.2 21 18 22.8 18 C24.3 18 25.4 19 26 20.2 C26.6 19 27.7 18 29.2 18 C31 18 33 19.2 33 21.5 C33 26 26 31 26 31 Z"
-              fill="#e11d48"
-              stroke="#ffffff"
-              strokeWidth="1"
-            />
-            <rect x="54" y="26" width="62" height="14" rx="5" fill="#ffffff" stroke="#f43f5e" strokeWidth="1.2" />
-          </>
-        )}
-      </svg>
+      {/* Real 3D Studio Prize Render Preview on Left/Center */}
+      <div className="relative z-10 flex items-center gap-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={heroIconUrl}
+          alt=""
+          loading="lazy"
+          className="w-11 h-11 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.55)]"
+        />
+      </div>
 
       <div className="relative z-10 flex flex-col items-end justify-between h-full py-1.5 shrink-0">
         {selected ? (
@@ -269,7 +203,7 @@ export function ThemeArtPreviewBanner({
           {theme.previewSwatches.map((hex, sIdx) => (
             <span
               key={sIdx}
-              className="w-3.5 h-3.5 rounded-full border border-black/25 shadow"
+              className="w-3.5 h-3.5 rounded-full border border-black/30 shadow"
               style={{ backgroundColor: hex }}
             />
           ))}

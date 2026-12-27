@@ -953,14 +953,17 @@ export function AdminLogsSection({
                     </td>
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2.5">
-                        <span
-                          className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 border border-white/20 shadow-sm"
-                          style={{ backgroundColor: log.prizeColor }}
-                        >
+                        <span className="relative w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-white/15 bg-white/[0.06] shadow-inner">
                           <PrizeIcon
                             iconKey={log.prizeIconKey}
-                            size={15}
-                            color={lightSwatch ? '#111110' : '#ffffff'}
+                            size={22}
+                            className="drop-shadow-[0_2px_3px_rgba(0,0,0,0.55)]"
+                          />
+                          <span
+                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border ${
+                              lightSwatch ? 'border-black/40' : 'border-white/45'
+                            }`}
+                            style={{ backgroundColor: log.prizeColor }}
                           />
                         </span>
                         <div className="min-w-0">

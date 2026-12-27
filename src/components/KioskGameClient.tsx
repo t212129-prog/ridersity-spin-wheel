@@ -17,12 +17,15 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { isLightHex, PartialArcWheel } from './PartialArcWheel';
+import { PartialArcWheel } from './PartialArcWheel';
 import { MixedMotorsportText } from './MixedMotorsportText';
-import { PrizeIcon } from './PrizeIcon';
+import { getPrize3DAssetUrl, PrizeIcon } from './PrizeIcon';
 import { RidersityLogo } from './RidersityLogo';
 import { ThemePanelCorners } from './ThemePanelChrome';
-import { ThemeStageBackdrop } from './ThemeStageBackdrop';
+import {
+  getThemeModalStageMeta,
+  ThemeStageBackdrop,
+} from './ThemeStageBackdrop';
 import { WinnerTicker } from './WinnerTicker';
 import { WinningModal, type WinningModalData } from './WinningModal';
 import { soundEngine } from '@/lib/sound';
@@ -745,6 +748,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     return getThemeConfig(currentCampaign?.themeId ?? data.lobbyThemeId);
   }, [hasMultiTiers, showTierLobby, data.lobbyThemeId, currentCampaign?.themeId]);
 
+  const activeStageMeta = useMemo(
+    () => getThemeModalStageMeta(activeTheme.id),
+    [activeTheme.id]
+  );
+
   const themeCssVars = useMemo(() => getThemeCssVars(activeTheme), [activeTheme]);
 
   return (
@@ -1220,184 +1228,194 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   >
                     {kioskList.map((tier, idx) => {
                       const tierTheme = getThemeConfig(tier.themeId);
-                      const cardLight = tierTheme.isLightCard;
-                      const cardFlat = tierTheme.isFlatPoster;
+                      const tierStageMeta = getThemeModalStageMeta(tierTheme.id);
                       const displayPrizes = tier.prizes.filter(
                         (p) => p.iconKey !== 'retry' && !p.label.includes('再轉')
                       );
+                      const heroPrize =
+                        displayPrizes.find((p) => p.isJackpot && p.isAvailable) ??
+                        displayPrizes.find((p) => p.isAvailable) ??
+                        displayPrizes[0] ??
+                        tier.prizes[0];
+
                       return (
                         <button
                           key={tier.id}
                           type="button"
                           onClick={() => handleSelectTier(tier.id)}
-                          className={`relative group w-full h-full text-left ${
-                            tierTheme.id === 'classic'
-                              ? 'RS-metal-panel rounded-lg border'
-                              : 'rounded-2xl border backdrop-blur-xl'
-                          } p-3.5 sm:p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all sm:hover:-translate-y-1.5 cursor-pointer min-w-0 overflow-hidden`}
-                          style={
-                            tierTheme.id === 'classic'
-                              ? {
-                                  background: tierTheme.panel.bgGradient,
-                                  borderColor: tierTheme.panel.borderColor,
-                                }
-                              : {
-                                  background: cardLight
-                                    ? 'rgba(255, 253, 250, 0.88)'
-                                    : cardFlat
-                                      ? 'rgba(74, 14, 19, 0.86)'
-                                      : tierTheme.panel.bgGradient,
-                                  borderColor: cardLight
-                                    ? 'rgba(255, 255, 255, 0.95)'
-                                    : tierTheme.panel.borderColor,
-                                  boxShadow: cardLight
-                                    ? `0 6px 0 ${tierTheme.panel.borderColor}, 0 22px 48px -10px rgba(0,0,0,0.22), inset 0 1.5px 0 #ffffff`
-                                    : `0 6px 0 rgba(0,0,0,0.45), 0 24px 50px -10px rgba(0,0,0,0.55), inset 0 1.5px 0 rgba(255,255,255,0.28)`,
-                                }
-                          }
+                          className="relative group w-full h-full text-left rounded-2xl p-[2px] flex flex-col items-stretch justify-start transition-all duration-200 sm:hover:-translate-y-1.5 cursor-pointer min-w-0 overflow-hidden"
+                          style={{
+                            background: tierStageMeta.rimGradient,
+                            boxShadow:
+                              '0 22px 48px -10px rgba(0,0,0,0.52), 0 6px 18px rgba(0,0,0,0.25)',
+                          }}
                         >
-                          {tierTheme.id !== 'classic' && !cardFlat && (
-                            <ThemePanelCorners
-                              styleType={tierTheme.panel.cornerStyle}
-                              color={
-                                cardLight
-                                  ? tierTheme.accent.main
-                                  : tierTheme.panel.cornerColor
-                              }
-                              size="sm"
-                            />
-                          )}
-
-                          {/* Slot 0: Fixed-Height Tier Badge Header (28px) */}
-                          <div className="h-7 flex items-center justify-between gap-2 mb-3 shrink-0">
-                            <span
-                              className="font-tech text-[11px] font-bold tracking-widest whitespace-nowrap"
-                              style={{ color: tierTheme.panel.cardTextMuted }}
-                            >
-                              {`TIER 0${idx + 1}`}
-                            </span>
-                            <span
-                              className={`${
-                                tierTheme.button.pillRadius ? 'rounded-full' : 'rounded-[3px] -skew-x-3'
-                              } px-2.5 py-0.5 text-[11px] lg:text-xs font-black shadow-sm whitespace-nowrap`}
-                              style={{
-                                background: tierTheme.button.gradient,
-                                color: tierTheme.button.textColor,
-                              }}
-                            >
-                              <MixedMotorsportText text={tier.tierLabel || `級距 ${idx + 1}`} />
-                            </span>
-                          </div>
-
-                          {/* Slot 1: Single-Line Fixed-Height Title Block — Top-Left Aligned */}
-                          <div className="h-7 w-full flex items-center justify-start text-left overflow-hidden mb-1.5 shrink-0">
-                            <h3
-                              title={tier.name}
-                              className={`w-full truncate pr-1 text-[15px] lg:text-[18px] font-black tracking-tight ${
-                                tierTheme.id === 'classic' ? '-skew-x-3 text-white' : ''
-                              } transition leading-7`}
-                              style={
-                                tierTheme.id !== 'classic'
-                                  ? { color: tierTheme.panel.cardTextPrimary }
-                                  : undefined
-                              }
-                            >
-                              <MixedMotorsportText text={tier.name} />
-                            </h3>
-                          </div>
-
-                          {/* Slot 2: Fixed-Height Description Block — Top-Left Aligned */}
-                          <div className="min-h-[20px] md:h-[38px] flex items-start justify-start text-left overflow-hidden mb-2.5 md:mb-3.5 shrink-0">
-                            <p
-                              className="text-xs leading-[18px] line-clamp-2 [overflow-wrap:anywhere]"
-                              style={{ color: tierTheme.panel.cardTextMuted }}
-                            >
-                              {tier.subtitle || ''}
-                            </p>
-                          </div>
-
-                          {/* Slot 3: Uniform Expandable Rewards Block — Top-Left Aligned */}
                           <div
-                            className={`flex-1 min-h-0 md:min-h-[96px] w-full pt-2.5 md:pt-3 pb-3 md:pb-4 border-t flex flex-col items-start justify-start text-left ${
-                              cardLight ? 'border-black/10' : 'border-white/10'
-                            }`}
-                          >
-                            <div
-                              className="font-tech text-[10px] tracking-wider mb-2 shrink-0"
-                              style={{ color: tierTheme.panel.cardTextMuted }}
-                            >
-                              FEATURED REWARDS
-                            </div>
-                            <div className="w-full flex flex-wrap content-start items-start justify-start gap-1.5">
-                              {displayPrizes.map((p) => {
-                                const lightChip = isLightHex(p.color);
-                                const soldOut = !p.isAvailable;
-                                return (
-                                  <span
-                                    key={p.id}
-                                    className={`max-w-full inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold ${
-                                      soldOut
-                                        ? cardLight
-                                          ? 'bg-black/[0.04] border-black/10 text-black/40'
-                                          : 'bg-black/30 border-white/[0.06] text-[#787670]'
-                                        : cardLight
-                                          ? 'bg-white border-black/12 text-zinc-800 shadow-2xs'
-                                          : 'bg-black/45 border-white/15 text-[#f2efe9]'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`w-3.5 h-3.5 rounded-[3px] flex items-center justify-center shrink-0 ${
-                                        soldOut ? 'opacity-40 grayscale' : ''
-                                      }`}
-                                      style={{
-                                        backgroundColor: lightChip
-                                          ? tierTheme.accent.main
-                                          : p.color,
-                                      }}
-                                    >
-                                      <PrizeIcon
-                                        iconKey={p.iconKey}
-                                        size={10}
-                                        color="#ffffff"
-                                      />
-                                    </span>
-                                    <span
-                                      className={`truncate max-w-[135px] ${
-                                        soldOut ? 'line-through' : ''
-                                      }`}
-                                    >
-                                      {p.label}
-                                    </span>
-                                    {soldOut && (
-                                      <span className="rounded bg-red-500/15 border border-red-500/35 px-1 py-0.2 text-[9px] font-black text-red-500 shrink-0 whitespace-nowrap">
-                                        已完售
-                                      </span>
-                                    )}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {/* Slot 4: Aligned Bottom Action Footer */}
-                          <div
-                            className={`w-full pt-3 border-t flex items-center justify-between text-xs font-black transition shrink-0 ${
-                              cardLight ? 'border-black/10' : 'border-white/10'
-                            }`}
+                            className="w-full h-full rounded-[14px] flex flex-col items-stretch justify-start overflow-hidden"
                             style={{
-                              color: cardLight
-                                ? tierTheme.accent.main
-                                : tierTheme.accent.badgeText,
+                              background: `linear-gradient(180deg, ${tierStageMeta.floorBlendHex} 0%, ${tierStageMeta.floorEndHex} 100%)`,
                             }}
                           >
-                            <span className="whitespace-nowrap">
-                              {!tier.canDraw
-                                ? tier.haltReason === 'NORMAL_DEPLETED'
-                                  ? '一般獎已抽完 · 待補貨'
-                                  : '本級距獎項已全數抽完'
-                                : '進入此級距轉盤'}
-                            </span>
-                            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform shrink-0" />
+                            {/* Slot 0: Fixed-Height 3D Studio Stage Showcase Banner (116px / 128px) */}
+                            <div className="relative h-[116px] sm:h-[128px] w-full overflow-hidden shrink-0 select-none">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={tierStageMeta.artUrl}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full h-full object-cover object-center scale-[1.03] group-hover:scale-[1.07] transition-transform duration-500"
+                              />
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-x-0 top-0 h-12"
+                                style={{
+                                  background:
+                                    'linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 100%)',
+                                }}
+                              />
+
+                              {/* Floating Tier Badges */}
+                              <div className="absolute top-2.5 inset-x-3 flex items-center justify-between gap-2 z-10">
+                                <span className="rounded-full border border-white/25 bg-black/50 backdrop-blur-md px-2.5 py-0.5 font-tech text-[10px] font-bold tracking-widest text-white/90 whitespace-nowrap">
+                                  {`TIER 0${idx + 1}`}
+                                </span>
+                                <span
+                                  className={`${
+                                    tierTheme.button.pillRadius
+                                      ? 'rounded-full'
+                                      : 'rounded-md -skew-x-3'
+                                  } px-2.5 py-0.5 text-[11px] lg:text-xs font-black shadow-md whitespace-nowrap`}
+                                  style={{
+                                    background: tierTheme.button.gradient,
+                                    color: tierTheme.button.textColor,
+                                  }}
+                                >
+                                  <MixedMotorsportText
+                                    text={tier.tierLabel || `級距 ${idx + 1}`}
+                                  />
+                                </span>
+                              </div>
+
+                              {/* Hero 3D Prize Object Standing on Stage Podium */}
+                              {heroPrize && (
+                                <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={getPrize3DAssetUrl(heroPrize.iconKey)}
+                                    alt=""
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="w-15 h-15 sm:w-[68px] sm:h-[68px] object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] group-hover:scale-105 transition-transform duration-300"
+                                  />
+                                  <span
+                                    aria-hidden="true"
+                                    className="-mt-1.5 w-11 h-2 rounded-full bg-black/60 blur-[3px]"
+                                  />
+                                </div>
+                              )}
+
+                              {/* Seamless Floor Melt into Card Body */}
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-x-0 bottom-0 h-10"
+                                style={{
+                                  background: `linear-gradient(180deg, rgba(0,0,0,0) 0%, ${tierStageMeta.floorBlendHex} 96%)`,
+                                }}
+                              />
+                            </div>
+
+                            {/* Lower Aligned Content Slots */}
+                            <div className="flex-1 flex flex-col items-stretch justify-start px-3.5 sm:px-4 lg:px-5 pt-1 pb-3.5 sm:pb-4">
+                              {/* Slot 1: Single-Line Fixed-Height Title Block — Top-Left Aligned */}
+                              <div className="h-7 w-full flex items-center justify-start text-left overflow-hidden mb-1 shrink-0">
+                                <h3
+                                  title={tier.name}
+                                  className={`w-full truncate pr-1 text-[15px] lg:text-[18px] font-black tracking-tight text-white ${
+                                    tierTheme.id === 'classic' ? '-skew-x-3' : ''
+                                  } leading-7`}
+                                >
+                                  <MixedMotorsportText text={tier.name} />
+                                </h3>
+                              </div>
+
+                              {/* Slot 2: Fixed-Height Description Block — Top-Left Aligned */}
+                              <div className="min-h-[20px] md:h-[38px] flex items-start justify-start text-left overflow-hidden mb-2.5 md:mb-3 shrink-0">
+                                <p className="text-xs leading-[18px] text-white/72 line-clamp-2 [overflow-wrap:anywhere]">
+                                  {tier.subtitle || ''}
+                                </p>
+                              </div>
+
+                              {/* Slot 3: Uniform Expandable Rewards Block — Top-Left Aligned */}
+                              <div className="flex-1 min-h-0 md:min-h-[96px] w-full pt-2.5 md:pt-3 pb-3 md:pb-4 border-t border-white/14 flex flex-col items-start justify-start text-left">
+                                <div className="font-tech text-[10px] tracking-wider text-white/55 mb-2 shrink-0">
+                                  FEATURED REWARDS
+                                </div>
+                                <div className="w-full flex flex-wrap content-start items-start justify-start gap-1.5">
+                                  {displayPrizes.map((p) => {
+                                    const soldOut = !p.isAvailable;
+                                    return (
+                                      <span
+                                        key={p.id}
+                                        className={`max-w-full inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                                          soldOut
+                                            ? 'bg-black/30 border-white/[0.06] text-white/38'
+                                            : 'bg-white/[0.09] border-white/18 text-white shadow-2xs backdrop-blur-xs'
+                                        }`}
+                                      >
+                                        <span
+                                          className={`w-4.5 h-4.5 flex items-center justify-center shrink-0 ${
+                                            soldOut ? 'opacity-40 grayscale' : ''
+                                          }`}
+                                        >
+                                          <PrizeIcon
+                                            iconKey={p.iconKey}
+                                            size={18}
+                                            className="drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)]"
+                                          />
+                                        </span>
+                                        <span
+                                          className={`truncate max-w-[135px] ${
+                                            soldOut ? 'line-through' : ''
+                                          }`}
+                                        >
+                                          {p.label}
+                                        </span>
+                                        {soldOut && (
+                                          <span className="rounded bg-red-500/20 border border-red-400/40 px-1 py-0.2 text-[9px] font-black text-red-300 shrink-0 whitespace-nowrap">
+                                            已完售
+                                          </span>
+                                        )}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* Slot 4: Aligned Bottom Action Footer */}
+                              <div
+                                className="w-full pt-3 border-t border-white/14 flex items-center justify-between text-xs font-black transition shrink-0"
+                                style={{
+                                  color:
+                                    tierTheme.id === 'winter-alpine'
+                                      ? '#e6be74'
+                                      : tierTheme.id === 'cyber-neon'
+                                        ? '#00f5d4'
+                                        : tierTheme.id === 'classic'
+                                          ? '#ff5964'
+                                          : '#fde047',
+                                }}
+                              >
+                                <span className="whitespace-nowrap">
+                                  {!tier.canDraw
+                                    ? tier.haltReason === 'NORMAL_DEPLETED'
+                                      ? '一般獎已抽完 · 待補貨'
+                                      : '本級距獎項已全數抽完'
+                                    : '進入此級距轉盤'}
+                                </span>
+                                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform shrink-0" />
+                              </div>
+                            </div>
                           </div>
                         </button>
                       );
@@ -1532,13 +1550,29 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               >
               {/* Theme-Tailored Campaign Title Header */}
               {activeTheme.id === 'lunar-gold' ? (
-                /* Pin 220676450479228532 Style: Wavy Coral-Red Cloud Plaque + Thick Cream Border + 3D Outlined Title + Overlapping Gold Pill */
+                /* 3D Porcelain-Cloud & Lantern Plaque + Thick Cream Rim + 3D Outlined Title + Overlapping Gold Pill */
                 <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-2 sm:px-4 pt-1 sm:pt-2 pb-2 sm:pb-3 flex flex-col items-center text-center shrink-0">
-                  <div className="relative w-full rounded-[22px] sm:rounded-[28px] border-[3px] sm:border-[4px] border-[#fff6e5] bg-gradient-to-b from-[#f04432] to-[#cc2316] px-3.5 sm:px-5 pt-2 sm:pt-3 pb-4 sm:pb-5 shadow-[0_10px_24px_rgba(185,28,28,0.28)]">
-                    <h1 className="RS-lunar-3d-title font-serif-tc RS-kiosk-title text-lg sm:text-[30px] font-black tracking-wider leading-tight text-balance [overflow-wrap:anywhere]">
+                  <div className="relative w-full rounded-[22px] sm:rounded-[28px] border-[3px] sm:border-[4px] border-[#fff6e5] bg-[#b81f14] px-3.5 sm:px-5 pt-2.5 sm:pt-3.5 pb-4 sm:pb-5 shadow-[0_12px_28px_rgba(145,20,14,0.32)]">
+                    <div className="pointer-events-none absolute inset-0 rounded-[18px] sm:rounded-[24px] overflow-hidden">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={activeStageMeta.artUrl}
+                        alt=""
+                        decoding="async"
+                        className="w-full h-full object-cover object-[50%_26%] scale-[1.06]"
+                      />
+                      <div
+                        className="absolute inset-0"
+                        style={{
+                          background:
+                            'linear-gradient(180deg, rgba(168,24,16,0.48) 0%, rgba(128,16,10,0.64) 100%)',
+                        }}
+                      />
+                    </div>
+                    <h1 className="relative z-10 RS-lunar-3d-title font-serif-tc RS-kiosk-title text-lg sm:text-[30px] font-black tracking-wider leading-tight text-balance [overflow-wrap:anywhere]">
                       <MixedMotorsportText text={currentCampaign.name} />
                     </h1>
-                    <div className="absolute -bottom-3 sm:-bottom-3.5 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#fff8dc] bg-gradient-to-b from-[#ffe285] to-[#efa019] px-3 sm:px-4 py-0.5 text-[11px] sm:text-xs font-black text-[#7c1108] shadow whitespace-nowrap">
+                    <div className="absolute -bottom-3 sm:-bottom-3.5 left-1/2 -translate-x-1/2 z-20 rounded-full border-2 border-[#fff8dc] bg-gradient-to-b from-[#ffe285] to-[#efa019] px-3 sm:px-4 py-0.5 text-[11px] sm:text-xs font-black text-[#7c1108] shadow whitespace-nowrap">
                       {currentCampaign.tierLabel
                         ? `${currentCampaign.tierLabel} · ${activeTheme.copy.ribbonSuffix}`
                         : activeTheme.copy.ribbonSuffix}
@@ -1853,76 +1887,109 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         themeId={activeTheme.id}
       />
 
-      {/* Counter Local Recent Spins Lookup Modal (#5) — 100% Theme-Adaptive */}
+      {/* Counter Local Recent Spins Lookup Modal (#5) — 3D Stage Diorama Header + 3D Prize Objects */}
       {showRecentHistory && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="本機近期開獎回看"
-          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/82 backdrop-blur-md"
           onClick={() => setShowRecentHistory(false)}
         >
-          {activeTheme.id === 'classic' ? (
+          <div
+            className="relative w-full max-w-md rounded-2xl p-[2px] overflow-hidden animate-fadeIn"
+            style={{
+              background: activeStageMeta.rimGradient,
+              boxShadow: `0 32px 80px rgba(0,0,0,0.82), 0 0 40px ${
+                activeTheme.accent.glow || 'rgba(0,0,0,0.3)'
+              }`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div
-              className="RS-metal-panel w-full max-w-md rounded-xl border border-[#3c3b36] p-5 sm:p-6"
-              onClick={(e) => e.stopPropagation()}
+              className="relative rounded-[14px] overflow-hidden"
+              style={{
+                background: `linear-gradient(180deg, ${activeStageMeta.floorBlendHex} 0%, ${activeStageMeta.floorEndHex} 100%)`,
+              }}
             >
-              <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <History className="w-4 h-4 text-[#e6b43c] shrink-0" />
-                  <h3 className="text-base font-black text-[#f2efe9] whitespace-nowrap">
-                    本機近期開獎回看
-                  </h3>
+              {/* Panoramic 3D Studio Header Banner */}
+              <div className="relative h-24 sm:h-28 w-full overflow-hidden select-none">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeStageMeta.artUrl}
+                  alt=""
+                  decoding="async"
+                  className="w-full h-full object-cover object-[50%_36%] scale-[1.02]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `linear-gradient(180deg, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.22) 45%, ${activeStageMeta.floorBlendHex} 98%)`,
+                  }}
+                />
+                <div className="absolute inset-x-4 sm:inset-x-5 bottom-2.5 flex items-center justify-between gap-2 z-10">
+                  <div className="flex items-center gap-2">
+                    <History className="w-4 h-4 text-[#fde047] shrink-0" />
+                    <h3 className="text-base sm:text-lg font-black text-white drop-shadow whitespace-nowrap">
+                      本機近期開獎回看
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRecentHistory(false)}
+                    aria-label="關閉"
+                    className="w-7 h-7 rounded-full border border-white/20 bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowRecentHistory(false)}
-                  className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
-              {recentLocalWins.length === 0 ? (
-                <div className="py-10 text-center text-xs text-[#9c9a92]">
-                  此平板目前尚無近期開獎紀錄
-                </div>
-              ) : (
-                <div className="space-y-2.5 max-h-[60dvh] overflow-y-auto pr-0.5">
-                  {recentLocalWins.map((item, idx) => {
-                    const lightSwatch = isLightHex(item.prizeColor);
-                    return (
+              <div className="px-4 sm:px-5 pt-1 pb-4 sm:pb-5">
+                {recentLocalWins.length === 0 ? (
+                  <div className="rounded-xl border border-white/14 bg-black/28 py-10 text-center text-xs font-bold text-white/65">
+                    此平板目前尚無近期開獎紀錄
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 max-h-[56dvh] overflow-y-auto pr-0.5">
+                    {recentLocalWins.map((item, idx) => (
                       <div
                         key={item.id}
-                        className={`rounded-lg border p-3 flex items-center gap-3 ${
+                        className={`rounded-xl border p-3 flex items-center gap-3 transition ${
                           idx === 0
-                            ? 'border-[#e6b43c]/50 bg-[#1a1710]'
-                            : 'border-white/10 bg-black/45'
+                            ? 'border-[#f5b841]/60 bg-white/[0.11] shadow-[0_8px_20px_rgba(0,0,0,0.28)]'
+                            : 'border-white/12 bg-black/32'
                         }`}
                       >
-                        <span
-                          className="w-10 h-10 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow"
-                          style={{ backgroundColor: item.prizeColor }}
-                        >
-                          <PrizeIcon
-                            iconKey={item.prizeIconKey}
-                            size={20}
-                            color={lightSwatch ? '#111110' : '#ffffff'}
+                        <span className="w-12 h-12 rounded-xl border border-white/18 bg-black/35 flex items-center justify-center shrink-0 shadow-inner">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={getPrize3DAssetUrl(item.prizeIconKey)}
+                            alt=""
+                            decoding="async"
+                            className="w-9 h-9 object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.55)]"
                           />
                         </span>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             {idx === 0 && (
-                              <span className="rounded bg-[#e6b43c] px-1.5 py-0.5 font-tech text-[10px] font-bold text-black whitespace-nowrap">
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[10px] font-black whitespace-nowrap shadow-2xs"
+                                style={{
+                                  background: activeTheme.button.gradient,
+                                  color: activeTheme.button.textColor,
+                                }}
+                              >
                                 上一筆
                               </span>
                             )}
-                            <span className="text-xs font-black text-[#ffd88a] whitespace-nowrap">
+                            <span className="text-xs font-black text-[#fde68a] whitespace-nowrap">
                               {item.displayTitle}
                             </span>
                             {item.tierLabel && (
-                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-zinc-300 whitespace-nowrap">
+                              <span className="rounded-md bg-white/14 px-1.5 py-0.5 text-[10px] font-bold text-white/85 whitespace-nowrap">
                                 {item.tierLabel}
                               </span>
                             )}
@@ -1930,388 +1997,108 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           <div className="text-sm font-black text-white truncate mt-0.5">
                             {item.prizeLabel}
                           </div>
-                          <div className="text-xs text-[#9c9a92] truncate">
+                          <div className="text-xs text-white/70 truncate">
                             {item.prizeDescription}
                           </div>
-                          <div className="sm:hidden font-tech text-[10px] text-[#8f8d86] mt-0.5">
+                          <div className="sm:hidden font-tech text-[10px] text-white/55 mt-0.5">
                             {item.spinTimeFormatted}
                           </div>
                         </div>
 
-                        <div className="hidden sm:block font-tech text-[11px] text-[#8f8d86] shrink-0 whitespace-nowrap">
+                        <div className="hidden sm:block font-tech text-[11px] text-white/65 shrink-0 whitespace-nowrap">
                           {item.spinTimeFormatted}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-[#8f8d86]">
-                <span>僅顯示本機最近 5 筆結果供現場核對</span>
-                <button
-                  type="button"
-                  onClick={() => setShowRecentHistory(false)}
-                  className="rounded-md bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
-                >
-                  關閉
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div
-              className="relative w-full max-w-md rounded-2xl border-2 p-4 sm:p-5 overflow-hidden animate-fadeIn"
-              style={{
-                background: activeTheme.modal.cardSurface,
-                borderColor: activeTheme.panel.borderColor,
-                boxShadow: activeTheme.isFlatPoster
-                  ? '0 24px 60px rgba(0,0,0,0.55)'
-                  : `0 30px 75px rgba(0,0,0,0.7), 0 0 36px ${activeTheme.accent.glow}, inset 0 1.5px 0 rgba(255,255,255,0.35)`,
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {!activeTheme.isFlatPoster && (
-                <ThemePanelCorners
-                  styleType={activeTheme.panel.cornerStyle}
-                  color={activeTheme.panel.cornerColor}
-                  size="sm"
-                />
-              )}
-
-              <div className="relative flex items-center justify-between pb-3 mb-3 border-b border-white/20">
-                <div className="flex items-center gap-2">
-                  <History
-                    className="w-4 h-4 shrink-0"
-                    style={{
-                      color: activeTheme.isFlatPoster
-                        ? '#d6a85a'
-                        : activeTheme.id === 'cyber-neon'
-                          ? '#00f5d4'
-                          : '#fde047',
-                    }}
-                  />
-                  <h3
-                    className="text-base font-black whitespace-nowrap"
-                    style={{
-                      color: activeTheme.isFlatPoster ? '#ebe1cf' : '#ffffff',
-                    }}
-                  >
-                    本機近期開獎回看
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowRecentHistory(false)}
-                  aria-label="關閉"
-                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div
-                className="relative rounded-xl border p-2.5"
-                style={{
-                  background: activeTheme.panel.screenBg,
-                  borderColor: activeTheme.isLightCard
-                    ? 'rgba(0,0,0,0.1)'
-                    : activeTheme.isFlatPoster
-                      ? 'rgba(235,225,207,0.28)'
-                      : 'rgba(255,255,255,0.15)',
-                  boxShadow: activeTheme.isLightCard
-                    ? 'inset 0 3px 10px rgba(0,0,0,0.08)'
-                    : 'inset 0 4px 14px rgba(0,0,0,0.45)',
-                }}
-              >
-                {recentLocalWins.length === 0 ? (
-                  <div
-                    className="py-10 text-center text-xs font-bold"
-                    style={{ color: activeTheme.panel.cardTextMuted }}
-                  >
-                    此平板目前尚無近期開獎紀錄
-                  </div>
-                ) : (
-                  <div className="space-y-2 max-h-[56dvh] overflow-y-auto pr-0.5">
-                    {recentLocalWins.map((item, idx) => {
-                      const lightSwatch = isLightHex(item.prizeColor);
-                      const swatchBg =
-                        activeTheme.isLightCard && lightSwatch
-                          ? activeTheme.accent.main
-                          : item.prizeColor;
-                      const swatchIconColor =
-                        activeTheme.isLightCard && lightSwatch
-                          ? '#ffffff'
-                          : lightSwatch
-                            ? '#111110'
-                            : '#ffffff';
-                      return (
-                        <div
-                          key={item.id}
-                          className="rounded-xl border p-3 flex items-center gap-3 transition"
-                          style={
-                            activeTheme.isLightCard
-                              ? idx === 0
-                                ? {
-                                    background: '#ffffff',
-                                    borderColor: activeTheme.accent.main,
-                                    borderWidth: '1.5px',
-                                    boxShadow: '0 4px 14px rgba(0,0,0,0.07)',
-                                  }
-                                : {
-                                    background: 'rgba(255, 255, 255, 0.78)',
-                                    borderColor: 'rgba(0, 0, 0, 0.09)',
-                                  }
-                              : activeTheme.isFlatPoster
-                                ? idx === 0
-                                  ? {
-                                      background: '#3d0b0f',
-                                      borderColor: '#d6a85a',
-                                    }
-                                  : {
-                                      background: 'rgba(74, 14, 19, 0.85)',
-                                      borderColor: 'rgba(235, 225, 207, 0.2)',
-                                    }
-                                : idx === 0
-                                  ? {
-                                      background: 'rgba(255, 255, 255, 0.08)',
-                                      borderColor: activeTheme.panel.borderColor,
-                                    }
-                                  : {
-                                      background: 'rgba(0, 0, 0, 0.35)',
-                                      borderColor: 'rgba(255, 255, 255, 0.1)',
-                                    }
-                          }
-                        >
-                          <span
-                            className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 shadow-sm ${
-                              activeTheme.isLightCard
-                                ? 'border-black/12'
-                                : 'border-white/20'
-                            }`}
-                            style={{ backgroundColor: swatchBg }}
-                          >
-                            <PrizeIcon
-                              iconKey={item.prizeIconKey}
-                              size={20}
-                              color={swatchIconColor}
-                            />
-                          </span>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {idx === 0 && (
-                                <span
-                                  className="rounded-full px-2 py-0.5 text-[10px] font-black whitespace-nowrap shadow-2xs"
-                                  style={{
-                                    background: activeTheme.button.gradient,
-                                    color: activeTheme.button.textColor,
-                                  }}
-                                >
-                                  上一筆
-                                </span>
-                              )}
-                              <span
-                                className="text-xs font-black whitespace-nowrap"
-                                style={{
-                                  color: activeTheme.isLightCard
-                                    ? activeTheme.accent.main
-                                    : activeTheme.isFlatPoster
-                                      ? '#d6a85a'
-                                      : activeTheme.accent.badgeText,
-                                }}
-                              >
-                                {item.displayTitle}
-                              </span>
-                              {item.tierLabel && (
-                                <span
-                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap ${
-                                    activeTheme.isLightCard
-                                      ? 'bg-black/[0.06] text-black/70'
-                                      : 'bg-white/12 text-white/85'
-                                  }`}
-                                >
-                                  {item.tierLabel}
-                                </span>
-                              )}
-                            </div>
-                            <div
-                              className="text-sm font-black truncate mt-0.5"
-                              style={{ color: activeTheme.panel.cardTextPrimary }}
-                            >
-                              {item.prizeLabel}
-                            </div>
-                            <div
-                              className="text-xs truncate"
-                              style={{ color: activeTheme.panel.cardTextMuted }}
-                            >
-                              {item.prizeDescription}
-                            </div>
-                            <div
-                              className="sm:hidden font-tech text-[10px] mt-0.5"
-                              style={{ color: activeTheme.panel.cardTextMuted }}
-                            >
-                              {item.spinTimeFormatted}
-                            </div>
-                          </div>
-
-                          <div
-                            className="hidden sm:block font-tech text-[11px] shrink-0 whitespace-nowrap"
-                            style={{ color: activeTheme.panel.cardTextMuted }}
-                          >
-                            {item.spinTimeFormatted}
-                          </div>
-                        </div>
-                      );
-                    })}
+                    ))}
                   </div>
                 )}
-              </div>
 
-              <div className="relative mt-3.5 pt-3 border-t border-white/20 flex items-center justify-between gap-3 text-[11px]">
-                <span
-                  className="font-medium"
-                  style={{
-                    color: activeTheme.isFlatPoster
-                      ? 'rgba(235, 225, 207, 0.85)'
-                      : 'rgba(255, 255, 255, 0.88)',
-                  }}
-                >
-                  僅顯示本機最近 5 筆結果供現場核對
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowRecentHistory(false)}
-                  className={`${
-                    activeTheme.button.pillRadius ? 'rounded-full px-4' : 'rounded-lg px-3.5'
-                  } py-1.5 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-md hover:brightness-105`}
-                  style={{
-                    background: activeTheme.button.gradient,
-                    color: activeTheme.button.textColor,
-                  }}
-                >
-                  關閉
-                </button>
+                <div className="mt-3.5 pt-3 border-t border-white/15 flex items-center justify-between gap-3 text-[11px] text-white/75">
+                  <span className="font-medium">
+                    僅顯示本機最近 5 筆結果供現場核對
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRecentHistory(false)}
+                    className={`${
+                      activeTheme.button.pillRadius
+                        ? 'rounded-full px-4'
+                        : 'rounded-lg px-3.5'
+                    } py-1.5 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-md hover:brightness-105`}
+                    style={{
+                      background: activeTheme.button.gradient,
+                      color: activeTheme.button.textColor,
+                    }}
+                  >
+                    關閉
+                  </button>
+                </div>
               </div>
             </div>
-          )}
+          </div>
         </div>
       )}
 
-      {/* One-Time Store Counter Tablet Authorization Modal (#1) — 100% Theme-Adaptive */}
+      {/* One-Time Store Counter Tablet Authorization Modal (#1) — 3D Stage Diorama Header */}
       {showDeviceAuthModal && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="店員授權此櫃檯平板"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/82 backdrop-blur-md"
           onClick={() => setShowDeviceAuthModal(false)}
         >
-          {activeTheme.id === 'classic' ? (
+          <div
+            className="relative w-full max-w-sm rounded-2xl p-[2px] overflow-hidden animate-fadeIn"
+            style={{
+              background: activeStageMeta.rimGradient,
+              boxShadow: `0 32px 80px rgba(0,0,0,0.82), 0 0 40px ${
+                activeTheme.accent.glow || 'rgba(0,0,0,0.3)'
+              }`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div
-              className="RS-metal-panel w-full max-w-sm rounded-xl border border-[#3c3b36] p-6"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <h3 className="text-base font-black text-[#f2efe9] whitespace-nowrap">
-                    店員授權此櫃檯平板
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowDeviceAuthModal(false)}
-                  className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <p className="text-xs text-[#a3a097] leading-relaxed mb-4">
-                首次於此平板開啟時，請由門市人員輸入管理密碼完成綁定。授權成功後一年內客人可直接點擊抽獎，無須重複輸入。
-              </p>
-
-              <form onSubmit={handleAuthorizeDevice} className="space-y-3.5">
-                <input
-                  type="password"
-                  autoFocus
-                  value={devicePassword}
-                  onChange={(e) => setDevicePassword(e.target.value)}
-                  placeholder="輸入管理員密碼"
-                  className="h-11 w-full rounded-lg border border-[#343330] bg-black/60 px-3.5 text-center text-base tracking-[0.25em] text-white focus:border-[#e60012] focus:outline-none"
-                />
-
-                {deviceAuthError && (
-                  <p className="text-xs font-bold text-red-400 text-center">
-                    {deviceAuthError}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={deviceAuthBusy || !devicePassword}
-                  className="h-11 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#e60012] hover:bg-[#ff1a2b] disabled:opacity-40 text-sm font-bold text-white transition cursor-pointer whitespace-nowrap"
-                >
-                  {deviceAuthBusy && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-                  <span>確認授權本機</span>
-                </button>
-              </form>
-            </div>
-          ) : (
-            <div
-              className="relative w-full max-w-sm rounded-2xl border-2 p-5 overflow-hidden animate-fadeIn"
+              className="relative rounded-[14px] overflow-hidden"
               style={{
-                background: activeTheme.modal.cardSurface,
-                borderColor: activeTheme.panel.borderColor,
-                boxShadow: activeTheme.isFlatPoster
-                  ? '0 24px 60px rgba(0,0,0,0.55)'
-                  : `0 30px 75px rgba(0,0,0,0.7), 0 0 36px ${activeTheme.accent.glow}, inset 0 1.5px 0 rgba(255,255,255,0.35)`,
+                background: `linear-gradient(180deg, ${activeStageMeta.floorBlendHex} 0%, ${activeStageMeta.floorEndHex} 100%)`,
               }}
-              onClick={(e) => e.stopPropagation()}
             >
-              {!activeTheme.isFlatPoster && (
-                <ThemePanelCorners
-                  styleType={activeTheme.panel.cornerStyle}
-                  color={activeTheme.panel.cornerColor}
-                  size="sm"
+              <div className="relative h-24 w-full overflow-hidden select-none">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeStageMeta.artUrl}
+                  alt=""
+                  decoding="async"
+                  className="w-full h-full object-cover object-[50%_36%] scale-[1.02]"
                 />
-              )}
-
-              <div className="relative flex items-center justify-between pb-3 mb-3.5 border-b border-white/20">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#fde047] shrink-0" />
-                  <h3
-                    className="text-base font-black whitespace-nowrap"
-                    style={{
-                      color: activeTheme.isFlatPoster ? '#ebe1cf' : '#ffffff',
-                    }}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `linear-gradient(180deg, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.22) 45%, ${activeStageMeta.floorBlendHex} 98%)`,
+                  }}
+                />
+                <div className="absolute inset-x-5 bottom-2.5 flex items-center justify-between gap-2 z-10">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#4ade80] shrink-0" />
+                    <h3 className="text-base font-black text-white drop-shadow whitespace-nowrap">
+                      店員授權此櫃檯平板
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeviceAuthModal(false)}
+                    aria-label="關閉"
+                    className="w-7 h-7 rounded-full border border-white/20 bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer"
                   >
-                    店員授權此櫃檯平板
-                  </h3>
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowDeviceAuthModal(false)}
-                  aria-label="關閉"
-                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
 
-              <div
-                className="relative rounded-xl border p-4"
-                style={{
-                  background: activeTheme.panel.screenBg,
-                  borderColor: activeTheme.isLightCard
-                    ? 'rgba(0,0,0,0.1)'
-                    : 'rgba(255,255,255,0.15)',
-                }}
-              >
-                <p
-                  className="text-xs leading-relaxed mb-3.5 font-medium"
-                  style={{ color: activeTheme.panel.cardTextMuted }}
-                >
+              <div className="px-5 pt-1 pb-5">
+                <p className="text-xs text-white/75 leading-relaxed mb-3.5 font-medium">
                   首次於此平板開啟時，請由門市人員輸入管理密碼完成綁定。授權成功後一年內客人可直接點擊抽獎，無須重複輸入。
                 </p>
 
@@ -2322,19 +2109,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     value={devicePassword}
                     onChange={(e) => setDevicePassword(e.target.value)}
                     placeholder="輸入管理員密碼"
-                    className={`h-11 w-full rounded-xl border px-3.5 text-center text-base tracking-[0.25em] focus:outline-none ${
-                      activeTheme.isLightCard
-                        ? 'border-black/15 bg-white text-zinc-900 placeholder:text-zinc-400'
-                        : 'border-white/20 bg-black/45 text-white placeholder:text-white/40'
-                    }`}
+                    className="h-11 w-full rounded-xl border border-white/22 bg-black/45 px-3.5 text-center text-base tracking-[0.25em] text-white placeholder:text-white/40 focus:border-white/55 focus:outline-none"
                   />
 
                   {deviceAuthError && (
-                    <p
-                      className={`text-xs font-bold text-center ${
-                        activeTheme.isLightCard ? 'text-red-600' : 'text-red-300'
-                      }`}
-                    >
+                    <p className="text-xs font-bold text-red-300 text-center">
                       {deviceAuthError}
                     </p>
                   )}
@@ -2350,140 +2129,103 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                       color: activeTheme.button.textColor,
                     }}
                   >
-                    {deviceAuthBusy && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                    {deviceAuthBusy && (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    )}
                     <span>確認授權本機</span>
                   </button>
                 </form>
               </div>
             </div>
-          )}
+          </div>
         </div>
       )}
 
-      {/* Campaign Rules Modal — 100% Theme-Adaptive */}
+      {/* Campaign Rules Modal — 3D Stage Diorama Header */}
       {showRules && currentCampaign && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="活動規則說明"
-          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/82 backdrop-blur-md"
           onClick={() => setShowRules(false)}
         >
-          {activeTheme.id === 'classic' ? (
+          <div
+            className="relative w-full max-w-md rounded-2xl p-[2px] overflow-hidden animate-fadeIn"
+            style={{
+              background: activeStageMeta.rimGradient,
+              boxShadow: `0 32px 80px rgba(0,0,0,0.82), 0 0 40px ${
+                activeTheme.accent.glow || 'rgba(0,0,0,0.3)'
+              }`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div
-              className="RS-metal-panel w-full max-w-md rounded-md border border-[#3c3b36] p-6"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-1.5 h-4"
-                    style={{
-                      background: `linear-gradient(180deg, ${activeTheme.accent.hi} 0%, ${activeTheme.accent.lo} 100%)`,
-                    }}
-                  />
-                  <h3 className="text-base font-black text-[#f2efe9]">活動規則說明</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowRules(false)}
-                  className="p-1 text-[#8f8d86] hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <p className="text-sm text-[#d4d0c8] whitespace-pre-line leading-relaxed">
-                {currentCampaign.rulesText}
-              </p>
-            </div>
-          ) : (
-            <div
-              className="relative w-full max-w-md rounded-2xl border-2 p-4 sm:p-5 overflow-hidden animate-fadeIn"
+              className="relative rounded-[14px] overflow-hidden"
               style={{
-                background: activeTheme.modal.cardSurface,
-                borderColor: activeTheme.panel.borderColor,
-                boxShadow: activeTheme.isFlatPoster
-                  ? '0 24px 60px rgba(0,0,0,0.55)'
-                  : `0 30px 75px rgba(0,0,0,0.7), 0 0 36px ${activeTheme.accent.glow}, inset 0 1.5px 0 rgba(255,255,255,0.35)`,
+                background: `linear-gradient(180deg, ${activeStageMeta.floorBlendHex} 0%, ${activeStageMeta.floorEndHex} 100%)`,
               }}
-              onClick={(e) => e.stopPropagation()}
             >
-              {!activeTheme.isFlatPoster && (
-                <ThemePanelCorners
-                  styleType={activeTheme.panel.cornerStyle}
-                  color={activeTheme.panel.cornerColor}
-                  size="sm"
+              <div className="relative h-24 sm:h-28 w-full overflow-hidden select-none">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeStageMeta.artUrl}
+                  alt=""
+                  decoding="async"
+                  className="w-full h-full object-cover object-[50%_36%] scale-[1.02]"
                 />
-              )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `linear-gradient(180deg, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.22) 45%, ${activeStageMeta.floorBlendHex} 98%)`,
+                  }}
+                />
+                <div className="absolute inset-x-4 sm:inset-x-5 bottom-2.5 flex items-center justify-between gap-2 z-10">
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-[#fde047] shrink-0" />
+                    <h3 className="text-base sm:text-lg font-black text-white drop-shadow whitespace-nowrap">
+                      活動規則說明
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRules(false)}
+                    aria-label="關閉"
+                    className="w-7 h-7 rounded-full border border-white/20 bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
-              <div className="relative flex items-center justify-between pb-3 mb-3 border-b border-white/20">
-                <div className="flex items-center gap-2">
-                  <FileText
-                    className="w-4 h-4 shrink-0"
+              <div className="px-4 sm:px-5 pt-1 pb-4 sm:pb-5">
+                <div className="rounded-xl border border-white/14 bg-black/32 p-4 max-h-[56dvh] overflow-y-auto shadow-inner">
+                  <p className="text-sm text-white/90 whitespace-pre-line leading-relaxed font-medium">
+                    {currentCampaign.rulesText}
+                  </p>
+                </div>
+
+                <div className="mt-3.5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowRules(false)}
+                    className={`${
+                      activeTheme.button.pillRadius
+                        ? 'rounded-full px-5'
+                        : 'rounded-lg px-4'
+                    } py-1.5 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-md hover:brightness-105`}
                     style={{
-                      color: activeTheme.isFlatPoster
-                        ? '#d6a85a'
-                        : activeTheme.id === 'cyber-neon'
-                          ? '#00f5d4'
-                          : '#fde047',
-                    }}
-                  />
-                  <h3
-                    className="text-base font-black whitespace-nowrap"
-                    style={{
-                      color: activeTheme.isFlatPoster ? '#ebe1cf' : '#ffffff',
+                      background: activeTheme.button.gradient,
+                      color: activeTheme.button.textColor,
                     }}
                   >
-                    活動規則說明
-                  </h3>
+                    我知道了
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowRules(false)}
-                  aria-label="關閉"
-                  className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div
-                className="relative rounded-xl border p-4 max-h-[58dvh] overflow-y-auto"
-                style={{
-                  background: activeTheme.panel.screenBg,
-                  borderColor: activeTheme.isLightCard
-                    ? 'rgba(0,0,0,0.1)'
-                    : 'rgba(255,255,255,0.15)',
-                  boxShadow: activeTheme.isLightCard
-                    ? 'inset 0 3px 10px rgba(0,0,0,0.08)'
-                    : 'inset 0 4px 14px rgba(0,0,0,0.45)',
-                }}
-              >
-                <p
-                  className="text-sm whitespace-pre-line leading-relaxed font-medium"
-                  style={{ color: activeTheme.panel.cardTextPrimary }}
-                >
-                  {currentCampaign.rulesText}
-                </p>
-              </div>
-
-              <div className="relative mt-3.5 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowRules(false)}
-                  className={`${
-                    activeTheme.button.pillRadius ? 'rounded-full px-5' : 'rounded-lg px-4'
-                  } py-1.5 text-xs font-black transition cursor-pointer whitespace-nowrap shadow-md hover:brightness-105`}
-                  style={{
-                    background: activeTheme.button.gradient,
-                    color: activeTheme.button.textColor,
-                  }}
-                >
-                  我知道了
-                </button>
               </div>
             </div>
-          )}
+          </div>
         </div>
       )}
     </div>

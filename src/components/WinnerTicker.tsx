@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Crown, Sparkles } from 'lucide-react';
 import { MixedMotorsportText } from './MixedMotorsportText';
 import { PrizeIcon } from './PrizeIcon';
-import { ThemePanelCorners } from './ThemePanelChrome';
 import { getThemeConfig } from '@/lib/themes';
 import type { PublicCampaignItem, PublicTickerItem, ThemeId } from '@/lib/types';
 
@@ -82,7 +81,7 @@ export function WinnerTicker({
       return (
         <div
           key={`${keyPrefix}-${item.id}-${idx}`}
-          className={`grid grid-cols-[62px_18px_minmax(0,1fr)_auto] sm:grid-cols-[46px_70px_20px_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-x-2 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs ${
+          className={`grid grid-cols-[62px_24px_minmax(0,1fr)_auto] sm:grid-cols-[46px_70px_26px_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-x-2 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs ${
             lightCard ? 'hover:bg-black/[0.03]' : 'hover:bg-white/[0.03]'
           }`}
         >
@@ -120,21 +119,19 @@ export function WinnerTicker({
             )}
           </span>
 
-          {/* Col 3: Fixed Prize Icon Swatch */}
+          {/* Col 3: 3D Studio Prize Thumbnail */}
           <span
-            className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded-[3px] border flex items-center justify-center shrink-0 ${
-              lightCard ? 'border-black/15' : 'border-white/20'
+            className={`w-6 h-6 sm:w-[26px] sm:h-[26px] rounded-md border flex items-center justify-center shrink-0 ${
+              lightCard
+                ? 'border-black/10 bg-black/[0.045] shadow-2xs'
+                : 'border-white/15 bg-white/[0.08] shadow-inner'
             }`}
-            style={{
-              backgroundColor:
-                item.prizeColor.toLowerCase() === '#f2efe9' ||
-                item.prizeColor.toLowerCase() === '#ffffff' ||
-                item.prizeColor.toLowerCase() === '#fff8e8'
-                  ? theme.accent.main
-                  : item.prizeColor,
-            }}
           >
-            <PrizeIcon iconKey={item.prizeIconKey} size={12} color="#ffffff" />
+            <PrizeIcon
+              iconKey={item.prizeIconKey}
+              size={20}
+              className="drop-shadow-[0_2px_3px_rgba(0,0,0,0.38)]"
+            />
           </span>
 
           {/* Col 4: Aligned Full Prize Description */}
@@ -175,7 +172,7 @@ export function WinnerTicker({
       return (
         <div
           key={`${keyPrefix}-prize-${p.id}-${idx}`}
-          className={`grid grid-cols-[46px_18px_minmax(0,1fr)_auto] sm:grid-cols-[54px_20px_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-x-2.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs transition-colors ${
+          className={`grid grid-cols-[46px_24px_minmax(0,1fr)_auto] sm:grid-cols-[54px_26px_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-x-2.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs transition-colors ${
             soldOut
               ? 'opacity-50'
               : p.isJackpot
@@ -215,22 +212,21 @@ export function WinnerTicker({
             </span>
           )}
 
-          {/* Col 2: Fixed Prize Icon Swatch */}
+          {/* Col 2: 3D Studio Prize Thumbnail */}
           <span
-            className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded-[3px] border flex items-center justify-center shrink-0 ${
-              soldOut ? 'grayscale' : ''
-            } ${lightCard ? 'border-black/15' : 'border-white/20'}`}
-            style={{
-              backgroundColor:
-                p.color.toLowerCase() === '#f2efe9' ||
-                p.color.toLowerCase() === '#ffffff' ||
-                p.color.toLowerCase() === '#fff8e8' ||
-                p.color.toLowerCase() === '#fff9eb'
-                  ? theme.accent.main
-                  : p.color,
-            }}
+            className={`w-6 h-6 sm:w-[26px] sm:h-[26px] rounded-md border flex items-center justify-center shrink-0 ${
+              soldOut ? 'grayscale opacity-50' : ''
+            } ${
+              lightCard
+                ? 'border-black/10 bg-black/[0.045] shadow-2xs'
+                : 'border-white/15 bg-white/[0.08] shadow-inner'
+            }`}
           >
-            <PrizeIcon iconKey={p.iconKey} size={12} color="#ffffff" />
+            <PrizeIcon
+              iconKey={p.iconKey}
+              size={20}
+              className="drop-shadow-[0_2px_3px_rgba(0,0,0,0.38)]"
+            />
           </span>
 
           {/* Col 3: Full Prize Description */}
@@ -309,14 +305,6 @@ export function WinnerTicker({
               }
         }
       >
-        {!isClassic && !flatPoster && (
-          <ThemePanelCorners
-            styleType={theme.panel.cornerStyle}
-            color={theme.panel.cornerColor}
-            size="sm"
-          />
-        )}
-
         {/* Header Bar */}
         <div
           className={`flex items-center justify-between px-3 py-1.5 mb-1.5 shrink-0 ${
