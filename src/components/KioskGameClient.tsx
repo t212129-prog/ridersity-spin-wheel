@@ -762,7 +762,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
       {/* Architectural / Themed Header Bar */}
       <header
-        className="w-full border-b h-14 sm:h-15 flex items-stretch justify-between shrink-0 z-30"
+        className="w-full border-b h-12 sm:h-15 flex items-stretch justify-between shrink-0 z-30"
         style={{
           background: activeTheme.stage.headerBg,
           borderColor: activeTheme.stage.headerBorder,
@@ -774,7 +774,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       >
         <div className="flex items-stretch min-w-0">
           <div
-            className="px-3.5 sm:px-5 flex items-center border-r shrink-0"
+            className="px-2.5 sm:px-5 flex items-center border-r shrink-0"
             style={{
               borderColor:
                 activeTheme.id === 'classic'
@@ -783,11 +783,17 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             }}
           >
             {activeTheme.id === 'lunar-gold' || activeTheme.id === 'valentine-rose' ? (
-              <span className="inline-flex items-center rounded-lg bg-black/35 border border-white/20 px-2.5 py-1 shadow-inner">
-                <RidersityLogo height={22} />
+              <span className="inline-flex items-center rounded-lg bg-black/35 border border-white/20 px-2 sm:px-2.5 py-0.5 sm:py-1 shadow-inner">
+                <RidersityLogo
+                  height={22}
+                  className="[&_img]:!h-[17px] sm:[&_img]:!h-[22px]"
+                />
               </span>
             ) : (
-              <RidersityLogo height={26} />
+              <RidersityLogo
+                height={26}
+                className="[&_img]:!h-[19px] sm:[&_img]:!h-[26px]"
+              />
             )}
           </div>
 
@@ -808,9 +814,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           </div>
 
           {previewSlug && (
-            <div className="flex items-center px-3">
-              <span className="rounded bg-gradient-to-b from-[#ff8800] to-[#d94800] text-white px-2.5 py-0.5 text-[11px] font-black tracking-wide shadow whitespace-nowrap">
-                預覽試轉 · 不扣庫存
+            <div className="flex items-center px-2 sm:px-3 min-w-0">
+              <span className="rounded bg-gradient-to-b from-[#ff8800] to-[#d94800] text-white px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-[11px] font-black tracking-wide shadow whitespace-nowrap">
+                <span className="sm:hidden">試轉模式</span>
+                <span className="hidden sm:inline">預覽試轉 · 不扣庫存</span>
               </span>
             </div>
           )}
@@ -829,7 +836,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               type="button"
               disabled={isSpinning || isRequesting}
               onClick={() => setShowTierLobby((v) => !v)}
-              className={`px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 sm:px-3.5 flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 showTierLobby
                   ? ''
                   : activeTheme.id === 'classic'
@@ -850,14 +857,15 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               }
             >
               <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-              <span className="whitespace-nowrap">滿額選單</span>
+              <span className="sm:hidden whitespace-nowrap">選單</span>
+              <span className="hidden sm:inline whitespace-nowrap">滿額選單</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setShowRecentHistory(true)}
-            className={`px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 sm:px-3.5 flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap ${
               activeTheme.id === 'classic'
                 ? 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
                 : 'hover:bg-white/15'
@@ -899,7 +907,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             <button
               type="button"
               onClick={() => setShowRules(true)}
-              className={`px-3 sm:px-3.5 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+              aria-label="活動規則"
+              className={`w-9 sm:w-auto sm:px-3.5 flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 activeTheme.id === 'classic'
                   ? 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
                   : 'hover:bg-white/15'
@@ -923,7 +932,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             type="button"
             onClick={toggleMute}
             aria-label={muted ? '開啟音效' : '關閉音效'}
-            className={`w-10 sm:w-12 flex items-center justify-center transition cursor-pointer ${
+            className={`w-9 sm:w-12 flex items-center justify-center transition cursor-pointer ${
               activeTheme.id === 'classic'
                 ? 'text-[#d4d0c8] hover:bg-white/[0.06] hover:text-white'
                 : 'hover:bg-white/15'
@@ -954,7 +963,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             target={ADMIN_MAIN_WINDOW_NAME}
             onClick={handleOpenOrFocusAdmin}
             aria-label="管理後台"
-            className={`w-10 sm:w-12 flex items-center justify-center transition ${
+            className={`w-9 sm:w-12 flex items-center justify-center transition ${
               activeTheme.id === 'classic'
                 ? 'text-[#7c7a72] hover:bg-white/[0.06] hover:text-[#f2efe9]'
                 : 'opacity-80 hover:opacity-100 hover:bg-white/15'
@@ -974,7 +983,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
       {hasMultiTiers && (
         <nav
           aria-label="滿額活動快速切換列"
-          className={`w-full border-b px-3 py-2 z-20 shrink-0 ${
+          className={`w-full border-b px-2 sm:px-3 py-1.5 sm:py-2 z-20 shrink-0 ${
             activeTheme.id === 'classic' ? '' : 'backdrop-blur-md'
           }`}
           style={{
@@ -997,7 +1006,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
           }}
         >
           <div className="max-w-2xl mx-auto overflow-x-auto">
-            <div className="w-fit min-w-full flex items-center justify-center gap-2.5 py-0.5">
+            <div className="w-fit min-w-full flex items-center justify-center gap-1.5 sm:gap-2.5 py-0.5">
               {kioskList.map((tier, idx) => {
                 const active = tier.id === currentCampaign?.id && !showTierLobby;
                 const tierTheme = getThemeConfig(tier.themeId);
@@ -1007,9 +1016,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     type="button"
                     disabled={isSpinning || isRequesting}
                     onClick={() => handleSelectTier(tier.id)}
-                    className={`relative flex-1 min-w-[105px] max-w-[210px] ${
+                    className={`relative flex-1 min-w-[88px] sm:min-w-[105px] max-w-[210px] ${
                       activeTheme.id === 'classic' ? 'rounded-[4px]' : 'rounded-xl'
-                    } px-3 py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap border`}
+                    } px-2.5 sm:px-3 py-1 sm:py-1.5 text-left transition-all cursor-pointer select-none whitespace-nowrap border`}
                     style={
                       active
                         ? {
@@ -1037,15 +1046,15 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                             }
                     }
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mecha italic font-bold text-[10px] tracking-widest opacity-80">
+                    <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                      <span className="font-mecha italic font-bold text-[9px] sm:text-[10px] tracking-widest opacity-80">
                         {`TIER 0${idx + 1}`}
                       </span>
                       {active && (
                         <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_6px_#fff]" />
                       )}
                     </div>
-                    <div className="text-xs sm:text-sm font-black tracking-wide truncate -skew-x-3">
+                    <div className="text-[11px] sm:text-sm font-black tracking-wide truncate -skew-x-3">
                       <MixedMotorsportText text={tier.tierLabel || tier.name} />
                     </div>
                   </button>
@@ -1131,11 +1140,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             </div>
           </main>
         ) : (
-          <main className="RS-kiosk-stage relative flex-1 flex flex-col items-center justify-between pb-6 sm:pb-8 min-w-0">
-            {/* SWITCHER MODE 2: Full-Stage Multi-Tier Entrance Lobby (Reveals Live 3D Studio Backdrop!) */}
+          <main className="RS-kiosk-stage relative flex-1 flex flex-col items-center justify-between pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:pb-8 min-w-0">
+            {/* SWITCHER MODE 2: Full-Stage Multi-Tier Entrance Lobby (Native single-scroll on mobile, overlay on lg+) */}
             {hasMultiTiers && showTierLobby && (
               <div
-                className="absolute inset-0 z-20 backdrop-blur-[4px] flex flex-col items-center p-4 sm:p-6 overflow-y-auto animate-fadeIn"
+                className="flex-1 w-full lg:absolute lg:inset-0 z-20 backdrop-blur-[4px] flex flex-col items-center p-3.5 sm:p-6 lg:overflow-y-auto animate-fadeIn"
                 style={{
                   background:
                     activeTheme.id === 'classic'
@@ -1146,10 +1155,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 }}
               >
                 <div className="relative z-10 w-full max-w-4xl mx-auto my-auto">
-                  <div className="relative flex flex-col items-center text-center pt-3 sm:pt-4 mb-7">
+                  <div className="relative flex flex-col items-center text-center pt-1.5 sm:pt-4 mb-4 sm:mb-7">
                     {activeTheme.copy.scriptKicker ? (
                       <span
-                        className="font-script -rotate-2 text-3xl sm:text-5xl mb-1"
+                        className="font-script -rotate-2 text-2xl sm:text-5xl mb-1"
                         style={{ color: activeTheme.stage.textPrimary }}
                       >
                         {activeTheme.copy.scriptKicker}
@@ -1157,7 +1166,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     ) : activeTheme.id === 'classic' ? (
                       <div
                         aria-hidden="true"
-                        className="RS-ghost-stroke pointer-events-none absolute -top-1 sm:-top-2 left-1/2 -translate-x-1/2 select-none font-mecha italic font-bold text-5xl sm:text-7xl leading-none tracking-widest whitespace-nowrap"
+                        className="RS-ghost-stroke pointer-events-none absolute -top-1 sm:-top-2 left-1/2 -translate-x-1/2 select-none font-mecha italic font-bold text-4xl sm:text-7xl leading-none tracking-widest whitespace-nowrap"
                       >
                         {activeTheme.copy.lobbyGhost}
                       </div>
@@ -1165,8 +1174,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
                     <div
                       className={`relative z-10 inline-flex items-center gap-2 ${
-                        activeTheme.button.pillRadius ? 'rounded-full px-4 py-1' : 'rounded-[3px] px-3 py-0.5 font-mecha italic'
-                      } font-bold text-xs tracking-[0.16em] shadow-sm mb-2.5`}
+                        activeTheme.button.pillRadius ? 'rounded-full px-3.5 sm:px-4 py-1' : 'rounded-[3px] px-2.5 sm:px-3 py-0.5 font-mecha italic'
+                      } font-bold text-[11px] sm:text-xs tracking-[0.14em] sm:tracking-[0.16em] shadow-sm mb-2`}
                       style={{
                         background: activeTheme.button.gradient,
                         color: activeTheme.button.textColor,
@@ -1175,7 +1184,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                       {activeTheme.copy.lobbyBadge}
                     </div>
                     <h2
-                      className={`relative z-10 text-2xl sm:text-4xl font-black tracking-wide px-2 ${
+                      className={`relative z-10 text-xl sm:text-4xl font-black tracking-wide px-2 ${
                         activeTheme.id === 'classic'
                           ? 'RS-silver-3d -skew-x-6'
                           : activeTheme.id === 'lunar-gold'
@@ -1191,7 +1200,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                       請選擇本次消費滿額轉盤
                     </h2>
                     <p
-                      className="relative z-10 text-xs sm:text-sm mt-2 font-medium"
+                      className="relative z-10 text-[11px] sm:text-sm mt-1.5 sm:mt-2 font-medium"
                       style={{ color: activeTheme.stage.textSecondary }}
                     >
                       點選對應滿額門檻進入抽獎，進入後亦可隨時由上方切換列快速切換
@@ -1199,7 +1208,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   </div>
 
                   <div
-                    className={`grid grid-cols-1 items-stretch gap-3.5 lg:gap-4 ${
+                    className={`grid grid-cols-1 items-stretch gap-3 sm:gap-3.5 lg:gap-4 ${
                       kioskList.length === 2
                         ? 'md:grid-cols-2 max-w-2xl mx-auto'
                         : 'md:grid-cols-3'
@@ -1221,7 +1230,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                             tierTheme.id === 'classic'
                               ? 'RS-metal-panel rounded-lg border'
                               : 'rounded-2xl border backdrop-blur-xl'
-                          } p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all hover:-translate-y-1.5 cursor-pointer min-w-0 overflow-hidden`}
+                          } p-3.5 sm:p-4 lg:p-5 flex flex-col items-stretch justify-start transition-all sm:hover:-translate-y-1.5 cursor-pointer min-w-0 overflow-hidden`}
                           style={
                             tierTheme.id === 'classic'
                               ? {
@@ -1294,7 +1303,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           </div>
 
                           {/* Slot 2: Fixed-Height Description Block — Top-Left Aligned */}
-                          <div className="h-[38px] flex items-start justify-start text-left overflow-hidden mb-3.5 shrink-0">
+                          <div className="min-h-[20px] md:h-[38px] flex items-start justify-start text-left overflow-hidden mb-2.5 md:mb-3.5 shrink-0">
                             <p
                               className="text-xs leading-[18px] line-clamp-2 [overflow-wrap:anywhere]"
                               style={{ color: tierTheme.panel.cardTextMuted }}
@@ -1305,7 +1314,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
                           {/* Slot 3: Uniform Expandable Rewards Block — Top-Left Aligned */}
                           <div
-                            className={`flex-1 min-h-[96px] w-full pt-3 pb-4 border-t flex flex-col items-start justify-start text-left ${
+                            className={`flex-1 min-h-0 md:min-h-[96px] w-full pt-2.5 md:pt-3 pb-3 md:pb-4 border-t flex flex-col items-start justify-start text-left ${
                               cardLight ? 'border-black/10' : 'border-white/10'
                             }`}
                           >
@@ -1392,17 +1401,17 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   </div>
 
                   {/* Post-Redemption Return Preference Toggle */}
-                  <div className="mt-6 flex items-center justify-center">
+                  <div className="mt-4 sm:mt-6 flex items-center justify-center pb-2">
                     <button
                       type="button"
                       role="switch"
                       aria-checked={returnToLobbyAfterWin}
                       onClick={() => handleToggleAutoReturn(!returnToLobbyAfterWin)}
-                      className={`inline-flex items-center gap-3 ${
+                      className={`max-w-full inline-flex items-center gap-2.5 sm:gap-3 ${
                         activeTheme.id === 'classic'
                           ? 'rounded-lg'
-                          : 'rounded-full backdrop-blur-md'
-                      } border px-4 py-2.5 text-xs font-bold transition cursor-pointer select-none ${
+                          : 'rounded-2xl sm:rounded-full backdrop-blur-md'
+                      } border px-3.5 sm:px-4 py-2 sm:py-2.5 text-[11px] sm:text-xs font-bold transition cursor-pointer select-none text-left ${
                         activeTheme.id === 'classic'
                           ? returnToLobbyAfterWin
                             ? 'bg-black/65 text-[#f2efe9]'
@@ -1451,7 +1460,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           }`}
                         />
                       </span>
-                      <span>
+                      <span className="sm:hidden">
+                        {returnToLobbyAfterWin
+                          ? '每次核銷後：自動回滿額選單'
+                          : '每次核銷後：停留於當前轉盤'}
+                      </span>
+                      <span className="hidden sm:inline">
                         {returnToLobbyAfterWin
                           ? '每次核銷後：自動回到此滿額級距選單'
                           : '每次核銷後：停留在當前轉盤，不自動回選單'}
@@ -1463,7 +1477,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             )}
 
             {/* PANE 1: Wheel Stage (Classic CNC Rotor vs 7 Upright Illustrated/Poster Wheels) */}
-            <div className="RS-kiosk-wheel-pane relative z-10 w-full flex flex-col items-center justify-center">
+            <div
+              className={`RS-kiosk-wheel-pane relative z-10 w-full flex-col items-center justify-center ${
+                hasMultiTiers && showTierLobby ? 'hidden lg:flex' : 'flex'
+              }`}
+            >
               <PartialArcWheel
                 prizes={currentCampaign.prizes}
                 spinning={isSpinning}
@@ -1479,12 +1497,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
             </div>
 
             {/* PANE 2: 3D Frosted-Glass & Beveled Architectural Console Dock (Themed) vs Classic Arcade Console */}
-            <div className="RS-kiosk-control-pane relative z-10 w-full flex-1 flex flex-col items-center justify-between min-w-0">
+            <div
+              className={`RS-kiosk-control-pane relative z-10 w-full flex-1 flex-col items-center justify-between min-w-0 ${
+                activeTheme.id === 'classic' ? '' : 'px-2.5 sm:px-4'
+              } ${hasMultiTiers && showTierLobby ? 'hidden lg:flex' : 'flex'}`}
+            >
               <div
                 className={
                   activeTheme.id === 'classic'
                     ? 'w-full flex-1 min-h-0 flex flex-col items-center justify-between'
-                    : 'w-full max-w-xl mx-auto flex-1 min-h-0 flex flex-col items-center justify-between rounded-[26px] border backdrop-blur-xl py-3.5 px-1 sm:px-2'
+                    : 'w-full max-w-xl mx-auto flex-1 min-h-0 flex flex-col items-center justify-between rounded-[20px] sm:rounded-[26px] border backdrop-blur-xl py-2.5 sm:py-3.5 px-1 sm:px-2'
                 }
                 style={
                   activeTheme.id === 'classic'
@@ -1507,48 +1529,48 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               {/* Theme-Tailored Campaign Title Header */}
               {activeTheme.id === 'lunar-gold' ? (
                 /* Pin 220676450479228532 Style: Wavy Coral-Red Cloud Plaque + Thick Cream Border + 3D Outlined Title + Overlapping Gold Pill */
-                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-3 sm:px-4 pt-2 pb-3 flex flex-col items-center text-center shrink-0">
-                  <div className="relative w-full rounded-[28px] border-[4px] border-[#fff6e5] bg-gradient-to-b from-[#f04432] to-[#cc2316] px-5 pt-3 pb-5 shadow-[0_10px_24px_rgba(185,28,28,0.28)]">
-                    <h1 className="RS-lunar-3d-title RS-kiosk-title text-xl sm:text-[30px] font-black tracking-wider leading-tight text-balance [overflow-wrap:anywhere]">
+                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-2 sm:px-4 pt-1 sm:pt-2 pb-2 sm:pb-3 flex flex-col items-center text-center shrink-0">
+                  <div className="relative w-full rounded-[22px] sm:rounded-[28px] border-[3px] sm:border-[4px] border-[#fff6e5] bg-gradient-to-b from-[#f04432] to-[#cc2316] px-3.5 sm:px-5 pt-2 sm:pt-3 pb-4 sm:pb-5 shadow-[0_10px_24px_rgba(185,28,28,0.28)]">
+                    <h1 className="RS-lunar-3d-title RS-kiosk-title text-lg sm:text-[30px] font-black tracking-wider leading-tight text-balance [overflow-wrap:anywhere]">
                       <MixedMotorsportText text={currentCampaign.name} />
                     </h1>
-                    <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#fff8dc] bg-gradient-to-b from-[#ffe285] to-[#efa019] px-4 py-0.5 text-xs font-black text-[#7c1108] shadow whitespace-nowrap">
+                    <div className="absolute -bottom-3 sm:-bottom-3.5 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#fff8dc] bg-gradient-to-b from-[#ffe285] to-[#efa019] px-3 sm:px-4 py-0.5 text-[11px] sm:text-xs font-black text-[#7c1108] shadow whitespace-nowrap">
                       {currentCampaign.tierLabel
                         ? `${currentCampaign.tierLabel} · ${activeTheme.copy.ribbonSuffix}`
                         : activeTheme.copy.ribbonSuffix}
                     </div>
                   </div>
                   {currentCampaign.subtitle && (
-                    <p className="text-xs font-bold text-[#8c1d11] mt-4 max-w-full [overflow-wrap:anywhere] line-clamp-2">
+                    <p className="text-[11px] sm:text-xs font-bold text-[#8c1d11] mt-3 sm:mt-4 max-w-full [overflow-wrap:anywhere] line-clamp-2">
                       {currentCampaign.subtitle}
                     </p>
                   )}
                 </div>
               ) : activeTheme.isFlatPoster ? (
                 /* Pin 461407924333959245 Style: Cursive "Merry Christmas" + Mustard Subtitle + Bold Flat Cream Headline */
-                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 pb-1 flex flex-col items-center text-center shrink-0">
-                  <span className="font-script -rotate-3 text-3xl sm:text-4xl text-[#ebe1cf] leading-none mb-1">
+                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-2 sm:px-4 pt-0.5 sm:pt-1 pb-1 flex flex-col items-center text-center shrink-0">
+                  <span className="font-script -rotate-3 text-2xl sm:text-4xl text-[#ebe1cf] leading-none mb-0.5 sm:mb-1">
                     {activeTheme.copy.scriptKicker}
                   </span>
-                  <span className="text-xs font-bold tracking-[0.22em] text-[#d6a85a] mb-1">
+                  <span className="text-[11px] sm:text-xs font-bold tracking-[0.18em] sm:tracking-[0.22em] text-[#d6a85a] mb-0.5 sm:mb-1">
                     {currentCampaign.tierLabel || '12.20 - 12.31 · HOLIDAY SPECIAL'}
                   </span>
-                  <h1 className="RS-kiosk-title text-2xl sm:text-[32px] font-black tracking-wider text-[#ebe1cf] leading-tight px-2 text-balance [overflow-wrap:anywhere]">
+                  <h1 className="RS-kiosk-title text-xl sm:text-[32px] font-black tracking-wider text-[#ebe1cf] leading-tight px-2 text-balance [overflow-wrap:anywhere]">
                     {currentCampaign.name}
                   </h1>
                   {currentCampaign.subtitle && (
-                    <p className="text-xs text-[#cfa59f] mt-1 max-w-full [overflow-wrap:anywhere] line-clamp-2">
+                    <p className="text-[11px] sm:text-xs text-[#cfa59f] mt-0.5 sm:mt-1 max-w-full [overflow-wrap:anywhere] line-clamp-2">
                       {currentCampaign.subtitle}
                     </p>
                   )}
                 </div>
               ) : (
                 /* Classic Motorsport vs Pastel Valentine / Sunny Summer / Guochao Mid-Autumn / Spooky Halloween / Neon Cyber */
-                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-3 sm:px-4 pt-2 pb-1.5 flex flex-col items-center text-center shrink-0">
+                <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-2 sm:px-4 pt-1 sm:pt-2 pb-1 sm:pb-1.5 flex flex-col items-center text-center shrink-0">
                   {activeTheme.id === 'classic' && (
                     <div
                       aria-hidden="true"
-                      className="RS-ghost-stroke pointer-events-none absolute inset-x-0 top-0 font-mecha italic font-bold text-4xl sm:text-5xl tracking-[0.18em] leading-none overflow-hidden whitespace-nowrap"
+                      className="RS-ghost-stroke pointer-events-none absolute inset-x-0 top-0 font-mecha italic font-bold text-3xl sm:text-5xl tracking-[0.18em] leading-none overflow-hidden whitespace-nowrap"
                     >
                       {activeTheme.copy.stageGhost}
                     </div>
@@ -1556,16 +1578,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
                   {activeTheme.copy.scriptKicker && (
                     <span
-                      className="font-script -rotate-2 text-2xl sm:text-3xl leading-none mb-1"
+                      className="font-script -rotate-2 text-xl sm:text-3xl leading-none mb-0.5 sm:mb-1"
                       style={{ color: activeTheme.accent.main }}
                     >
                       {activeTheme.copy.scriptKicker}
                     </span>
                   )}
 
-                  <div className="relative flex items-center justify-center gap-3 mb-1">
+                  <div className="relative flex items-center justify-center gap-2 sm:gap-3 mb-0.5 sm:mb-1">
                     <span
-                      className="h-px w-8"
+                      className="h-px w-6 sm:w-8"
                       style={{
                         backgroundColor: activeTheme.isLightPage
                           ? `${activeTheme.accent.main}44`
@@ -1575,9 +1597,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     <span
                       className={`${
                         activeTheme.button.pillRadius
-                          ? 'rounded-full px-3.5 py-0.5'
-                          : 'rounded-[3px] px-2.5 py-0.5 font-mecha italic'
-                      } font-bold text-[11px] tracking-[0.14em] whitespace-nowrap`}
+                          ? 'rounded-full px-3 sm:px-3.5 py-0.5'
+                          : 'rounded-[3px] px-2 sm:px-2.5 py-0.5 font-mecha italic'
+                      } font-bold text-[10px] sm:text-[11px] tracking-[0.12em] sm:tracking-[0.14em] whitespace-nowrap`}
                       style={{
                         background: activeTheme.button.gradient,
                         color: activeTheme.button.textColor,
@@ -1589,7 +1611,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         : activeTheme.copy.ribbonSuffix}
                     </span>
                     <span
-                      className="h-px w-8"
+                      className="h-px w-6 sm:w-8"
                       style={{
                         backgroundColor: activeTheme.isLightPage
                           ? `${activeTheme.accent.main}44`
@@ -1605,7 +1627,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         : activeTheme.id === 'mid-autumn'
                           ? 'font-serif-tc text-[#fff8dc] drop-shadow-[0_3px_12px_rgba(180,83,9,0.5)]'
                           : ''
-                    } text-xl sm:text-[29px] font-black tracking-wide leading-tight px-2 text-balance [overflow-wrap:anywhere]`}
+                    } text-lg sm:text-[29px] font-black tracking-wide leading-tight px-1.5 sm:px-2 text-balance [overflow-wrap:anywhere]`}
                     style={
                       activeTheme.id !== 'classic' && activeTheme.id !== 'mid-autumn'
                         ? { color: activeTheme.stage.textPrimary }
@@ -1617,7 +1639,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
                   {currentCampaign.subtitle && (
                     <p
-                      className="relative text-center text-xs mt-0.5 font-bold tracking-wide max-w-full [overflow-wrap:anywhere] line-clamp-2"
+                      className="relative text-center text-[11px] sm:text-xs mt-0.5 font-bold tracking-wide max-w-full [overflow-wrap:anywhere] line-clamp-2"
                       style={{ color: activeTheme.stage.textSecondary }}
                     >
                       {currentCampaign.subtitle}
@@ -1627,7 +1649,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               )}
 
               {/* Leaderboard / Prize Cabinet */}
-              <div className="RS-ticker-slot w-full my-1.5">
+              <div className="RS-ticker-slot w-full my-1 sm:my-1.5">
                 <WinnerTicker
                   items={currentCampaign.recentWins}
                   prizes={currentCampaign.prizes}
@@ -1637,7 +1659,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
               </div>
 
               {/* Action Trigger Button (Classic Industrial Switch Housing vs Festive Pill / Flat Poster Button) */}
-              <div className="RS-spin-lockup w-full max-w-xl mx-auto px-3 sm:px-4 pt-1 flex flex-col items-center gap-1.5 shrink-0">
+              <div className="RS-spin-lockup w-full max-w-xl mx-auto px-2 sm:px-4 pt-0.5 sm:pt-1 flex flex-col items-center gap-1.5 shrink-0">
                 {errorMsg && (
                   <div
                     className={`w-full flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold shadow-lg ${
@@ -1697,8 +1719,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                     onClick={handleStartSpin}
                     className={`group relative w-full ${
                       activeTheme.button.pillRadius
-                        ? 'rounded-full py-3.5 px-6'
-                        : 'rounded-[5px] px-3 py-3.5'
+                        ? 'rounded-full py-2.5 sm:py-3.5 px-4 sm:px-6'
+                        : 'rounded-[5px] px-3 py-2.5 sm:py-3.5'
                     } overflow-hidden transition-all duration-100 select-none whitespace-nowrap ${
                       isDeviceLocked
                         ? activeTheme.id === 'classic'
@@ -1736,32 +1758,35 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                             : activeTheme.copy.spinLeftDeco}
                       </span>
 
-                      <div className="RS-spin-main-label mx-auto sm:mx-0 flex items-baseline gap-2.5 whitespace-nowrap">
+                      <div className="RS-spin-main-label mx-auto sm:mx-0 flex items-baseline gap-2 sm:gap-2.5 whitespace-nowrap">
                         {isDeviceLocked ? (
-                          <span className="inline-flex items-center gap-2 text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 sm:gap-2 text-sm sm:text-lg font-black tracking-wide sm:tracking-wider whitespace-nowrap">
                             <Lock className="w-4 h-4 shrink-0" />
-                            <span>門市櫃檯限定 · 店員點此授權本機</span>
+                            <span className="sm:hidden">門市限定 · 店員點此授權</span>
+                            <span className="hidden sm:inline">
+                              門市櫃檯限定 · 店員點此授權本機
+                            </span>
                           </span>
                         ) : isRequesting ? (
-                          <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
-                            <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                          <span className="inline-flex items-center gap-2 text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
+                            <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin shrink-0" />
                             <span>抽獎連線中</span>
                           </span>
                         ) : isSpinning ? (
-                          <span className="inline-flex items-center gap-2 text-lg font-black tracking-wider whitespace-nowrap">
-                            <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                          <span className="inline-flex items-center gap-2 text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
+                            <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin shrink-0" />
                             <span>好運轉動中...</span>
                           </span>
                         ) : !isPreviewMode && currentCampaign.status === 'paused' ? (
-                          <span className="text-lg font-black tracking-wider whitespace-nowrap">
+                          <span className="text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
                             本檔活動暫停中
                           </span>
                         ) : !isPreviewMode && currentCampaign.status === 'ended' ? (
-                          <span className="text-lg font-black tracking-wider whitespace-nowrap">
+                          <span className="text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
                             本檔活動已結束
                           </span>
                         ) : !isPreviewMode && !canDrawNow ? (
-                          <span className="text-base sm:text-lg font-black tracking-wider whitespace-nowrap">
+                          <span className="text-sm sm:text-lg font-black tracking-wide sm:tracking-wider whitespace-nowrap">
                             {currentCampaign.haltReason === 'NORMAL_DEPLETED'
                               ? '一般獎項已抽完 · 請店員補貨'
                               : '本檔獎項已全數抽完'}
@@ -1773,11 +1798,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                                 activeTheme.id === 'classic'
                                   ? 'font-mecha italic'
                                   : ''
-                              } font-black text-xl sm:text-2xl tracking-[0.06em]`}
+                              } font-black text-lg sm:text-2xl tracking-[0.06em]`}
                             >
                               {activeTheme.copy.spinVerb}
                             </span>
-                            <span className="inline-block text-base sm:text-xl font-black tracking-widest whitespace-nowrap">
+                            <span className="inline-block text-[15px] sm:text-xl font-black tracking-wider sm:tracking-widest whitespace-nowrap">
                               {activeTheme.copy.spinLabel}
                             </span>
                           </>
@@ -1902,9 +1927,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                           <div className="text-xs text-[#9c9a92] truncate">
                             {item.prizeDescription}
                           </div>
+                          <div className="sm:hidden font-tech text-[10px] text-[#8f8d86] mt-0.5">
+                            {item.spinTimeFormatted}
+                          </div>
                         </div>
 
-                        <div className="font-tech text-[11px] text-[#8f8d86] shrink-0 whitespace-nowrap">
+                        <div className="hidden sm:block font-tech text-[11px] text-[#8f8d86] shrink-0 whitespace-nowrap">
                           {item.spinTimeFormatted}
                         </div>
                       </div>
@@ -2112,10 +2140,16 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                             >
                               {item.prizeDescription}
                             </div>
+                            <div
+                              className="sm:hidden font-tech text-[10px] mt-0.5"
+                              style={{ color: activeTheme.panel.cardTextMuted }}
+                            >
+                              {item.spinTimeFormatted}
+                            </div>
                           </div>
 
                           <div
-                            className="font-tech text-[11px] shrink-0 whitespace-nowrap"
+                            className="hidden sm:block font-tech text-[11px] shrink-0 whitespace-nowrap"
                             style={{ color: activeTheme.panel.cardTextMuted }}
                           >
                             {item.spinTimeFormatted}

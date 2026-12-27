@@ -58,7 +58,7 @@ export function ThemeStageBackdrop({ themeId }: ThemeStageBackdropProps) {
         alt=""
         decoding="async"
         fetchPriority="high"
-        className="w-full h-full object-cover object-center scale-[1.01] transition-opacity duration-300"
+        className="w-full h-full object-cover object-[50%_62%] sm:object-center scale-[1.01] transition-opacity duration-300"
       />
 
       {/* Subtle Studio Atmospheric Depth & Center UI Legibility Veil */}

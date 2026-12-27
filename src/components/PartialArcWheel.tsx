@@ -857,13 +857,13 @@ export function PartialArcWheel({
         </div>
 
         <div
-          className={`RS-wheel-stage relative flex justify-center w-[min(142vw,760px)] shrink-0 ${
+          className={`RS-wheel-stage relative flex justify-center w-[min(120vw,540px)] sm:w-[min(142vw,760px)] shrink-0 ${
             compactStage
-              ? 'h-[min(84vw,432px)] sm:h-[min(70vw,476px,50dvh)]'
-              : 'h-[min(88vw,462px)] sm:h-[min(74vw,506px,53dvh)]'
+              ? 'h-[min(64vw,276px,35dvh)] sm:h-[min(70vw,476px,50dvh)]'
+              : 'h-[min(70vw,310px,40dvh)] sm:h-[min(74vw,506px,53dvh)]'
           }`}
         >
-          <div className="RS-wheel-disc absolute bottom-[10px] w-[min(138vw,736px,104dvh)] aspect-square">
+          <div className="RS-wheel-disc absolute bottom-[8px] sm:bottom-[10px] w-[min(116vw,516px,86dvh)] sm:w-[min(138vw,736px,104dvh)] aspect-square">
             {renderClassicSvg()}
           </div>
           <div
@@ -1790,12 +1790,14 @@ export function PartialArcWheel({
   }
 
   return (
-    <div className="RS-wheel-well relative w-full flex items-center justify-center select-none py-2 sm:py-3">
+    <div className="RS-wheel-well relative w-full flex items-center justify-center select-none pt-1.5 pb-1 sm:py-3 px-2">
       <div
-        className={`RS-open-festival-wheel relative mx-auto aspect-square ${
+        className={`RS-open-festival-wheel relative mx-auto ${
+          hasPedestal ? 'aspect-[540/562]' : 'aspect-square'
+        } ${
           compactStage
-            ? 'w-[min(86vw,436px,51dvh)]'
-            : 'w-[min(90vw,468px,55dvh)]'
+            ? 'w-[min(76vw,328px,39dvh)] sm:w-[min(86vw,436px,51dvh)]'
+            : 'w-[min(82vw,356px,43dvh)] sm:w-[min(90vw,468px,55dvh)]'
         }`}
       >
         {renderFestivalSvg()}

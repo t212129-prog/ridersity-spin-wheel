@@ -82,13 +82,13 @@ export function WinnerTicker({
       return (
         <div
           key={`${keyPrefix}-${item.id}-${idx}`}
-          className={`grid grid-cols-[46px_70px_20px_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-2 text-xs ${
+          className={`grid grid-cols-[62px_18px_minmax(0,1fr)_auto] sm:grid-cols-[46px_70px_20px_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-x-2 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs ${
             lightCard ? 'hover:bg-black/[0.03]' : 'hover:bg-white/[0.03]'
           }`}
         >
-          {/* Col 1: Fixed-width Monospace Timestamp */}
+          {/* Col 1: Fixed-width Monospace Timestamp (Tablet/Desktop) */}
           <span
-            className="font-tech tabular-nums text-[11px] whitespace-nowrap text-left"
+            className="hidden sm:inline font-tech tabular-nums text-[11px] whitespace-nowrap text-left"
             style={{ color: theme.panel.cardTextMuted }}
           >
             [{item.timeAgoLabel}]
@@ -96,7 +96,7 @@ export function WinnerTicker({
 
           {/* Col 2: Fixed-width Tabular Serial Pill */}
           <span
-            className={`w-full h-[20px] inline-flex items-center justify-center gap-1 rounded-[3px] px-1 text-[11px] font-black whitespace-nowrap ${
+            className={`w-full h-[20px] inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-[3px] px-1 text-[10px] sm:text-[11px] font-black whitespace-nowrap ${
               isClassic
                 ? 'bg-gradient-to-b from-[#faf8f3] to-[#dcd8ce] text-[#0e0e0d] shadow-[0_1px_2px_rgba(0,0,0,0.8)]'
                 : flatPoster
@@ -120,9 +120,9 @@ export function WinnerTicker({
             )}
           </span>
 
-          {/* Col 3: Fixed 20x20 Prize Icon Swatch */}
+          {/* Col 3: Fixed Prize Icon Swatch */}
           <span
-            className={`w-5 h-5 rounded-[3px] border flex items-center justify-center shrink-0 ${
+            className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded-[3px] border flex items-center justify-center shrink-0 ${
               lightCard ? 'border-black/15' : 'border-white/20'
             }`}
             style={{
@@ -134,12 +134,12 @@ export function WinnerTicker({
                   : item.prizeColor,
             }}
           >
-            <PrizeIcon iconKey={item.prizeIconKey} size={13} color="#ffffff" />
+            <PrizeIcon iconKey={item.prizeIconKey} size={12} color="#ffffff" />
           </span>
 
           {/* Col 4: Aligned Full Prize Description */}
           <span
-            className="font-bold truncate text-left"
+            className="font-bold truncate text-left text-[11px] sm:text-xs"
             style={{ color: theme.panel.cardTextPrimary }}
           >
             {item.prizeDescription || item.prizeLabel}
@@ -147,7 +147,7 @@ export function WinnerTicker({
 
           {/* Col 5: Right-Aligned Prize Short Label */}
           <span
-            className="max-w-[78px] xl:max-w-[125px] truncate text-right justify-self-end font-black text-xs tracking-wide whitespace-nowrap"
+            className="max-w-[68px] sm:max-w-[82px] xl:max-w-[125px] truncate text-right justify-self-end font-black text-[11px] sm:text-xs tracking-wide whitespace-nowrap"
             style={{
               color: isClassic
                 ? '#f0c050'
@@ -175,7 +175,7 @@ export function WinnerTicker({
       return (
         <div
           key={`${keyPrefix}-prize-${p.id}-${idx}`}
-          className={`grid grid-cols-[54px_20px_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3 py-2 text-xs transition-colors ${
+          className={`grid grid-cols-[46px_18px_minmax(0,1fr)_auto] sm:grid-cols-[54px_20px_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-x-2.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs transition-colors ${
             soldOut
               ? 'opacity-50'
               : p.isJackpot
@@ -215,9 +215,9 @@ export function WinnerTicker({
             </span>
           )}
 
-          {/* Col 2: Fixed 20x20 Prize Icon Swatch */}
+          {/* Col 2: Fixed Prize Icon Swatch */}
           <span
-            className={`w-5 h-5 rounded-[3px] border flex items-center justify-center shrink-0 ${
+            className={`w-[18px] h-[18px] sm:w-5 sm:h-5 rounded-[3px] border flex items-center justify-center shrink-0 ${
               soldOut ? 'grayscale' : ''
             } ${lightCard ? 'border-black/15' : 'border-white/20'}`}
             style={{
@@ -230,12 +230,14 @@ export function WinnerTicker({
                   : p.color,
             }}
           >
-            <PrizeIcon iconKey={p.iconKey} size={13} color="#ffffff" />
+            <PrizeIcon iconKey={p.iconKey} size={12} color="#ffffff" />
           </span>
 
           {/* Col 3: Full Prize Description */}
           <span
-            className={`font-bold truncate text-left ${soldOut ? 'line-through' : ''}`}
+            className={`font-bold truncate text-left text-[11px] sm:text-xs ${
+              soldOut ? 'line-through' : ''
+            }`}
             style={{
               color: soldOut
                 ? theme.panel.cardTextMuted
@@ -252,7 +254,7 @@ export function WinnerTicker({
             </span>
           ) : (
             <span
-              className="max-w-[78px] xl:max-w-[125px] truncate text-right justify-self-end font-black text-xs tracking-wide whitespace-nowrap"
+              className="max-w-[68px] sm:max-w-[82px] xl:max-w-[125px] truncate text-right justify-self-end font-black text-[11px] sm:text-xs tracking-wide whitespace-nowrap"
               style={{
                 color: p.isJackpot
                   ? lightCard
@@ -285,13 +287,13 @@ export function WinnerTicker({
       : 'divide-y divide-white/[0.05]';
 
   return (
-    <div className="RS-ticker-outer w-full max-w-xl mx-auto px-3 sm:px-4">
+    <div className="RS-ticker-outer w-full max-w-xl mx-auto px-2 sm:px-4">
       {/* Outer Frame: Gunmetal in Classic vs 3D Molded Bevel Cabinet with Physical Ledge */}
       <div
-        className={`RS-ticker-panel relative p-2 ${
+        className={`RS-ticker-panel relative p-1.5 sm:p-2 ${
           isClassic
             ? 'RS-metal-panel rounded-md border'
-            : 'rounded-2xl border'
+            : 'rounded-xl sm:rounded-2xl border'
         }`}
         style={
           isClassic

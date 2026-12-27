@@ -1674,7 +1674,7 @@ export function AdminDashboardClient({
                       key={key}
                       type="button"
                       onClick={() => setActiveTab(key)}
-                      className={`h-11 inline-flex items-center justify-center gap-1.5 px-2 text-xs font-bold border-b-2 outline-none focus:outline-none transition cursor-pointer whitespace-nowrap ${
+                      className={`h-11 inline-flex items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-2 text-[11px] sm:text-xs font-bold border-b-2 outline-none focus:outline-none transition cursor-pointer whitespace-nowrap ${
                         active
                           ? 'border-[#e60012] text-white bg-white/[0.03]'
                           : 'border-transparent text-[#8f8d86] hover:text-zinc-200'
@@ -1811,36 +1811,37 @@ export function AdminDashboardClient({
                             onClick={() =>
                               setExpandedPrizeIdx(isExpanded ? null : idx)
                             }
-                            className={`flex items-center justify-between gap-2.5 px-3.5 py-3 cursor-pointer select-none ${
+                            className={`flex items-center justify-between gap-2 sm:gap-2.5 px-2.5 sm:px-3.5 py-2.5 sm:py-3 cursor-pointer select-none ${
                               isExpanded ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'
                             }`}
                           >
                             {/* Left: Index + Color/Icon Tile + Name */}
-                            <div className="flex items-center gap-3 min-w-0 flex-1">
-                              <span className="font-tech text-[11px] text-[#787670] w-5 shrink-0">
+                            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                              <span className="hidden xs:inline sm:inline font-tech text-[11px] text-[#787670] w-4 sm:w-5 shrink-0">
                                 {String(idx + 1).padStart(2, '0')}
                               </span>
 
                               <span
-                                className="w-9 h-9 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow-sm"
+                                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-white/20 flex items-center justify-center shrink-0 shadow-sm"
                                 style={{ backgroundColor: prize.color }}
                               >
                                 <PrizeIcon
                                   iconKey={prize.iconKey}
-                                  size={18}
+                                  size={16}
                                   color={lightTile ? '#111110' : prize.textColor || '#ffffff'}
                                 />
                               </span>
 
                               <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="text-sm font-bold text-white truncate">
+                                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                  <span className="text-xs sm:text-sm font-bold text-white truncate max-w-full">
                                     {prize.label || `獎項 ${idx + 1}`}
                                   </span>
                                   {prize.isJackpot && (
                                     <span className="inline-flex items-center gap-1 rounded bg-[#e6b43c]/15 border border-[#e6b43c]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#f3cf7a] shrink-0 whitespace-nowrap">
                                       <Crown className="w-2.5 h-2.5 shrink-0" />
-                                      <span>頭獎鎖定</span>
+                                      <span className="hidden sm:inline">頭獎鎖定</span>
+                                      <span className="sm:hidden">頭獎</span>
                                     </span>
                                   )}
                                   {!prize.isUnlimited && Number(prize.remainingQty) <= 0 && (

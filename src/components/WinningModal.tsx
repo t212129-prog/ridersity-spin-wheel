@@ -149,10 +149,10 @@ export function WinningModal({
       )}
 
       {/* Modal Card */}
-      <div className="relative w-full max-w-[460px] my-auto pt-10 animate-trophyReveal">
+      <div className="relative w-full max-w-[460px] my-auto pt-8 sm:pt-10 animate-trophyReveal">
         <div
           className={`relative ${
-            flatPoster ? 'rounded-2xl p-[3px]' : 'rounded-3xl p-[3px]'
+            flatPoster ? 'rounded-2xl p-[3px]' : 'rounded-2xl sm:rounded-3xl p-[3px]'
           }`}
           style={{
             background: flatPoster
@@ -167,8 +167,8 @@ export function WinningModal({
         >
           <div
             className={`relative ${
-              flatPoster ? 'rounded-[13px]' : 'rounded-[21px]'
-            } px-6 pt-16 pb-6 overflow-hidden`}
+              flatPoster ? 'rounded-[13px]' : 'rounded-[13px] sm:rounded-[21px]'
+            } px-4 sm:px-6 pt-12 sm:pt-16 pb-5 sm:pb-6 overflow-hidden`}
             style={{
               background:
                 isJackpot && isClassic
@@ -198,25 +198,27 @@ export function WinningModal({
             )}
 
             {/* Top Serial & Timestamp Pill */}
-            <div className="relative flex items-center justify-center mb-3">
+            <div className="relative flex items-center justify-center mb-2.5 sm:mb-3">
               <div
-                className={`inline-flex items-center gap-2.5 rounded-full border px-3.5 py-1 ${
+                className={`max-w-full inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-2xl sm:rounded-full border px-2.5 sm:px-3.5 py-1 ${
                   flatPoster
                     ? 'border-[#ebe1cf]/50 bg-[#470d11]'
                     : 'border-white/25 bg-black/35'
                 }`}
               >
-                <span
-                  className="w-1.5 h-1.5 rounded-full"
-                  style={{
-                    backgroundColor: isJackpot ? '#fde047' : '#ffffff',
-                  }}
-                />
-                <span className="text-xs font-black text-white whitespace-nowrap">
-                  {winData.record.displayTitle}
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: isJackpot ? '#fde047' : '#ffffff',
+                    }}
+                  />
+                  <span className="text-[11px] sm:text-xs font-black text-white whitespace-nowrap">
+                    {winData.record.displayTitle}
+                  </span>
                 </span>
-                <span className="text-white/30">|</span>
-                <span className="font-tech text-[11px] text-white/75 whitespace-nowrap">
+                <span className="hidden sm:inline text-white/30">|</span>
+                <span className="font-tech text-[10px] sm:text-[11px] text-white/75 whitespace-nowrap">
                   {winData.record.spinTimeFormatted}
                 </span>
               </div>
@@ -263,12 +265,12 @@ export function WinningModal({
                         : isClassic
                           ? 'RS-silver-3d -skew-x-6'
                           : 'text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.35)]'
-                } inline-block max-w-full font-black tracking-wide leading-[1.2] px-3 py-1 break-words ${
+                } inline-block max-w-full font-black tracking-wide leading-[1.2] px-2 sm:px-3 py-1 break-words ${
                   winData.prize.label.length > 11
-                    ? 'text-2xl sm:text-[27px]'
-                    : winData.prize.label.length > 7
-                      ? 'text-3xl sm:text-[34px]'
-                      : 'text-4xl sm:text-[46px]'
+                    ? 'text-xl sm:text-[27px]'
+                    : winData.prize.label.length > 6
+                      ? 'text-2xl sm:text-[34px]'
+                      : 'text-[28px] sm:text-[46px]'
                 }`}
               >
                 <MixedMotorsportText text={winData.prize.label} />
@@ -277,7 +279,7 @@ export function WinningModal({
 
             {/* Prize Voucher Plaque (Warm Cream Ticket for Festive / Flat Cream Coupon for Xmas / Dark Glass for Classic) */}
             <div
-              className={`relative mt-4 mb-6 rounded-xl px-4 py-4 text-center overflow-hidden ${
+              className={`relative mt-3 sm:mt-4 mb-4 sm:mb-6 rounded-xl px-3.5 sm:px-4 py-3 sm:py-4 text-center overflow-hidden ${
                 flatPoster
                   ? 'bg-[#ebe1cf] text-[#3b1512]'
                   : lightCard
@@ -286,13 +288,13 @@ export function WinningModal({
               }`}
             >
               <div
-                className={`font-tech text-[10px] tracking-[0.14em] uppercase mb-1 whitespace-nowrap ${
+                className={`font-tech text-[10px] tracking-[0.12em] sm:tracking-[0.14em] uppercase mb-1 whitespace-nowrap ${
                   flatPoster || lightCard ? 'text-black/55 font-bold' : 'text-white/60'
                 }`}
               >
                 {theme.copy.modalVoucherLabel}
               </div>
-              <div className="text-base sm:text-lg font-black tracking-wide leading-snug px-2 [overflow-wrap:anywhere]">
+              <div className="text-sm sm:text-lg font-black tracking-wide leading-snug px-1 sm:px-2 [overflow-wrap:anywhere]">
                 <MixedMotorsportText text={winData.prize.description || winData.prize.label} />
               </div>
             </div>
@@ -307,7 +309,7 @@ export function WinningModal({
               }}
               className={`group relative w-full ${
                 theme.button.pillRadius ? 'rounded-full' : 'rounded-xl'
-              } px-6 py-4 overflow-hidden transition-all duration-150 select-none whitespace-nowrap ${
+              } px-4 sm:px-6 py-3.5 sm:py-4 overflow-hidden transition-all duration-150 select-none whitespace-nowrap ${
                 !canDismiss
                   ? 'bg-black/45 text-white/70 border border-white/15 cursor-wait'
                   : flatPoster
@@ -326,7 +328,7 @@ export function WinningModal({
                   : undefined
               }
             >
-              <span className="relative flex items-center justify-center gap-3 text-base sm:text-lg font-black tracking-widest whitespace-nowrap">
+              <span className="relative flex items-center justify-center gap-2 sm:gap-3 text-[15px] sm:text-lg font-black tracking-wider sm:tracking-widest whitespace-nowrap">
                 {!canDismiss ? (
                   <>
                     <ShieldCheck className="w-5 h-5 shrink-0" />
@@ -349,9 +351,9 @@ export function WinningModal({
         </div>
 
         {/* Top Medallion Crest */}
-        <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-56 h-26 flex items-center justify-center">
+        <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-48 sm:w-56 h-20 sm:h-26 flex items-center justify-center">
           <div
-            className="relative w-22 h-22 rounded-full p-[3px] flex items-center justify-center"
+            className="relative w-18 h-18 sm:w-22 sm:h-22 rounded-full p-[3px] flex items-center justify-center"
             style={{
               background: flatPoster
                 ? '#ebe1cf'
@@ -372,7 +374,12 @@ export function WinningModal({
                 background: flatPoster ? '#1f4e3d' : jewelColor,
               }}
             >
-              <PrizeIcon iconKey={winData.prize.iconKey} size={40} color="#ffffff" />
+              <PrizeIcon
+                iconKey={winData.prize.iconKey}
+                size={34}
+                color="#ffffff"
+                className="sm:scale-115"
+              />
             </div>
           </div>
         </div>
