@@ -196,7 +196,8 @@ export function WinningModal({
                   <span
                     className="w-1.5 h-1.5 rounded-full shrink-0"
                     style={{
-                      backgroundColor: isJackpot ? '#fde047' : '#4ade80',
+                      backgroundColor:
+                        isJackpot || isRetry ? '#fde047' : '#4ade80',
                     }}
                   />
                   <span className="text-[11px] sm:text-xs font-black text-white whitespace-nowrap">
@@ -346,10 +347,21 @@ export function WinningModal({
                       : 'border-white/12 text-white/65'
                   }`}
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                  <span className="whitespace-nowrap">
-                    門市櫃檯現場核銷憑證 · 限當場出示兌領
-                  </span>
+                  {isRetry ? (
+                    <>
+                      <RotateCw className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                      <span className="whitespace-nowrap">
+                        免費加碼不扣名額 · 請直接點擊下方再轉一次
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                      <span className="whitespace-nowrap">
+                        門市櫃檯現場核銷憑證 · 限當場出示兌領
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 

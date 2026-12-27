@@ -88,6 +88,7 @@ function filterRecentHistoryByServerSync(
 
 const RECENT_HISTORY_STORAGE_KEY = 'rs_kiosk_recent_history';
 const DEVICE_TOKEN_STORAGE_KEY = 'rs_device_token';
+const KIOSK_MUTED_STORAGE_KEY = 'rs_kiosk_muted';
 
 export function KioskGameClient({ initialData, previewSlug }: KioskGameClientProps) {
   const [data, setData] = useState<PublicCampaignPayload>(initialData);
@@ -200,6 +201,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         }
       }
 
+      const savedMuted = window.localStorage.getItem(KIOSK_MUTED_STORAGE_KEY);
+      if (savedMuted === 'true') {
+        setMuted(true);
+        soundEngine.muted = true;
+      }
+
       const rawHistory = window.localStorage.getItem(RECENT_HISTORY_STORAGE_KEY);
       if (rawHistory) {
         const parsed = JSON.parse(rawHistory);
@@ -246,6 +253,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     tierLabel: string;
     createdAt: string;
     simulated?: boolean;
+    isRetrySpin?: boolean;
     modalData: WinningModalData;
     tickerItem: PublicTickerItem | null;
   } | null>(null);
@@ -506,6 +514,11 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     const next = !muted;
     setMuted(next);
     soundEngine.muted = next;
+    try {
+      window.localStorage.setItem(KIOSK_MUTED_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const handleAuthorizeDevice = async (e: React.FormEvent) => {
@@ -624,8 +637,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
         tierLabel: currentCampaign.tierLabel,
         createdAt: result.record.createdAt,
         simulated: Boolean(result.simulated),
+        isRetrySpin: Boolean(result.isRetry),
         modalData,
-        tickerItem: result.simulated ? null : tickerItem,
+        tickerItem:
+          result.simulated || result.isRetry ? null : tickerItem,
       };
       setTargetPrizeIndex(result.prizeIndex);
       setIsRequesting(false);
@@ -655,8 +670,8 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
 
       setActiveWinModal(pending.modalData);
 
-      // Pure preview simulation spins never pollute local counter history or live leaderboard
-      if (!pending.simulated) {
+      // Pure preview simulation spins AND bonus "再轉一次" spins never consume local counter slots or live leaderboard
+      if (!pending.simulated && !pending.isRetrySpin && !isRetry) {
         const localEntry: LocalRecentWinItem = {
           id: pending.modalData.record.id,
           campaignId: pending.campaignId,
@@ -740,6 +755,10 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
     }
     return getThemeConfig(currentCampaign?.themeId ?? data.lobbyThemeId);
   }, [hasMultiTiers, showTierLobby, data.lobbyThemeId, currentCampaign?.themeId]);
+
+  useEffect(() => {
+    soundEngine.setTheme(activeTheme.id);
+  }, [activeTheme.id]);
 
   const activeStageMeta = useMemo(
     () => getThemeModalStageMeta(activeTheme.id),

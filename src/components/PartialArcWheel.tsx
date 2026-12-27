@@ -303,7 +303,7 @@ export function PartialArcWheel({
       if (currentBucket !== lastPegBucket) {
         lastPegBucket = currentBucket;
         const velocityRatio = Math.max(0.08, 1 - t);
-        soundEngine.playTick(velocityRatio);
+        soundEngine.playTick(velocityRatio, theme.id);
 
         setPointerKick(-12 - velocityRatio * 11);
         if (kickTimeoutRef.current) clearTimeout(kickTimeoutRef.current);
@@ -319,7 +319,7 @@ export function PartialArcWheel({
         setRotationDeg(finalDeg);
 
         // 0.42s Winning-Wedge Spotlight Freeze Choreography before opening WinningModal
-        soundEngine.playTick(0.26);
+        soundEngine.playTick(0.26, theme.id);
         setPointerKick(-5);
         if (kickTimeoutRef.current) clearTimeout(kickTimeoutRef.current);
         kickTimeoutRef.current = setTimeout(() => {

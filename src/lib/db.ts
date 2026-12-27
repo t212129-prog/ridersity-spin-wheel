@@ -4,7 +4,11 @@ import path from 'node:path';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { isKioskDeviceAuthorized } from './auth';
 import { buildDefaultSeedCampaigns } from './default-data';
-import { computePrizeProbabilities, drawPrizeWithJackpotLock } from './probability';
+import {
+  computePrizeProbabilities,
+  drawPrizeWithJackpotLock,
+  isRetryPrizeLike,
+} from './probability';
 import { getThemeConfig, isValidThemeId } from './themes';
 import { formatKnightSeq, formatTaipeiTimeShort, getTaipeiDateKey } from './time';
 import { getAppBuildVersion } from './version';
@@ -1629,7 +1633,9 @@ export async function simulatePreviewSpin(campaignId: string): Promise<{
 export async function executeSpin(campaignId: string): Promise<{
   prize: Prize;
   prizeIndex: number;
-  log: SpinLog;
+  isRetrySpin: boolean;
+  spinAt: string;
+  log: SpinLog | null;
   webhookUrl: string;
 }> {
   const mode = getStorageMode();
@@ -1659,6 +1665,7 @@ export async function executeSpin(campaignId: string): Promise<{
       const rand01 = crypto.randomBytes(6).readUIntBE(0, 6) / 281474976710656;
       const chosen = drawPrizeWithJackpotLock(sortedPrizes, rand01);
       const prizeIndex = sortedPrizes.findIndex((p) => p.id === chosen.id);
+      const isRetrySpin = isRetryPrizeLike(chosen);
 
       let remainingAfterSpin: number | null = null;
       if (!chosen.isUnlimited) {
@@ -1668,6 +1675,25 @@ export async function executeSpin(campaignId: string): Promise<{
         }
         targetInCamp.remainingQty -= 1;
         remainingAfterSpin = targetInCamp.remainingQty;
+      }
+
+      // Bonus "再轉一次" spins do NOT consume a customer's daily Knight serial number
+      // and do NOT write non-redeemable rows into spin_logs or Google Sheets
+      if (isRetrySpin) {
+        if (!chosen.isUnlimited) {
+          await writeLocalStore(store);
+        }
+        return {
+          prize: {
+            ...chosen,
+            remainingQty: remainingAfterSpin ?? chosen.remainingQty,
+          },
+          prizeIndex,
+          isRetrySpin: true,
+          spinAt: nowIso,
+          log: null,
+          webhookUrl: '',
+        };
       }
 
       const todayLogs = store.spinLogs.filter((l) => l.taipeiDate === taipeiDate);
@@ -1707,6 +1733,8 @@ export async function executeSpin(campaignId: string): Promise<{
           remainingQty: remainingAfterSpin ?? chosen.remainingQty,
         },
         prizeIndex,
+        isRetrySpin: false,
+        spinAt: nowIso,
         log,
         webhookUrl: camp.sheetWebhookUrl.trim(),
       };
@@ -1743,6 +1771,18 @@ export async function executeSpin(campaignId: string): Promise<{
     const rand01 = crypto.randomBytes(6).readUIntBE(0, 6) / 281474976710656;
     const chosen = drawPrizeWithJackpotLock(sortedPrizes, rand01);
     const prizeIndex = sortedPrizes.findIndex((p) => p.id === chosen.id);
+    const isRetrySpin = isRetryPrizeLike(chosen);
+
+    if (isRetrySpin && chosen.isUnlimited) {
+      return {
+        prize: chosen,
+        prizeIndex,
+        isRetrySpin: true,
+        spinAt: nowIso,
+        log: null,
+        webhookUrl: '',
+      };
+    }
 
     const updatedRows = await sql`
       UPDATE prizes
@@ -1756,6 +1796,19 @@ export async function executeSpin(campaignId: string): Promise<{
     }
 
     const updatedPrize = mapRowToPrize(updatedRows[0]);
+
+    if (isRetrySpin) {
+      invalidatePublicSnapshotCache();
+      return {
+        prize: updatedPrize,
+        prizeIndex,
+        isRetrySpin: true,
+        spinAt: nowIso,
+        log: null,
+        webhookUrl: '',
+      };
+    }
+
     const remainingAfterSpin = updatedPrize.isUnlimited ? null : updatedPrize.remainingQty;
     const spinId = `spin_${crypto.randomUUID().slice(0, 12)}`;
     const initialSyncStatus: SheetSyncStatus = webhookUrl ? 'pending' : 'skipped';
@@ -1796,6 +1849,8 @@ export async function executeSpin(campaignId: string): Promise<{
     return {
       prize: updatedPrize,
       prizeIndex,
+      isRetrySpin: false,
+      spinAt: nowIso,
       log: mapRowToSpinLog(insertedLogs[0]),
       webhookUrl,
     };

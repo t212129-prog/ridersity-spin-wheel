@@ -92,7 +92,38 @@ export async function POST(request: Request) {
       }
     }
 
-    const { prize, prizeIndex, log, webhookUrl } = await executeSpin(campaignId);
+    const { prize, prizeIndex, isRetrySpin, spinAt, log, webhookUrl } =
+      await executeSpin(campaignId);
+
+    if (isRetrySpin || !log) {
+      metric('spin.completed', 1, {
+        outcome: 'success',
+        tier: 'retry',
+      });
+      return NextResponse.json({
+        ok: true,
+        isRetry: true,
+        prizeIndex,
+        prize: {
+          id: prize.id,
+          label: prize.label,
+          description: prize.description,
+          iconKey: prize.iconKey,
+          color: prize.color,
+          textColor: prize.textColor,
+          isJackpot: false,
+        },
+        record: {
+          id: `retry_${Date.now()}`,
+          displayTitle: '好運加碼 · 免費再轉',
+          spinTimeFormatted: formatTaipeiDateTime(spinAt),
+          timeAgoLabel: formatTaipeiTimeShort(spinAt),
+          showInTicker: false,
+          createdAt: spinAt,
+        },
+      });
+    }
+
     metric('spin.completed', 1, {
       outcome: 'success',
       tier: prize.isJackpot ? 'jackpot' : 'standard',
