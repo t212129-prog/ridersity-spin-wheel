@@ -2243,7 +2243,7 @@ export function AdminDashboardClient({
                                 </label>
                               </div>
 
-                              <div className="grid grid-cols-1 @md:grid-cols-2 gap-3 items-start">
+                              <div className="grid grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-4 gap-3 items-end">
                                 <div className="space-y-1">
                                   <span className="block text-xs font-medium text-adm-muted">
                                     圖示選擇
@@ -2270,55 +2270,31 @@ export function AdminDashboardClient({
                                   <span className="block text-xs font-medium text-adm-muted">
                                     庫存上限
                                   </span>
-                                  <div
-                                    role="tablist"
-                                    aria-label="庫存上限類型"
-                                    className="grid grid-cols-2 w-full rounded-lg border border-adm-line-strong bg-adm-sunken p-0.5 h-9"
-                                  >
+                                  <div className="flex items-center gap-1.5">
                                     <button
                                       type="button"
-                                      role="tab"
-                                      aria-selected={!prize.isUnlimited}
                                       onClick={() => {
-                                        if (!prize.isUnlimited) return;
-                                        updatePrizeField(idx, 'isUnlimited', false);
-                                        if (prize.totalQty >= 999) {
+                                        const nextUnlimited = !prize.isUnlimited;
+                                        updatePrizeField(
+                                          idx,
+                                          'isUnlimited',
+                                          nextUnlimited
+                                        );
+                                        if (!nextUnlimited && prize.totalQty >= 999) {
                                           updatePrizeField(idx, 'totalQty', 10);
                                           updatePrizeField(idx, 'remainingQty', 10);
                                         }
                                       }}
-                                      className={`rounded-md text-xs transition cursor-pointer whitespace-nowrap ${
-                                        !prize.isUnlimited
-                                          ? 'bg-adm-card text-adm-fg font-bold shadow-sm border border-adm-line-strong'
-                                          : 'text-adm-muted hover:text-adm-fg border border-transparent'
-                                      }`}
-                                    >
-                                      限量
-                                    </button>
-                                    <button
-                                      type="button"
-                                      role="tab"
-                                      aria-selected={prize.isUnlimited}
-                                      onClick={() => {
-                                        if (prize.isUnlimited) return;
-                                        updatePrizeField(idx, 'isUnlimited', true);
-                                      }}
-                                      className={`rounded-md text-xs transition cursor-pointer whitespace-nowrap ${
+                                      className={`h-9 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
                                         prize.isUnlimited
-                                          ? 'bg-adm-card text-adm-fg font-bold shadow-sm border border-adm-line-strong'
-                                          : 'text-adm-muted hover:text-adm-fg border border-transparent'
+                                          ? 'w-full border-adm-ok/40 bg-adm-ok/15 text-adm-ok'
+                                          : 'border-adm-line-strong bg-adm-raised hover:bg-adm-hover text-adm-fg2'
                                       }`}
                                     >
-                                      不限量
+                                      {prize.isUnlimited ? '無限量' : '限量'}
                                     </button>
-                                  </div>
-
-                                  {!prize.isUnlimited ? (
-                                    <div className="mt-2 flex items-center gap-2">
-                                      <label className="flex items-center gap-1.5 flex-1 min-w-0">
-                                        <span className="text-[11px] text-adm-muted whitespace-nowrap shrink-0">
-                                          剩餘
-                                        </span>
+                                    {!prize.isUnlimited && (
+                                      <div className="flex items-center gap-1 flex-1 min-w-0">
                                         <NumericDraftInput
                                           value={prize.remainingQty}
                                           min={0}
@@ -2338,13 +2314,8 @@ export function AdminDashboardClient({
                                           }
                                           className="h-9 w-full min-w-0 rounded-lg border border-adm-line-strong bg-adm-sunken px-2 text-center text-xs font-mono text-adm-fg focus:border-adm-red focus:outline-none"
                                         />
-                                      </label>
-                                      <span className="text-xs text-adm-subtle shrink-0">
-                                        /
-                                      </span>
-                                      <label className="flex items-center gap-1.5 flex-1 min-w-0">
-                                        <span className="text-[11px] text-adm-muted whitespace-nowrap shrink-0">
-                                          總量
+                                        <span className="text-xs text-adm-subtle">
+                                          /
                                         </span>
                                         <NumericDraftInput
                                           value={prize.totalQty}
@@ -2366,61 +2337,50 @@ export function AdminDashboardClient({
                                           }
                                           className="h-9 w-full min-w-0 rounded-lg border border-adm-line-strong bg-adm-sunken px-2 text-center text-xs font-mono text-adm-fg focus:border-adm-red focus:outline-none"
                                         />
-                                      </label>
-                                    </div>
-                                  ) : (
-                                    <p className="mt-2 text-[11px] text-adm-muted">
-                                      不扣庫存，可無限抽出
-                                    </p>
-                                  )}
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
 
-                              <div className="space-y-1">
-                                <span className="block text-xs font-medium text-adm-muted">
-                                  獎項屬性
-                                </span>
-                                <div className="flex flex-wrap gap-2">
-                                  <button
-                                    type="button"
-                                    disabled={isRetry}
-                                    onClick={() =>
-                                      updatePrizeField(
-                                        idx,
-                                        'isJackpot',
-                                        !prize.isJackpot
-                                      )
-                                    }
-                                    className={`h-9 flex-1 @md:flex-none min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed ${
-                                      prize.isJackpot
-                                        ? 'border-adm-warn/50 bg-adm-warn/15 text-adm-warn'
-                                        : 'border-adm-line-strong bg-adm-raised text-adm-fg2 hover:bg-adm-hover'
-                                    }`}
-                                  >
-                                    <Crown className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{prize.isJackpot ? '已設為大獎' : '設為大獎'}</span>
-                                  </button>
+                                <button
+                                  type="button"
+                                  disabled={isRetry}
+                                  onClick={() =>
+                                    updatePrizeField(
+                                      idx,
+                                      'isJackpot',
+                                      !prize.isJackpot
+                                    )
+                                  }
+                                  className={`h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                                    prize.isJackpot
+                                      ? 'border-adm-warn/50 bg-adm-warn/15 text-adm-warn'
+                                      : 'border-adm-line-strong bg-adm-raised text-adm-fg2 hover:bg-adm-hover'
+                                  }`}
+                                >
+                                  <Crown className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{prize.isJackpot ? '已設為大獎' : '設為大獎'}</span>
+                                </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updatePrizeField(
-                                        idx,
-                                        'showInTicker',
-                                        !prize.showInTicker
-                                      )
-                                    }
-                                    className={`h-9 flex-1 @md:flex-none min-w-[140px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
-                                      prize.showInTicker
-                                        ? 'border-adm-ok/40 bg-adm-ok/15 text-adm-ok'
-                                        : 'border-adm-line-strong bg-adm-raised text-adm-muted hover:bg-adm-hover'
-                                    }`}
-                                  >
-                                    <span>
-                                      {prize.showInTicker ? '顯示於榜單：開' : '顯示於榜單：關'}
-                                    </span>
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updatePrizeField(
+                                      idx,
+                                      'showInTicker',
+                                      !prize.showInTicker
+                                    )
+                                  }
+                                  className={`h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
+                                    prize.showInTicker
+                                      ? 'border-adm-ok/40 bg-adm-ok/15 text-adm-ok'
+                                      : 'border-adm-line-strong bg-adm-raised text-adm-muted hover:bg-adm-hover'
+                                  }`}
+                                >
+                                  <span>
+                                    {prize.showInTicker ? '顯示於榜單：開' : '顯示於榜單：關'}
+                                  </span>
+                                </button>
                               </div>
 
                               {/* Swatches + Row Actions */}
