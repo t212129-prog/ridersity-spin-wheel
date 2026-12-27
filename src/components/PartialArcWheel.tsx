@@ -15,6 +15,7 @@ export interface WheelSliceItem {
   color: string;
   textColor: string;
   isAvailable?: boolean;
+  isJackpot?: boolean;
 }
 
 interface PartialArcWheelProps {
@@ -67,6 +68,44 @@ function describeSector(
     1,
     end.x,
     end.y,
+    'Z',
+  ].join(' ');
+}
+
+function describeAnnularSector(
+  rOuter: number,
+  rInner: number,
+  startAngleDeg: number,
+  endAngleDeg: number
+): string {
+  const outerStart = polarToCartesian(0, 0, rOuter, startAngleDeg);
+  const outerEnd = polarToCartesian(0, 0, rOuter, endAngleDeg);
+  const innerEnd = polarToCartesian(0, 0, rInner, endAngleDeg);
+  const innerStart = polarToCartesian(0, 0, rInner, startAngleDeg);
+  const largeArcFlag = endAngleDeg - startAngleDeg <= 180 ? '0' : '1';
+  return [
+    'M',
+    outerStart.x,
+    outerStart.y,
+    'A',
+    rOuter,
+    rOuter,
+    0,
+    largeArcFlag,
+    1,
+    outerEnd.x,
+    outerEnd.y,
+    'L',
+    innerEnd.x,
+    innerEnd.y,
+    'A',
+    rInner,
+    rInner,
+    0,
+    largeArcFlag,
+    0,
+    innerStart.x,
+    innerStart.y,
     'Z',
   ].join(' ');
 }
@@ -192,15 +231,22 @@ export function PartialArcWheel({
   const [rotationDeg, setRotationDeg] = useState(0);
   const [pointerKick, setPointerKick] = useState(0);
   const [shiftPhase, setShiftPhase] = useState(0);
+  const [landedWinnerIdx, setLandedWinnerIdx] = useState<number | null>(null);
 
   const rotationRef = useRef(0);
   const animFrameRef = useRef<number | null>(null);
   const kickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const landedHoldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const landedClearTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onFinishRef = useRef(onSpinFinish);
   onFinishRef.current = onSpinFinish;
 
   const count = Math.max(2, prizes.length);
   const sliceAngle = 360 / count;
+
+  useEffect(() => {
+    setLandedWinnerIdx(null);
+  }, [prizes.length, themeId]);
 
   useEffect(() => {
     const interval = setInterval(
@@ -220,6 +266,13 @@ export function PartialArcWheel({
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
     }
+    if (landedHoldTimeoutRef.current) {
+      clearTimeout(landedHoldTimeoutRef.current);
+    }
+    if (landedClearTimeoutRef.current) {
+      clearTimeout(landedClearTimeoutRef.current);
+    }
+    setLandedWinnerIdx(null);
 
     const startDeg = rotationRef.current;
     const currentMod = ((startDeg % 360) + 360) % 360;
@@ -233,7 +286,7 @@ export function PartialArcWheel({
     const totalDelta = fullTurns + forwardDelta;
     const finalDeg = startDeg + totalDelta;
 
-    const durationMs = 4750;
+    const durationMs = 4550;
     const startTime = performance.now();
     let lastPegBucket = Math.floor((startDeg + sliceAngle / 2) / sliceAngle);
 
@@ -264,8 +317,22 @@ export function PartialArcWheel({
       } else {
         rotationRef.current = finalDeg;
         setRotationDeg(finalDeg);
-        setPointerKick(0);
-        onFinishRef.current?.();
+
+        // 0.42s Winning-Wedge Spotlight Freeze Choreography before opening WinningModal
+        soundEngine.playTick(0.26);
+        setPointerKick(-5);
+        if (kickTimeoutRef.current) clearTimeout(kickTimeoutRef.current);
+        kickTimeoutRef.current = setTimeout(() => {
+          setPointerKick(0);
+        }, 65);
+
+        setLandedWinnerIdx(targetPrizeIndex);
+        landedHoldTimeoutRef.current = setTimeout(() => {
+          onFinishRef.current?.();
+          landedClearTimeoutRef.current = setTimeout(() => {
+            setLandedWinnerIdx(null);
+          }, 400);
+        }, 420);
       }
     };
 
@@ -274,6 +341,8 @@ export function PartialArcWheel({
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       if (kickTimeoutRef.current) clearTimeout(kickTimeoutRef.current);
+      if (landedHoldTimeoutRef.current) clearTimeout(landedHoldTimeoutRef.current);
+      if (landedClearTimeoutRef.current) clearTimeout(landedClearTimeoutRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spinTriggerId]);
@@ -603,6 +672,17 @@ export function PartialArcWheel({
               );
             };
 
+            const isJackpotSlice = Boolean(slice.isJackpot) && !isSoldOut;
+            const isLandedWinner = landedWinnerIdx === idx;
+            const isDimmedOther = landedWinnerIdx !== null && landedWinnerIdx !== idx;
+            const insetPadDeg = Math.min(2.2, sliceAngle * 0.055);
+            const classicInsetFrame = describeAnnularSector(
+              wheelRadius - 6.5,
+              97,
+              startAngle + insetPadDeg,
+              endAngle - insetPadDeg
+            );
+
             return (
               <g key={slice.id || idx}>
                 <path d={pathData} fill={slice.color} stroke="#090908" strokeWidth="2.4" />
@@ -610,6 +690,15 @@ export function PartialArcWheel({
                   <path
                     d={pathData}
                     fill={lightSlice ? `url(#${idPrefix}_hatchDark)` : `url(#${idPrefix}_hatchLight)`}
+                    pointerEvents="none"
+                  />
+                )}
+                {isJackpotSlice && (
+                  <path
+                    d={classicInsetFrame}
+                    fill="rgba(255, 209, 102, 0.08)"
+                    stroke={`url(#${idPrefix}_goldAnod)`}
+                    strokeWidth="1.6"
                     pointerEvents="none"
                   />
                 )}
@@ -633,14 +722,16 @@ export function PartialArcWheel({
                       y={isTwoLine ? '104.5' : '107'}
                       textAnchor="middle"
                       dominantBaseline="middle"
-                      fill={indexTagColor}
+                      fill={isJackpotSlice ? (lightSlice ? '#b45309' : '#ffd88a') : indexTagColor}
                       fontSize={count >= 11 ? '8' : '9.2'}
                       fontWeight="700"
                       fontStyle="italic"
                       letterSpacing="1.6"
                       style={{ fontFamily: 'var(--font-chakra-petch), monospace' }}
                     >
-                      {`NO.${String(idx + 1).padStart(2, '0')}`}
+                      {isJackpotSlice
+                        ? `JACKPOT · ${String(idx + 1).padStart(2, '0')}`
+                        : `NO.${String(idx + 1).padStart(2, '0')}`}
                     </text>
                   )}
 
@@ -715,6 +806,20 @@ export function PartialArcWheel({
                       </g>
                     </g>
                   </>
+                )}
+
+                {isDimmedOther && (
+                  <path d={pathData} fill="rgba(0, 0, 0, 0.34)" pointerEvents="none" />
+                )}
+                {isLandedWinner && (
+                  <path
+                    d={classicInsetFrame}
+                    fill="rgba(255, 245, 200, 0.16)"
+                    stroke="#fff6cc"
+                    strokeWidth="3.4"
+                    className="RS-winning-wedge-pulse"
+                    pointerEvents="none"
+                  />
                 )}
               </g>
             );
@@ -1206,6 +1311,8 @@ export function PartialArcWheel({
     lightSlice: boolean,
     inkColor: string
   ) => {
+    const isJackpotBadge = Boolean(slice.isJackpot) && slice.isAvailable !== false;
+
     if (isXmas) {
       return (
         <g transform={`translate(0, -121) scale(${stampScale})`}>
@@ -1217,8 +1324,8 @@ export function PartialArcWheel({
           <path
             d="M-24,-15 H24 V-5 A5,5 0 0,0 24,5 V15 H-24 V5 A5,5 0 0,0 -24,-5 Z"
             fill={`url(#${idPrefix}_xmasIvoryBevel)`}
-            stroke="#fffdf7"
-            strokeWidth="1"
+            stroke={isJackpotBadge ? '#d6a85a' : '#fffdf7'}
+            strokeWidth={isJackpotBadge ? '1.8' : '1'}
           />
           <rect
             x="-19"
@@ -1226,8 +1333,8 @@ export function PartialArcWheel({
             width="38"
             height="22"
             fill="none"
-            stroke={slice.color}
-            strokeOpacity="0.75"
+            stroke={isJackpotBadge ? '#b8862d' : slice.color}
+            strokeOpacity="0.82"
             strokeWidth="1.2"
             strokeDasharray="2.5 2"
           />
@@ -1250,9 +1357,15 @@ export function PartialArcWheel({
           cx="0"
           cy="0"
           r="20.5"
-          fill={lightSlice ? `url(#${idPrefix}_flangeGrad)` : 'rgba(255,255,255,0.28)'}
-          stroke="rgba(255,255,255,0.75)"
-          strokeWidth="1.2"
+          fill={
+            isJackpotBadge
+              ? `url(#${idPrefix}_jackpotGoldTrim)`
+              : lightSlice
+                ? `url(#${idPrefix}_flangeGrad)`
+                : 'rgba(255,255,255,0.28)'
+          }
+          stroke={isJackpotBadge ? '#fffbeb' : 'rgba(255,255,255,0.75)'}
+          strokeWidth={isJackpotBadge ? '1.6' : '1.2'}
         />
         <circle
           cx="0"
@@ -1550,6 +1663,42 @@ export function PartialArcWheel({
           <stop offset="100%" stopColor="#000000" stopOpacity="0.38" />
         </radialGradient>
 
+        {/* Radial Silk / Enamel Surface Gradients for Pie Wedges */}
+        <radialGradient id={`${idPrefix}_wedgeSilkLight`} cx="50%" cy="50%" r="50%">
+          <stop offset="28%" stopColor="#000000" stopOpacity="0.06" />
+          <stop offset="68%" stopColor="#ffffff" stopOpacity="0.05" />
+          <stop offset="93%" stopColor="#ffffff" stopOpacity="0.34" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.07" />
+        </radialGradient>
+
+        <radialGradient id={`${idPrefix}_wedgeSilkDark`} cx="50%" cy="50%" r="50%">
+          <stop offset="28%" stopColor="#000000" stopOpacity="0.22" />
+          <stop offset="70%" stopColor="#ffffff" stopOpacity="0.03" />
+          <stop offset="93%" stopColor="#ffffff" stopOpacity="0.17" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.14" />
+        </radialGradient>
+
+        {/* 24K Gold Foil Trim & Aura for Grand Jackpot Wedges */}
+        <linearGradient id={`${idPrefix}_jackpotGoldTrim`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#fff9db" />
+          <stop offset="35%" stopColor="#facc15" />
+          <stop offset="70%" stopColor="#d97706" />
+          <stop offset="100%" stopColor="#fef08a" />
+        </linearGradient>
+
+        <radialGradient id={`${idPrefix}_jackpotFoilGlow`} cx="50%" cy="50%" r="50%">
+          <stop offset="38%" stopColor="#fbbf24" stopOpacity="0.03" />
+          <stop offset="82%" stopColor="#fde047" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.34" />
+        </radialGradient>
+
+        {/* 0.42s Winning-Wedge Landing Spotlight */}
+        <radialGradient id={`${idPrefix}_winnerSpotlight`} cx="50%" cy="50%" r="50%">
+          <stop offset="25%" stopColor="#ffffff" stopOpacity="0.08" />
+          <stop offset="85%" stopColor="#fffbeb" stopOpacity="0.34" />
+          <stop offset="100%" stopColor="#fde047" stopOpacity="0.48" />
+        </radialGradient>
+
         <filter id={`${idPrefix}_wheelElevation`} x="-22%" y="-20%" width="144%" height="148%">
           <feDropShadow
             dx="0"
@@ -1607,12 +1756,33 @@ export function PartialArcWheel({
                       ? '#00f5d4'
                       : '#2e1065';
 
+          const isJackpotSlice = Boolean(slice.isJackpot) && !isSoldOut;
+          const isLandedWinner = landedWinnerIdx === idx;
+          const isDimmedOther = landedWinnerIdx !== null && landedWinnerIdx !== idx;
+          const insetPadDeg = Math.min(2.3, sliceAngle * 0.06);
+          const insetFramePath = describeAnnularSector(
+            wheelRadius - 6.5,
+            82,
+            startAngle + insetPadDeg,
+            endAngle - insetPadDeg
+          );
+          const useEditorialSerifSlice =
+            isXmas ||
+            arch === 'midautumn-guochao' ||
+            arch === 'valentine-boutique';
+
           const {
             lines,
             fontSize: sliceFontSize,
             lineMaxChords,
             lineEstWidths,
-          } = layoutWedgeLabel(slice.label, count, 173, 181, 161);
+          } = layoutWedgeLabel(
+            slice.label,
+            count,
+            isJackpotSlice ? 168 : 173,
+            isJackpotSlice ? 177 : 181,
+            isJackpotSlice ? 157 : 161
+          );
           const isTwoLine = lines.length === 2;
 
           const renderUprightLine = (
@@ -1640,7 +1810,12 @@ export function PartialArcWheel({
                 }
                 fontSize={sliceFontSize}
                 fontWeight="900"
-                letterSpacing="0.4"
+                letterSpacing={useEditorialSerifSlice ? '0.7' : '0.4'}
+                style={
+                  useEditorialSerifSlice
+                    ? { fontFamily: 'var(--font-serif-tc), var(--font-noto-sans-tc), serif' }
+                    : undefined
+                }
                 {...(needsClamp
                   ? {
                       textLength: maxChord,
@@ -1662,6 +1837,32 @@ export function PartialArcWheel({
                 strokeWidth="2.2"
               />
 
+              {/* Silk / Enamel Radial Depth Shading */}
+              <path
+                d={pathData}
+                fill={
+                  lightSlice
+                    ? `url(#${idPrefix}_wedgeSilkLight)`
+                    : `url(#${idPrefix}_wedgeSilkDark)`
+                }
+                pointerEvents="none"
+              />
+
+              {/* Die-Cut Inset Embossed Border (24K Gold Foil on Jackpot Slices!) */}
+              <path
+                d={insetFramePath}
+                fill={isJackpotSlice ? `url(#${idPrefix}_jackpotFoilGlow)` : 'none'}
+                stroke={
+                  isJackpotSlice
+                    ? `url(#${idPrefix}_jackpotGoldTrim)`
+                    : lightSlice
+                      ? 'rgba(140, 80, 30, 0.18)'
+                      : 'rgba(255, 255, 255, 0.2)'
+                }
+                strokeWidth={isJackpotSlice ? '2' : '0.95'}
+                pointerEvents="none"
+              />
+
               <line
                 x1="0"
                 y1="0"
@@ -1677,17 +1878,36 @@ export function PartialArcWheel({
                 transform={`rotate(${round3(idx * sliceAngle)})`}
                 clipPath={`url(#${idPrefix}_wedgeSafeClipTop)`}
               >
+                {/* Exclusive Miniature Grand Jackpot Crown & Star Crest */}
+                {isJackpotSlice && count <= 12 && (
+                  <g transform="translate(0, -196)" pointerEvents="none">
+                    <polygon
+                      points="-8,3 -6,-3.5 -2.5,-0.5 0,-5 2.5,-0.5 6,-3.5 8,3"
+                      fill={lightSlice ? '#d97706' : '#fde047'}
+                      stroke={lightSlice ? '#fffbeb' : 'rgba(120,53,15,0.6)'}
+                      strokeWidth="0.7"
+                      strokeLinejoin="round"
+                    />
+                    <circle
+                      cx="0"
+                      cy="-6.4"
+                      r="1.1"
+                      fill={lightSlice ? '#b45309' : '#fffbeb'}
+                    />
+                  </g>
+                )}
+
                 {isTwoLine ? (
                   <>
-                    {renderUprightLine(lines[0], 0, -181, true)}
-                    {renderUprightLine(lines[0], 0, -181, false)}
-                    {renderUprightLine(lines[1], 1, -161, true)}
-                    {renderUprightLine(lines[1], 1, -161, false)}
+                    {renderUprightLine(lines[0], 0, isJackpotSlice ? -177 : -181, true)}
+                    {renderUprightLine(lines[0], 0, isJackpotSlice ? -177 : -181, false)}
+                    {renderUprightLine(lines[1], 1, isJackpotSlice ? -157 : -161, true)}
+                    {renderUprightLine(lines[1], 1, isJackpotSlice ? -157 : -161, false)}
                   </>
                 ) : (
                   <>
-                    {renderUprightLine(lines[0], 0, -172, true)}
-                    {renderUprightLine(lines[0], 0, -172, false)}
+                    {renderUprightLine(lines[0], 0, isJackpotSlice ? -168 : -172, true)}
+                    {renderUprightLine(lines[0], 0, isJackpotSlice ? -168 : -172, false)}
                   </>
                 )}
 
@@ -1732,6 +1952,21 @@ export function PartialArcWheel({
                     </g>
                   </g>
                 </>
+              )}
+
+              {/* 0.42s Winning-Wedge Spotlight & Rim Flash on Landing */}
+              {isDimmedOther && (
+                <path d={pathData} fill="rgba(0, 0, 0, 0.26)" pointerEvents="none" />
+              )}
+              {isLandedWinner && (
+                <path
+                  d={insetFramePath}
+                  fill={`url(#${idPrefix}_winnerSpotlight)`}
+                  stroke="#fffdf0"
+                  strokeWidth="3.8"
+                  className="RS-winning-wedge-pulse"
+                  pointerEvents="none"
+                />
               )}
             </g>
           );
@@ -1789,6 +2024,19 @@ export function PartialArcWheel({
     );
   }
 
+  const activeAuraGlow =
+    wTheme.wellGlowPrimary && wTheme.wellGlowPrimary !== 'transparent'
+      ? wTheme.wellGlowPrimary
+      : theme.isFlatPoster
+        ? 'rgba(214, 168, 90, 0.24)'
+        : theme.accent.glow;
+  const activeFloorBeam =
+    wTheme.bottomBeam && wTheme.bottomBeam !== 'transparent'
+      ? wTheme.bottomBeam
+      : theme.isFlatPoster
+        ? 'rgba(214, 168, 90, 0.28)'
+        : theme.accent.glow;
+
   return (
     <div className="RS-wheel-well relative w-full flex items-center justify-center select-none pt-1.5 pb-1 sm:py-3 px-2">
       <div
@@ -1800,7 +2048,35 @@ export function PartialArcWheel({
             : 'w-[min(82vw,356px,43dvh)] sm:w-[min(90vw,468px,55dvh)]'
         }`}
       >
-        {renderFestivalSvg()}
+        {/* Volumetric 3D Stage Backlight Aura */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-6 sm:-inset-10 rounded-full blur-2xl sm:blur-3xl transition-all duration-500 ${
+            spinning || landedWinnerIdx !== null
+              ? 'opacity-95 scale-105'
+              : 'RS-stage-aura'
+          }`}
+          style={{
+            background: `radial-gradient(circle at 50% 46%, ${activeAuraGlow} 0%, ${
+              wTheme.wellGlowSecondary && wTheme.wellGlowSecondary !== 'transparent'
+                ? wTheme.wellGlowSecondary
+                : 'transparent'
+            } 48%, transparent 74%)`,
+          }}
+        />
+
+        {/* 3D Studio Floor Contact Light Spill & Grounding Reflection */}
+        {hasPedestal && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 w-[78%] h-10 sm:h-14 rounded-full blur-xl opacity-80"
+            style={{
+              background: `radial-gradient(ellipse at center, ${activeFloorBeam} 0%, transparent 72%)`,
+            }}
+          />
+        )}
+
+        <div className="relative z-10 w-full h-full">{renderFestivalSvg()}</div>
       </div>
     </div>
   );

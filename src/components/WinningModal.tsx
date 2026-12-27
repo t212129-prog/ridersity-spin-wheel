@@ -122,6 +122,27 @@ export function WinningModal({
   const isClassic = theme.id === 'classic';
   const flatPoster = theme.isFlatPoster;
   const lightCard = theme.isLightCard;
+  const useEditorialSerif =
+    theme.id === 'winter-alpine' ||
+    theme.id === 'mid-autumn' ||
+    theme.id === 'valentine-rose' ||
+    theme.id === 'lunar-gold';
+
+  const ticketNotchFill = isClassic
+    ? '#131312'
+    : theme.id === 'lunar-gold'
+      ? '#b31d19'
+      : theme.id === 'cyber-neon'
+        ? '#0f0c30'
+        : theme.id === 'summer-apex'
+          ? '#056d9f'
+          : theme.id === 'winter-alpine'
+            ? '#5b1318'
+            : theme.id === 'phantom-halloween'
+              ? '#2b074c'
+              : theme.id === 'mid-autumn'
+                ? '#11274e'
+                : '#be173f';
 
   const rawColor = winData.prize.color;
   const jewelColor = isLightHex(rawColor) ? theme.accent.main : rawColor;
@@ -256,10 +277,12 @@ export function WinningModal({
             <div className="relative text-center my-2 px-1">
               <h2
                 className={`${
+                  useEditorialSerif && theme.id !== 'lunar-gold' ? 'font-serif-tc ' : ''
+                }${
                   flatPoster
                     ? 'text-[#ebe1cf]'
                     : theme.id === 'lunar-gold'
-                      ? 'RS-lunar-3d-title'
+                      ? 'RS-lunar-3d-title font-serif-tc'
                       : isJackpot
                         ? 'RS-jackpot-text'
                         : isClassic
@@ -277,25 +300,96 @@ export function WinningModal({
               </h2>
             </div>
 
-            {/* Prize Voucher Plaque (Warm Cream Ticket for Festive / Flat Cream Coupon for Xmas / Dark Glass for Classic) */}
+            {/* Perforated Boutique Redemption Ticket (Physical Die-Cut Notches + Tear Line + Watermark Seal) */}
             <div
-              className={`relative mt-3 sm:mt-4 mb-4 sm:mb-6 rounded-xl px-3.5 sm:px-4 py-3 sm:py-4 text-center overflow-hidden ${
+              className={`relative mt-3.5 sm:mt-4 mb-4 sm:mb-6 rounded-2xl overflow-hidden text-left ${
                 flatPoster
-                  ? 'bg-[#ebe1cf] text-[#3b1512]'
+                  ? 'bg-[#ebe1cf] text-[#3b1512] border border-[#d6a85a]'
                   : lightCard
-                    ? 'bg-[#fffaf0] text-[#3b1512] border-2 border-[#fde68a] shadow-inner'
-                    : 'border border-white/15 bg-black/55 text-[#f7f4ed]'
+                    ? 'bg-gradient-to-b from-[#fffdf7] to-[#fff5e0] text-[#3b1512] border-2 border-[#f6cf78] shadow-[0_10px_26px_rgba(0,0,0,0.18)]'
+                    : 'border border-white/20 bg-gradient-to-b from-black/55 to-black/75 text-[#f7f4ed] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
               }`}
             >
+              {/* Oversized Subtle Watermark Emblem */}
               <div
-                className={`font-tech text-[10px] tracking-[0.12em] sm:tracking-[0.14em] uppercase mb-1 whitespace-nowrap ${
-                  flatPoster || lightCard ? 'text-black/55 font-bold' : 'text-white/60'
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-3 -bottom-3 opacity-[0.07] rotate-[-10deg]"
+              >
+                <PrizeIcon
+                  iconKey={winData.prize.iconKey}
+                  size={76}
+                  color={flatPoster || lightCard ? '#3b1512' : '#ffffff'}
+                />
+              </div>
+
+              {/* Upper Stub Row above Perforated Tear Line */}
+              <div
+                className={`relative px-4 pt-2.5 pb-2 border-b border-dashed flex items-center justify-between gap-2 ${
+                  flatPoster || lightCard
+                    ? 'border-[#8c5a2b]/30 bg-black/[0.025]'
+                    : 'border-white/20 bg-white/[0.03]'
                 }`}
               >
-                {theme.copy.modalVoucherLabel}
+                <span
+                  className={`font-tech text-[10px] tracking-[0.12em] uppercase truncate ${
+                    flatPoster || lightCard ? 'text-black/60 font-bold' : 'text-white/65'
+                  }`}
+                >
+                  {theme.copy.modalVoucherLabel}
+                </span>
+                <span
+                  className={`font-tech text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap ${
+                    flatPoster || lightCard
+                      ? 'bg-black/[0.07] text-black/75'
+                      : 'bg-white/12 text-white/85'
+                  }`}
+                >
+                  {winData.record.displayTitle}
+                </span>
+
+                {/* Left & Right Circular Die-Cut Ticket Punch Notches */}
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -left-2.5 -bottom-[9px] w-4.5 h-4.5 rounded-full border ${
+                    flatPoster
+                      ? 'border-[#d6a85a]'
+                      : lightCard
+                        ? 'border-[#f6cf78]'
+                        : 'border-white/20'
+                  }`}
+                  style={{ backgroundColor: ticketNotchFill }}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -right-2.5 -bottom-[9px] w-4.5 h-4.5 rounded-full border ${
+                    flatPoster
+                      ? 'border-[#d6a85a]'
+                      : lightCard
+                        ? 'border-[#f6cf78]'
+                        : 'border-white/20'
+                  }`}
+                  style={{ backgroundColor: ticketNotchFill }}
+                />
               </div>
-              <div className="text-sm sm:text-lg font-black tracking-wide leading-snug px-1 sm:px-2 [overflow-wrap:anywhere]">
-                <MixedMotorsportText text={winData.prize.description || winData.prize.label} />
+
+              {/* Lower Main Redemption Body */}
+              <div className="relative px-5 pt-3.5 pb-3 text-center">
+                <div
+                  className={`${
+                    useEditorialSerif ? 'font-serif-tc ' : ''
+                  }text-sm sm:text-lg font-black tracking-wide leading-snug [overflow-wrap:anywhere]`}
+                >
+                  <MixedMotorsportText
+                    text={winData.prize.description || winData.prize.label}
+                  />
+                </div>
+                <div
+                  className={`mt-2 font-tech text-[9px] tracking-[0.18em] uppercase ${
+                    flatPoster || lightCard ? 'text-black/45' : 'text-white/45'
+                  }`}
+                >
+                  COUNTER VERIFIED · 限當場出示核銷兌領
+                </div>
               </div>
             </div>
 

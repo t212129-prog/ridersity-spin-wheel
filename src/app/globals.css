@@ -399,6 +399,41 @@
   animation: rsJackpotFlash 0.65s ease-out forwards;
 }
 
+@keyframes rsWinningWedgePulse {
+  0% {
+    opacity: 0.35;
+  }
+  35% {
+    opacity: 1;
+  }
+  68% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.RS-winning-wedge-pulse {
+  animation: rsWinningWedgePulse 0.42s ease-out forwards;
+}
+
+@keyframes rsStageAuraBreathe {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(1.03);
+  }
+}
+
+.RS-stage-aura {
+  animation: rsStageAuraBreathe 5.5s ease-in-out infinite;
+}
+
 /* Mobile Phone Landscape Compact Split Layout (e.g. iPhone/Android rotated sideways < 960px) */
 @media (orientation: landscape) and (min-width: 600px) and (max-width: 959px) and (max-height: 520px) {
   .RS-kiosk-stage {

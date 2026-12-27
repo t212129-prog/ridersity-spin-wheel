@@ -1188,8 +1188,12 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         activeTheme.id === 'classic'
                           ? 'RS-silver-3d -skew-x-6'
                           : activeTheme.id === 'lunar-gold'
-                            ? 'RS-lunar-3d-title'
-                            : ''
+                            ? 'RS-lunar-3d-title font-serif-tc'
+                            : activeTheme.id === 'winter-alpine' ||
+                                activeTheme.id === 'mid-autumn' ||
+                                activeTheme.id === 'valentine-rose'
+                              ? 'font-serif-tc'
+                              : ''
                       }`}
                       style={
                         activeTheme.id !== 'classic' && activeTheme.id !== 'lunar-gold'
@@ -1506,7 +1510,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 className={
                   activeTheme.id === 'classic'
                     ? 'w-full flex-1 min-h-0 flex flex-col items-center justify-between'
-                    : 'w-full max-w-xl mx-auto flex-1 min-h-0 flex flex-col items-center justify-between rounded-[20px] sm:rounded-[26px] border backdrop-blur-xl py-2.5 sm:py-3.5 px-1 sm:px-2'
+                    : 'w-full max-w-xl mx-auto flex-1 min-h-0 flex flex-col items-center justify-between rounded-[20px] sm:rounded-[26px] border ring-1 ring-inset ring-white/25 backdrop-blur-xl py-2.5 sm:py-3.5 px-1 sm:px-2'
                 }
                 style={
                   activeTheme.id === 'classic'
@@ -1531,7 +1535,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                 /* Pin 220676450479228532 Style: Wavy Coral-Red Cloud Plaque + Thick Cream Border + 3D Outlined Title + Overlapping Gold Pill */
                 <div className="RS-title-lockup relative w-full max-w-xl mx-auto px-2 sm:px-4 pt-1 sm:pt-2 pb-2 sm:pb-3 flex flex-col items-center text-center shrink-0">
                   <div className="relative w-full rounded-[22px] sm:rounded-[28px] border-[3px] sm:border-[4px] border-[#fff6e5] bg-gradient-to-b from-[#f04432] to-[#cc2316] px-3.5 sm:px-5 pt-2 sm:pt-3 pb-4 sm:pb-5 shadow-[0_10px_24px_rgba(185,28,28,0.28)]">
-                    <h1 className="RS-lunar-3d-title RS-kiosk-title text-lg sm:text-[30px] font-black tracking-wider leading-tight text-balance [overflow-wrap:anywhere]">
+                    <h1 className="RS-lunar-3d-title font-serif-tc RS-kiosk-title text-lg sm:text-[30px] font-black tracking-wider leading-tight text-balance [overflow-wrap:anywhere]">
                       <MixedMotorsportText text={currentCampaign.name} />
                     </h1>
                     <div className="absolute -bottom-3 sm:-bottom-3.5 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#fff8dc] bg-gradient-to-b from-[#ffe285] to-[#efa019] px-3 sm:px-4 py-0.5 text-[11px] sm:text-xs font-black text-[#7c1108] shadow whitespace-nowrap">
@@ -1555,7 +1559,7 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                   <span className="text-[11px] sm:text-xs font-bold tracking-[0.18em] sm:tracking-[0.22em] text-[#d6a85a] mb-0.5 sm:mb-1">
                     {currentCampaign.tierLabel || '12.20 - 12.31 · HOLIDAY SPECIAL'}
                   </span>
-                  <h1 className="RS-kiosk-title text-xl sm:text-[32px] font-black tracking-wider text-[#ebe1cf] leading-tight px-2 text-balance [overflow-wrap:anywhere]">
+                  <h1 className="RS-kiosk-title font-serif-tc text-xl sm:text-[32px] font-black tracking-wider text-[#ebe1cf] leading-tight px-2 text-balance [overflow-wrap:anywhere]">
                     {currentCampaign.name}
                   </h1>
                   {currentCampaign.subtitle && (
@@ -1626,7 +1630,9 @@ export function KioskGameClient({ initialData, previewSlug }: KioskGameClientPro
                         ? 'RS-silver-3d -skew-x-6'
                         : activeTheme.id === 'mid-autumn'
                           ? 'font-serif-tc text-[#fff8dc] drop-shadow-[0_3px_12px_rgba(180,83,9,0.5)]'
-                          : ''
+                          : activeTheme.id === 'valentine-rose'
+                            ? 'font-serif-tc drop-shadow-[0_2px_10px_rgba(225,29,72,0.16)]'
+                            : ''
                     } text-lg sm:text-[29px] font-black tracking-wide leading-tight px-1.5 sm:px-2 text-balance [overflow-wrap:anywhere]`}
                     style={
                       activeTheme.id !== 'classic' && activeTheme.id !== 'mid-autumn'

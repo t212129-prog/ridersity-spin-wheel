@@ -1777,6 +1777,7 @@ export function AdminDashboardClient({
                           isAvailable:
                             (Number(p.weight) || 0) > 0 &&
                             (p.isUnlimited || Number(p.remainingQty) > 0),
+                          isJackpot: Boolean(p.isJackpot),
                         }))}
                         spinning={false}
                         targetPrizeIndex={null}
